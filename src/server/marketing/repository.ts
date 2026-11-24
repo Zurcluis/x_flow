@@ -319,6 +319,19 @@ export async function listSocialPosts(organizationId: string): Promise<SocialPos
   });
 }
 
+export async function getSocialPostById(
+  organizationId: string,
+  postId: string
+): Promise<SocialPostRecord | null> {
+  return withOrgTransaction(organizationId, async (client) => {
+    const { rows } = await client.query<Record<string, unknown>>(
+      `${POST_SELECT} WHERE sp.organization_id = $1 AND sp.id = $2`,
+      [organizationId, postId]
+    );
+    return rows[0] ? mapSocialPost(rows[0]) : null;
+  });
+}
+
 export async function createSocialPost(
   organizationId: string,
   createdByProfileId: string,

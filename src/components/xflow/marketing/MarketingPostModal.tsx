@@ -9,9 +9,11 @@ import {
   Pin,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import {
+  backupSocialPostToDriveAction,
   createSocialPostAction,
   deleteSocialPostAction,
   draftSocialPostAiAction,
@@ -28,6 +30,7 @@ import {
   type SocialFormat,
   type SocialMediaItem,
   type SocialPillar,
+  type SocialPostDriveBackupResult,
   type SocialPostRecord,
   type SocialPostStatus,
 } from "@/domains/marketing/types";
@@ -114,6 +117,10 @@ export function MarketingPostModal({
     editingPost?.publishedPermalink ?? ""
   );
   const [mediaItems, setMediaItems] = useState<SocialMediaItem[]>(editingPost?.mediaItems ?? []);
+  const [isBackupLoading, setIsBackupLoading] = useState(false);
+  const [backupResult, setBackupResult] = useState<
+    { ok: true; result: SocialPostDriveBackupResult } | { ok: false; error: string } | null
+  >(null);
 
   if (!open) return null;
 
@@ -233,6 +240,22 @@ export function MarketingPostModal({
       }
       onDeleted(editingPost.id);
     });
+  };
+
+  const handleDriveBackup = async () => {
+    if (!editingPost) return;
+    setBackupResult(null);
+    setIsBackupLoading(true);
+    try {
+      const res = await backupSocialPostToDriveAction(editingPost.id);
+      if (res.ok) {
+        setBackupResult({ ok: true, result: res.backup });
+      } else {
+        setBackupResult({ ok: false, error: res.error });
+      }
+    } finally {
+      setIsBackupLoading(false);
+    }
   };
 
   return (
@@ -560,18 +583,65 @@ export function MarketingPostModal({
           )}
         </div>
 
+        {backupResult && (
+          <div
+            className={`rounded-lg border px-3 py-2 text-xs ${
+              backupResult.ok
+                ? "border-emerald-500/30 bg-emerald-950/20 text-emerald-200"
+                : "border-red-500/30 bg-red-950/20 text-red-300"
+            }`}
+          >
+            {backupResult.ok ? (
+              <>
+                Backup concluído — {backupResult.result.uploaded} novo(s) e{" "}
+                {backupResult.result.skipped} já existente(s).{" "}
+                <a
+                  href={backupResult.result.folderUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:no-underline"
+                >
+                  Abrir pasta no Drive
+                </a>
+              </>
+            ) : (
+              <>Backup falhou: {backupResult.error}</>
+            )}
+          </div>
+        )}
+
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
           {editingPost ? (
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-950/60 cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Eliminar
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-950/60 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Eliminar
+              </button>
+              <button
+                type="button"
+                onClick={handleDriveBackup}
+                disabled={isPending || isBackupLoading || mediaItems.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 py-2 text-xs font-medium text-[#d9d5cc] hover:text-[#f1ede5] disabled:opacity-50 cursor-pointer"
+                title={
+                  mediaItems.length === 0
+                    ? "Adiciona imagens para poderes fazer backup."
+                    : "Guardar imagens e legenda no Google Drive"
+                }
+              >
+                {isBackupLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                Backup para Drive
+              </button>
+            </div>
           ) : (
             <span />
           )}

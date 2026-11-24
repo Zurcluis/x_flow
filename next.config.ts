@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
+  outputFileTracingIncludes: {
+    "/api/marketing/media/**": ["./public/conteudos/**/*"],
+  },
   async headers() {
     return [
       {

@@ -38,7 +38,7 @@ function cleanInstagramUrl(value: unknown): string | null {
   return trimmed;
 }
 
-async function callComposioMcp(
+export async function callComposioMcp(
   apiKey: string,
   toolName: string,
   argumentsPayload: Record<string, unknown>

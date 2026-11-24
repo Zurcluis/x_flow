@@ -10,6 +10,8 @@ const PUBLIC_PREFIXES = [
   "/qc/certificate/",
   "/warranties/certificate/",
   "/feedback/",
+  "/api/marketing/media/",
+  "/api/marketing/manifest/",
 ];
 
 function isPublicPath(pathname: string): boolean {
@@ -28,7 +30,12 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (isPublicPath(pathname)) {
-    return NextResponse.next();
+    const response = NextResponse.next();
+    if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+      response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      response.headers.set("Cache-Control", "private, no-store");
+    }
+    return response;
   }
 
   if (!request.cookies.has(SESSION_COOKIE)) {

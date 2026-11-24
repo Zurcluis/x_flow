@@ -85,6 +85,15 @@ export interface SocialPostRecord {
   updatedAt: string;
 }
 
+export interface SocialPostDriveBackupResult {
+  folderId: string;
+  folderName: string;
+  folderUrl: string;
+  uploaded: number;
+  skipped: number;
+  manifestUploaded: boolean;
+}
+
 export type SimulatedGridItem =
   | {
       kind: "planned";

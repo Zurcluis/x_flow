@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { MarketingValidationError } from "@/domains/marketing/rules";
 import type {
   SocialFormat,
@@ -8,15 +9,19 @@ import type {
   SocialInstagramProfile,
   SocialInstagramPublishedPost,
   SocialPillar,
+  SocialPostDriveBackupResult,
   SocialPostRecord,
 } from "@/domains/marketing/types";
 import { MANAGEMENT_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
 import { draftSocialPostWithAi } from "@/server/marketing/ai";
 import { fetchLiveInstagramSnapshot } from "@/server/marketing/composio-instagram";
+import { backupSocialPostToDrive } from "@/server/marketing/composio-drive";
+import { signBackupToken } from "@/server/marketing/drive-token";
 import {
   createSocialPost,
   deleteSocialPost,
+  getSocialPostById,
   importDecember2026Plan,
   moveSocialPostGridPosition,
   recordInstagramSyncError,
@@ -30,6 +35,82 @@ function formatActionError(error: unknown, fallback: string): string {
   console.error("[marketing]", error);
   return fallback;
 }
+
+function isLocalUrl(value: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(value);
+}
+
+async function getBackupBaseUrl(): Promise<string | null> {
+  const configured = (
+    process.env.MARKETING_BACKUP_PUBLIC_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+  if (configured && !isLocalUrl(configured)) return configured;
+
+  try {
+    const requestHeaders = await headers();
+    const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+    const proto = requestHeaders.get("x-forwarded-proto") ?? "https";
+    if (host) {
+      const origin = `${proto}://${host}`;
+      if (!isLocalUrl(origin)) return origin;
+    }
+  } catch {
+    // headers() indisponível fora de um request.
+  }
+  return null;
+}
+
+async function performDriveBackup(
+  organizationId: string,
+  post: SocialPostRecord
+): Promise<
+  { ok: true; backup: SocialPostDriveBackupResult } | { ok: false; error: string }
+> {
+  const apiKey = process.env.COMPOSIO_API_KEY?.trim();
+  if (!apiKey) {
+    return { ok: false, error: "Composio não configurado (COMPOSIO_API_KEY em falta)." };
+  }
+  if (post.mediaItems.length === 0) {
+    return { ok: false, error: "A publicação não tem imagens para backup." };
+  }
+
+  const base = await getBackupBaseUrl();
+  if (!base) {
+    return {
+      ok: false,
+      error:
+        "URL pública não configurada. Define MARKETING_BACKUP_PUBLIC_URL (ou NEXT_PUBLIC_APP_URL) com o domínio público da app.",
+    };
+  }
+
+  try {
+    const media = post.mediaItems.map((item, index) => ({
+      url: `${base}/api/marketing/media/${signBackupToken({
+        kind: "media",
+        orgId: organizationId,
+        postId: post.id,
+        index,
+      })}`,
+      mimeType: item.mimeType || "image/jpeg",
+    }));
+    const manifestUrl = `${base}/api/marketing/manifest/${signBackupToken({
+      kind: "manifest",
+      orgId: organizationId,
+      postId: post.id,
+    })}`;
+    const backup = await backupSocialPostToDrive({ apiKey, post, media, manifestUrl });
+    return { ok: true, backup };
+  } catch (error) {
+    console.error("[marketing:drive]", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Erro ao fazer backup para o Drive.",
+    };
+  }
+}
+
 
 export async function syncMarketingInstagramAction(): Promise<
   | {
@@ -81,12 +162,22 @@ export async function updateSimulatedProfileAction(input: {
 
 export async function createSocialPostAction(
   input: Record<string, unknown>
-): Promise<{ ok: true; post: SocialPostRecord } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; post: SocialPostRecord; backup?: SocialPostDriveBackupResult; backupError?: string }
+  | { ok: false; error: string }
+> {
   const auth = await requireRole(MANAGEMENT_ROLES);
   try {
     const post = await createSocialPost(auth.organizationId, auth.profileId, input);
+    let backup: SocialPostDriveBackupResult | undefined;
+    let backupError: string | undefined;
+    if (post.status === "published" && post.mediaItems.length > 0) {
+      const outcome = await performDriveBackup(auth.organizationId, post);
+      if (outcome.ok) backup = outcome.backup;
+      else backupError = outcome.error;
+    }
     revalidatePath("/marketing");
-    return { ok: true, post };
+    return { ok: true, post, backup, backupError };
   } catch (error) {
     return { ok: false, error: formatActionError(error, "Erro ao criar publicação.") };
   }
@@ -95,18 +186,47 @@ export async function createSocialPostAction(
 export async function updateSocialPostAction(
   postId: string,
   input: Record<string, unknown>
-): Promise<{ ok: true; post: SocialPostRecord } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; post: SocialPostRecord; backup?: SocialPostDriveBackupResult; backupError?: string }
+  | { ok: false; error: string }
+> {
   const auth = await requireRole(MANAGEMENT_ROLES);
   try {
     const post = await updateSocialPost(auth.organizationId, postId, input);
     if (!post) {
       return { ok: false, error: "Publicação não encontrada." };
     }
+    let backup: SocialPostDriveBackupResult | undefined;
+    let backupError: string | undefined;
+    if (post.status === "published" && post.mediaItems.length > 0) {
+      const outcome = await performDriveBackup(auth.organizationId, post);
+      if (outcome.ok) backup = outcome.backup;
+      else backupError = outcome.error;
+    }
     revalidatePath("/marketing");
-    return { ok: true, post };
+    return { ok: true, post, backup, backupError };
   } catch (error) {
     return { ok: false, error: formatActionError(error, "Erro ao atualizar publicação.") };
   }
+}
+
+export async function backupSocialPostToDriveAction(
+  postId: string
+): Promise<
+  | { ok: true; backup: SocialPostDriveBackupResult }
+  | { ok: false; error: string }
+> {
+  const auth = await requireRole(MANAGEMENT_ROLES);
+  const post = await getSocialPostById(auth.organizationId, postId);
+  if (!post) {
+    return { ok: false, error: "Publicação não encontrada." };
+  }
+  const outcome = await performDriveBackup(auth.organizationId, post);
+  if (!outcome.ok) {
+    return { ok: false, error: outcome.error };
+  }
+  revalidatePath("/marketing");
+  return { ok: true, backup: outcome.backup };
 }
 
 export async function deleteSocialPostAction(
