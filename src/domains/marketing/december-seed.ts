@@ -139,7 +139,7 @@ export function buildDecember2026SeedPosts(): SeedSocialPostItem[] {
       title: "Carrossel Sem. 1: 4 zonas que sofrem mais na estrada",
       format: "carousel",
       pillar: "ppf",
-      status: "idea",
+      status: "ready",
       scheduledFor: "2026-12-05",
       scheduledTime: "18:00",
       isPinned: true,
@@ -148,9 +148,40 @@ export function buildDecember2026SeedPosts(): SeedSocialPostItem[] {
       caption:
         "Não precisas de cobrir o carro inteiro no primeiro dia para preservar a pintura onde a estrada bate mais:\n\n• Para-choques dianteiro\n• Capô\n• Espelhos retrovisores\n• Óticas e embaladeiras\n\nAvaliamos o teu carro e os quilómetros que fazes para definir a cobertura certa. Envia «PPF» por mensagem.\n\n#Xmotion #PPFPortugal #Barcelos #Braga",
       scriptNotes:
-        "Carrossel 5 slides 1080x1350 no estilo editorial claro/escuro com fotos reais e CTA «PPF».",
+        "Carrossel 5 slides 1080x1350 no estilo editorial claro/escuro com fotos reais e CTA «PPF». Mesmo carro em todos os slides: Porsche 911 GT3 (frente 3/4, macro de para-choques/capô, ótica, jante/embaladeira, traseira e interior).",
       cta: "Envia «PPF» por mensagem",
-      mediaItems: [],
+      mediaItems: [
+        {
+          id: "zonas-ppf-02-slide-1",
+          dataUrl: "/conteudos/carrossel-02-zonas-ppf/01-4-zonas-estrada.png",
+          mimeType: "image/png",
+          alt: "Capa do carrossel: Porsche 911 GT3 — 4 zonas que sofrem mais na estrada",
+        },
+        {
+          id: "zonas-ppf-02-slide-2",
+          dataUrl: "/conteudos/carrossel-02-zonas-ppf/02-frente-e-capo.png",
+          mimeType: "image/png",
+          alt: "Porsche 911 GT3 — para-choques e capô protegidos com PPF",
+        },
+        {
+          id: "zonas-ppf-02-slide-3",
+          dataUrl: "/conteudos/carrossel-02-zonas-ppf/03-oticas-e-embaladeiras.png",
+          mimeType: "image/png",
+          alt: "Porsche 911 GT3 — espelhos, óticas, guarda-lamas e embaladeiras com PPF",
+        },
+        {
+          id: "zonas-ppf-02-slide-4",
+          dataUrl: "/conteudos/carrossel-02-zonas-ppf/04-frontal-ou-integral.png",
+          mimeType: "image/png",
+          alt: "Porsche 911 GT3 — escolha entre cobertura frontal ou integral",
+        },
+        {
+          id: "zonas-ppf-02-slide-5",
+          dataUrl: "/conteudos/carrossel-02-zonas-ppf/05-pedir-proposta-ppf.png",
+          mimeType: "image/png",
+          alt: "Slide final — Envia «PPF» por mensagem",
+        },
+      ],
       ownerConsent: true,
       publishedPermalink: null,
     },
