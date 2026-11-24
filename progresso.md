@@ -1,5 +1,6 @@
 # Progresso — X-Flow
 
+_Última atualização: 24/11/2026 (Site público atualizado com 6 projetos especiais/motas, Hero Lamborghini + degradê suave e WhatsApp; Carrossel #1 adicionado ao `/marketing`; novo plano semanal de dezembro de 5 peças/semana registado para continuação). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 17/11/2026 (Módulo Marketing e Simulador Instagram `/marketing` implementado: DB+RLS migração 34, sincronização real `@x_motion.wrap` via Composio, simulador de perfil/bio/destaques/grelha 3:4, calendário mensal e plano de dezembro importável). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 16/11/2026 (Caixa Unificada Fases 1–4 concluída: DB+RLS, /inbox split-view, resposta bidirecional Gmail+Instagram com confirmação humana, Vercel Cron e integração X-Flow AI). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; reinício do opencode para registar a skill). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
@@ -19,6 +20,37 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
   - **Instagram**: conta **@x_motion.wrap** (id `29742029738736301`) ativa no Composio (business/creator).
   - **Facebook**: conta de Luís Cruz com 4 ligações e página **X_Motion** (`114610198384425`) ativa.
 - **Skills do projeto**: `.opencode/skills/` com `copy-de-oferta`, `roteiro-reels`, `raio-x-do-instagram` e `mestre-dos-sites`; `.agents/skills/` com `deploy-to-vercel`, `vercel-composition-patterns`, `vercel-optimize`, `vercel-react-best-practices`, `web-design-guidelines` e `mestre-dos-sites`.
+
+## Sessão 18–24/11/2026 — Site Público, Carrossel #1 no `/marketing` e Novo Plano Semanal de Dezembro
+
+- **Concluído e enviado para `origin/main` (`c005d62`, `4bc9f34`, `8363163`)**:
+  - **Site público (`site/`)**:
+    - 6 novos projetos especiais/motas (`barco-ppf`, `honda-shadow`, `yamaha-mt10`, `yamaha-tracer-900-gt`, `triciclo-custom`, `citroen-ami`) em `site/src/lib/projects.ts` e `site/public/images/projects/`, com novo filtro `Especiais` e 4 motas no filtro `Mota`.
+    - Página inicial (`hero.tsx` e `featured-projects.tsx`) com **Lamborghini Huracán** como slide `01` e 1.º cartão em destaque, grelha de 6 melhores projetos, botões do Hero mobile posicionados na base da imagem (`globals.css`), degradê suave via `mask-image` sem linhas de corte em todas as vistas, e botão flutuante + acessos diretos de WhatsApp (`+351 934 644 142`).
+  - **Marketing (`/marketing`)**:
+    - **Carrossel #1 (`public/conteudos/carrossel-01-car-wrap/`)**: 5 slides `1080×1350` (`01-mudar-de-cor.png` a `05-pedir-proposta.png` + `previsualizacao.png`) seguindo o sistema gráfico de `public/design Conteudo/versao-redes-sociais/`, texto em `pt-PT` direto na 2.ª pessoa (`"tu"`), zero emojis e denominação `"o nosso espaço"`, usando fotos reais (BMW M4, Yamaha MT-10, Lamborghini Huracán, Corvette Z06 e Mercedes-AMG GT 63).
+    - Suporte a caminhos locais `/conteudos/...` validados em `src/domains/marketing/rules.ts` (com bloqueio de *traversal*) e persistência de `media_items` em `importDecember2026Plan` (`src/server/marketing/repository.ts`); post inserido na base de dados (`social_posts`) e no seed (`src/domains/marketing/december-seed.ts`), agendado para `2026-11-20` às `18:00`.
+
+- **Novo plano semanal aprovado para Dezembro 2026 (5 peças/semana — 20/mês)**:
+  - Regras obrigatórias em todas as peças: `pt-PT` europeu, tratamento direto em `"tu"`, zero emojis, referir o local apenas como `"o nosso espaço"`.
+  - **3 Stories por semana (Segunda, Quarta e Sexta)** — curtos do dia a dia da oficina:
+    - **Segunda**: explicação simples de um serviço real (ex.: PPF frontal vs. integral, Color PPF, Chrome Delete) + sondagem ou caixa de perguntas.
+    - **Quarta**: pequenos momentos reais do trabalho no nosso espaço (amostra física encostada à pintura à luz natural, entrada de carro, preparação/descontaminação).
+    - **Sexta**: pormenores macro de rebordos, cantos e zonas complexas (entradas de ar, puxadores, espelhos, para-choques, remates de perto).
+  - **1 Reel por semana** (15–28s, som real do espaço + texto curto de gancho no ecrã, sem precisar de falar para a câmara):
+    - **Sem. 1**: ASMR de acabamento difícil (*«Horas de trabalho. Zero atalhos.»*).
+    - **Sem. 2**: Chegou assim -> Saiu assim (estado original -> amostra física -> resultado final).
+    - **Sem. 3**: Proteção PPF na prática em zona crítica contra gravilha e riscos.
+    - **Sem. 4**: *«Não fazemos só carros»* (motas, embarcação em PPF, triciclo custom e superdesportivo).
+  - **1 Carrossel ou conteúdo fixo por semana** (sistema editorial `1080×1350` escuro `#0d0f0e` / marfim `#f2f1ec` de `public/design Conteudo/versao-redes-sociais/`):
+    - **Sem. 1**: Carrossel *«4 zonas que sofrem mais na estrada»* (para-choques, capô, espelhos, óticas/embaladeiras — CTA `«PPF»`).
+    - **Sem. 2**: Carrossel *«Não protegemos e personalizamos só carros»* (Embarcação PPF, Honda Shadow, Yamaha MT-10/Tracer, Triciclo Custom, Citroën Ami).
+    - **Sem. 3**: Carrossel *«Detalhes que mudam o carro sem mudar de cor»* (Chrome Delete, óticas, tejadilho, espelhos, carbono — CTA `«DETALHES»`).
+    - **Sem. 4**: Carrossel/Guia *«Como funciona a avaliação na X-Motion»* (modelo/ano -> amostra física no nosso espaço em Barcelos -> proposta — CTA DM / `/orcamento` / WhatsApp).
+
+- **Pendentes / Próximos passos (para retomar em nova conversa)**:
+  1. *(Concluído)* Calendário `/marketing` (`src/domains/marketing/december-seed.ts`, `tests/unit/marketing-rules.test.ts` e `social_posts` em Neon Postgres) atualizado para o plano semanal de 5 peças/semana (`22` peças em dezembro + Carrossel #1 em novembro).
+  2. Gerar os slides `1080×1350` do **Carrossel #2 (*«4 zonas que sofrem mais na estrada»*)** em `public/conteudos/` com fotografias reais e adicioná-lo ao `/marketing`.
 
 ## Sessão 17/11/2026 — Módulo Marketing e Simulador Instagram (`/marketing`)
 
