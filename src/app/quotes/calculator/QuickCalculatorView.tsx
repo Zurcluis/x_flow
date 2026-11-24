@@ -32,6 +32,8 @@ import {
   formatQuickQuoteSummaryText,
   MARGIN_UNIT_LABELS,
   MATERIAL_UNIT_SHORT_LABELS,
+  ALL_SERVICE_PRESETS,
+  CHROME_DELETE_SERVICE_PRESETS,
   XMOTION_MATERIAL_PRESETS,
   XMOTION_SERVICE_PRESETS,
   type QuickCalculatorLine,
@@ -168,7 +170,7 @@ export function QuickCalculatorView({
       });
       return;
     }
-    const preset = XMOTION_SERVICE_PRESETS.find((item) => item.id === serviceId);
+    const preset = ALL_SERVICE_PRESETS.find((item) => item.id === serviceId);
     if (!preset) return;
     const suggestedMaterial = materialOptions.find(
       (item) => item.id === preset.suggestedMaterialId
@@ -178,6 +180,7 @@ export function QuickCalculatorView({
       serviceName: preset.label,
       marginValue: preset.defaultMargin,
       marginUnit: preset.marginUnit,
+      ...(preset.defaultHours != null ? { hours: preset.defaultHours } : {}),
       ...(suggestedMaterial
         ? {
             materialId: suggestedMaterial.id,
@@ -185,6 +188,7 @@ export function QuickCalculatorView({
               suggestedMaterial.id === "none" ? "" : suggestedMaterial.label,
             materialUnit: suggestedMaterial.unit,
             materialUnitPrice: suggestedMaterial.unitPrice,
+            ...(suggestedMaterial.id === "none" ? { materialQuantity: 0 } : {}),
           }
         : {}),
     });
@@ -334,6 +338,29 @@ export function QuickCalculatorView({
         </div>
       </section>
 
+      {/* Chrome Delete quick add */}
+      <section aria-label="Adicionar Chrome Delete" className="flex flex-col gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+          Chrome Delete (tabela de preços)
+        </span>
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          {CHROME_DELETE_SERVICE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => addServiceFromPreset(preset.id)}
+              className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-[#101314] border border-[#d3a548]/30 hover:border-[#d3a548]/70 hover:bg-[#1f1b14] text-xs font-medium text-[#f1ede5] transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#d3a548]" />
+              <span>{preset.label.replace("Chrome Delete · ", "")}</span>
+              <span className="text-[10px] text-[#8a9092] tabular-nums">
+                {formatCurrency(preset.defaultMargin)}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* General Parameters Panel */}
       {settingsOpen && (
         <Card className="p-4 sm:p-5 bg-[#101314] border-[#d3a548]/30">
@@ -466,20 +493,29 @@ export function QuickCalculatorView({
                       value={line.serviceId}
                       onChange={(e) => handleServiceSelect(line.id, e.target.value)}
                     >
-                      {XMOTION_SERVICE_PRESETS.map((preset) => {
-                        const unitSuffix =
-                          preset.marginUnit === "per_hour"
-                            ? "/hora"
-                            : preset.marginUnit === "per_unit"
-                            ? "/un."
-                            : " fixo";
-                        return (
+                      <optgroup label="Serviços X-Motion">
+                        {XMOTION_SERVICE_PRESETS.map((preset) => {
+                          const unitSuffix =
+                            preset.marginUnit === "per_hour"
+                              ? "/hora"
+                              : preset.marginUnit === "per_unit"
+                              ? "/un."
+                              : " fixo";
+                          return (
+                            <option key={preset.id} value={preset.id}>
+                              {preset.label} ({formatCurrency(preset.defaultMargin)}
+                              {unitSuffix})
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                      <optgroup label="Chrome Delete (tabela)">
+                        {CHROME_DELETE_SERVICE_PRESETS.map((preset) => (
                           <option key={preset.id} value={preset.id}>
-                            {preset.label} ({formatCurrency(preset.defaultMargin)}
-                            {unitSuffix})
+                            {preset.label} ({formatCurrency(preset.defaultMargin)} fixo)
                           </option>
-                        );
-                      })}
+                        ))}
+                      </optgroup>
                       <option value="custom">Serviço personalizado</option>
                     </select>
                   </div>

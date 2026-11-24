@@ -8,6 +8,7 @@ import {
   Landmark,
   Package,
   Receipt,
+  Scissors,
   Sigma,
 } from "lucide-react";
 import type { PricingContextData } from "@/server/pricing";
@@ -41,6 +42,7 @@ import { ExpensesTab } from "./ExpensesTab";
 import { BaseFinanceTab } from "./BaseFinanceTab";
 import { FormulasTab } from "./FormulasTab";
 import { KitsSuppliersTab } from "./KitsSuppliersTab";
+import { ChromeDeletePriceTableTab } from "./ChromeDeletePriceTableTab";
 import { todayISO } from "./controls";
 import {
   buildFormPolicy,
@@ -50,7 +52,7 @@ import {
   type PolicyForm,
 } from "./pricing-utils";
 
-type TabId = "expenses" | "base" | "formulas" | "kits";
+type TabId = "expenses" | "base" | "formulas" | "kits" | "chrome_delete";
 
 const TABS: {
   id: TabId;
@@ -61,6 +63,7 @@ const TABS: {
   { id: "base", label: "Base financeira", icon: Landmark },
   { id: "formulas", label: "Fórmulas", icon: Sigma },
   { id: "kits", label: "Kits e fornecedores", icon: Package },
+  { id: "chrome_delete", label: "Tabela Chrome Delete", icon: Scissors },
 ];
 
 export type SaveItemResult =
@@ -395,6 +398,8 @@ export function PricingSettingsView({ context }: { context: PricingContextData }
           saveSupplierService={handleSaveSupplierService}
         />
       )}
+
+      {activeTab === "chrome_delete" && <ChromeDeletePriceTableTab />}
     </div>
   );
 }

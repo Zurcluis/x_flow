@@ -1,6 +1,6 @@
 # Progresso — X-Flow
 
-_Última atualização: 24/11/2026 (Site público atualizado com 6 projetos especiais/motas, Hero Lamborghini + degradê suave e WhatsApp; Carrossel #1 adicionado ao `/marketing`; novo plano semanal de dezembro de 5 peças/semana registado para continuação). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
+_Última atualização: 24/11/2026 (Site público atualizado com 6 projetos especiais/motas, Hero Lamborghini + degradê suave e WhatsApp; Carrossel #1 adicionado ao `/marketing`; novo plano semanal de dezembro de 5 peças/semana registado; **Carrossel #2 regenerado com o mesmo carro — Porsche 911 GT3 — em todos os slides**; **backup de publicações para o Google Drive implementado**; **Chrome Delete: tabela de preços (410 €/82 € comissão/328 € líquido) + integração na Calculadora Rápida + parceiro/cliente Jorge Películas criado**). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 17/11/2026 (Módulo Marketing e Simulador Instagram `/marketing` implementado: DB+RLS migração 34, sincronização real `@x_motion.wrap` via Composio, simulador de perfil/bio/destaques/grelha 3:4, calendário mensal e plano de dezembro importável). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 16/11/2026 (Caixa Unificada Fases 1–4 concluída: DB+RLS, /inbox split-view, resposta bidirecional Gmail+Instagram com confirmação humana, Vercel Cron e integração X-Flow AI). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; reinício do opencode para registar a skill). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
@@ -20,6 +20,30 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
   - **Instagram**: conta **@x_motion.wrap** (id `29742029738736301`) ativa no Composio (business/creator).
   - **Facebook**: conta de Luís Cruz com 4 ligações e página **X_Motion** (`114610198384425`) ativa.
 - **Skills do projeto**: `.opencode/skills/` com `copy-de-oferta`, `roteiro-reels`, `raio-x-do-instagram` e `mestre-dos-sites`; `.agents/skills/` com `deploy-to-vercel`, `vercel-composition-patterns`, `vercel-optimize`, `vercel-react-best-practices`, `web-design-guidelines` e `mestre-dos-sites`.
+
+## Sessão 24/11/2026 — Chrome Delete: tabela de preços, Calculadora e parceiro Jorge Películas
+
+- **Objetivo**: analisar o orçamento enviado ao parceiro/cliente Jorge Películas (Chrome Delete — Mercedes-AMG EQS 53), criar uma tabela de preços do serviço com comissão e líquido, integrá-la na Calculadora Rápida e criar o Jorge como parceiro (fornecedor) e cliente.
+- **Análise do orçamento**: frisos janelas 150 + embaladeiras 70 + grelha/frisos superiores 70 + frisos para-choques dianteiro 45 + puxadores 25 + frisos para-choques traseiro 50 = **410 €**; comissão Jorge 20% = **82 €**; líquido X-Motion = **328 €**; duração 4h; "símbolos e emblemas não incluídos".
+- **Domínio**: `src/domains/pricing/chrome-delete.ts` (itens, comissão %, totais e finanças por linha; parceiro `Jorge Películas`).
+- **Tabela de preços**: nova tab **"Tabela Chrome Delete"** em `/settings/pricing` (`ChromeDeletePriceTableTab.tsx`) com colunas Preço cliente / Comissão 20% / Líquido X-Motion, totais 410/82/328, duração 4h e nota.
+- **Calculadora Rápida**: `CHROME_DELETE_SERVICE_PRESETS` + `ALL_SERVICE_PRESETS` em `src/domains/pricing/quick-calculator.ts`; chips dedicados e optgroup "Chrome Delete (tabela)" no `QuickCalculatorView.tsx`. Cada item é preço fixo (0h, sem material, margem flat = preço) → o total da linha iguala o preço do item.
+- **Base de dados (Neon, org `x-motion` `9f0ee81e-33c1-47a6-ac6c-670b64c41fc2`)**: criado fornecedor **Jorge Películas** (`0d97e93c-c803-4c4c-938c-7bb49d359df1`) e cliente **Jorge Películas** (`abe7a253-5520-41f4-a2e4-8c77ffce44cd`, tipo business, ativo). Cliente criado com email/telefone **em branco** (a completar).
+- **Verificação**: `npm run typecheck` OK; `npm run lint` 0 erros; `npm test` `444/445` (novo `tests/unit/pricing-chrome-delete.test.ts` 5/5; mantêm-se as 3 falhas pré-existentes `site/tests/*` e `inbox-rbac`).
+- **Pendente**: completar email/telefone do cliente Jorge Películas; decidir se os 6 itens passam também a "serviços de fornecedor" (subcontratação) com o preço base correto; a tabela é referência estática (pode tornar-se editável/persistida se desejado).
+- **Skills/agentes**: execução direta, sem subagentes. Sem commit.
+
+## Sessão 24/11/2026 — Backup de publicações para o Google Drive (Composio)
+
+- **Objetivo**: guardar no Google Drive cada publicação do módulo `/marketing` (imagens + ficheiro de texto com título/legenda/CTA/formato/data), com botão manual e backup automático ao marcar "Publicado".
+- **Decisões do utilizador**: (1) dentro da app `/marketing` — botão + automático ao "Publicado"; (2) imagens + ficheiro de texto; (3) estrutura `X-Motion/Publicações/AAAA-MM/<DD-MM> <título>`; (4) endpoint público tokenizado para expor só o ficheiro do backup (sem tornar `/conteudos` público).
+- **Drive/Composio**: conta ligada `googledrive_chuck-buriti` (xmotionwrap@gmail.com). Ferramentas usadas: `GOOGLEDRIVE_FIND_FOLDER`, `GOOGLEDRIVE_CREATE_FOLDER`, `GOOGLEDRIVE_FIND_FILE`, `GOOGLEDRIVE_UPLOAD_FROM_URL`. Criada a pasta raiz **`X-Motion`** no My Drive (id `1Nn7OH7lCVDXaC009XkrVWrfS5w_uE8t6`); `Publicações`/mês/publicação são criadas no 1.º backup.
+- **Endpoint tokenizado**: `/api/marketing/media/[token]` (serve a imagem do post: suporta `data:` base64 de uploads e ficheiros `/conteudos/*`, com validação de path) e `/api/marketing/manifest/[token]` (JSON com título, gancho, legenda, CTA, formato, pilar, estado, data, imagem e link). Ambos com HMAC (`src/server/marketing/drive-token.ts`) e adicionados às rotas públicas de `src/proxy.ts` (noindex/no-store).
+- **Servidor/UX**: `src/server/marketing/composio-drive.ts` (resolução de pastas idempotente + upload por URL, com skip de ficheiros existentes); `getSocialPostById` em `repository.ts`; `backupSocialPostToDriveAction` e backup automático em `createSocialPostAction`/`updateSocialPostAction` em `src/app/actions/marketing.ts`; botão "Backup para Drive" com estado e link da pasta em `MarketingPostModal.tsx`.
+- **Config**: `next.config.ts` → `outputFileTracingIncludes` para incluir `public/conteudos/**` no bundle da rota de media (Vercel). `.env.example` → `MARKETING_BACKUP_PUBLIC_URL` e `MARKETING_BACKUP_SECRET` (fallback `XFLOW_SITE_SECRET`).
+- **Verificação**: `npm run typecheck` OK; `npm run lint` 0 erros; `npm test` `439/440` (novo `tests/unit/marketing-drive.test.ts` 8/8; mantêm-se as 3 falhas pré-existentes `site/tests/*` e `inbox-rbac`). Schema/respostas reais do Drive confirmados (FIND/CREATE_FOLDER) e pasta `X-Motion` criada.
+- **Pendente (validação real de upload)**: o Composio não alcança `localhost`; o upload ponta-a-ponta só se valida em produção. No Vercel: definir `MARKETING_BACKUP_PUBLIC_URL=https://x-flow-roan.vercel.app` (ou o domínio final), garantir `COMPOSIO_API_KEY` e `MARKETING_BACKUP_SECRET` (ou `XFLOW_SITE_SECRET`); depois usar o botão num post com imagens e confirmar a pasta em `X-Motion/Publicações`.
+- **Nota**: o backup usa os dados **guardados** na publicação (grava primeiro, depois "Backup para Drive"). Sem commit nesta sessão.
 
 ## Sessão 18–24/11/2026 — Site Público, Carrossel #1 no `/marketing` e Novo Plano Semanal de Dezembro
 
@@ -50,7 +74,19 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
 
 - **Pendentes / Próximos passos (para retomar em nova conversa)**:
   1. *(Concluído)* Calendário `/marketing` (`src/domains/marketing/december-seed.ts`, `tests/unit/marketing-rules.test.ts` e `social_posts` em Neon Postgres) atualizado para o plano semanal de 5 peças/semana (`22` peças em dezembro + Carrossel #1 em novembro).
-  2. Gerar os slides `1080×1350` do **Carrossel #2 (*«4 zonas que sofrem mais na estrada»*)** em `public/conteudos/` com fotografias reais e adicioná-lo ao `/marketing`.
+  2. *(Concluído)* **Carrossel #2 (*«4 zonas que sofrem mais na estrada»*)** gerado (`public/conteudos/carrossel-02-zonas-ppf/`, 5 slides `1080×1350`) e ligado ao `/marketing` em `2026-12-05` (estado `Pronto`); **regenerado em 24/11 com o mesmo carro (Porsche 911 GT3) em todos os slides**.
+  3. Gerar os próximos carrosséis de dezembro no mesmo sistema visual (`Sem. 2: Não protegemos e personalizamos só carros`; `Sem. 3: Detalhes que mudam o carro sem mudar de cor`; `Sem. 4: Como funciona a avaliação na X-Motion`).
+
+## Sessão 24/11/2026 — Carrossel #2 regenerado com o mesmo carro em todos os slides
+
+- **Objetivo**: recriar o carrossel `carrossel-02-zonas-ppf` (5 slides `1080×1350`, peça de `2026-12-05`) usando **um único carro em todos os slides**.
+- **Decisão final do utilizador**: o mesmo carro em todos os slides. Escolhido o **Porsche 911 GT3** (já era a capa e tem 5 fotos utilizáveis do mesmo carro).
+- **Mapa de fotos (tudo Porsche 911 GT3)**: slide 1 `porsche-911-gt3/cover.webp` (frente 3/4); slide 2 `cover.webp` recortado na frente (macro para-choques/capô); slide 3 esq. `05.webp` (ótica) + dir. `03.webp` (jante/embaladeira); slide 4 `02.webp` (traseira, carro completo); slide 5 `04.webp` (interior/soleira GT3, CTA).
+- **Produção**: gerador Playwright temporário (Chrome real, viewport `1080×1350`) com tipografia `Plus Jakarta Sans`, paleta da marca (`#0d0f0e` / `#f2f1ec` / dourado `#c5aa79`), logo `marca/logo.png`, zero emojis e cantos vivos. Ajustes: slide 1 com frente 3/4 e footer "Deslize →"; slide 2 com gradiente inferior a ocultar a watermark "xmotion"; slide 3 com `height:114%`/`object-position:50% 0%` a cortar a watermark; slides 4 e 5 reequilibrados (frames maiores, menos espaço vazio).
+- **Ficheiros**: `public/conteudos/carrossel-02-zonas-ppf/` (5 PNG + `previsualizacao.png` `1198×992` substituídos); `src/domains/marketing/december-seed.ts` (alts das slides 2–4 = Porsche 911 GT3 + `scriptNotes` com "mesmo carro em todos os slides"). Removido `scripts/.tmp-q-social.mjs`.
+- **Verificação**: `npm run typecheck` OK; `npm run lint` 0 erros (só warnings pré-existentes em ficheiros de skills); `npm test` `431/432` — as 3 falhas (`site/tests/generation.test.ts`, `site/tests/setup.test.ts` e `tests/unit/inbox-rbac.test.tsx`) são **pré-existentes e não relacionadas** (import em falta `@/lib/generation` e estado RBAC da inbox).
+- **Git**: sem commit nesta sessão (vários ficheiros do repo já estavam modificados; não publicar em redes sem autorização).
+- **Skills/agentes**: execução direta (sem skills/subagentes); geração e inspeção visual via Playwright local.
 
 ## Sessão 17/11/2026 — Módulo Marketing e Simulador Instagram (`/marketing`)
 

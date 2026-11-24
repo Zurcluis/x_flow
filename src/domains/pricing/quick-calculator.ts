@@ -1,6 +1,7 @@
 import type { Material } from "@/domains/materials/types";
 import type { CostLineUnit, QuoteCostLine, ServiceLine } from "./types";
 import { round2 } from "./engine";
+import { CHROME_DELETE_ITEMS } from "./chrome-delete";
 
 export type QuickMarginUnit = "per_hour" | "per_unit" | "flat";
 
@@ -19,6 +20,7 @@ export interface QuickServicePreset {
   defaultMargin: number;
   marginUnit: QuickMarginUnit;
   suggestedMaterialId?: string;
+  defaultHours?: number;
 }
 
 export interface QuickCalculatorLine {
@@ -139,6 +141,22 @@ export const XMOTION_SERVICE_PRESETS: QuickServicePreset[] = [
   },
 ];
 
+export const CHROME_DELETE_SERVICE_PRESETS: QuickServicePreset[] = CHROME_DELETE_ITEMS.map(
+  (item) => ({
+    id: `chrome_delete:${item.id}`,
+    label: `Chrome Delete · ${item.label}`,
+    defaultMargin: item.priceEur,
+    marginUnit: "flat" as QuickMarginUnit,
+    suggestedMaterialId: "none",
+    defaultHours: 0,
+  })
+);
+
+export const ALL_SERVICE_PRESETS: QuickServicePreset[] = [
+  ...XMOTION_SERVICE_PRESETS,
+  ...CHROME_DELETE_SERVICE_PRESETS,
+];
+
 export const MARGIN_UNIT_LABELS: Record<QuickMarginUnit, string> = {
   per_hour: "€/hora",
   per_unit: "€/un. material",
@@ -183,7 +201,7 @@ export function createQuickLineFromPreset(
   materialOptions: QuickMaterialOption[] = XMOTION_MATERIAL_PRESETS
 ): QuickCalculatorLine {
   const preset =
-    XMOTION_SERVICE_PRESETS.find((item) => item.id === presetId) ??
+    ALL_SERVICE_PRESETS.find((item) => item.id === presetId) ??
     XMOTION_SERVICE_PRESETS[0];
   const material =
     materialOptions.find((item) => item.id === preset.suggestedMaterialId) ??
@@ -193,7 +211,7 @@ export function createQuickLineFromPreset(
     id,
     serviceId: preset.id,
     serviceName: preset.label,
-    hours: 4,
+    hours: preset.defaultHours ?? 4,
     materialId: material.id,
     materialName: material.id === "none" ? "" : material.label,
     materialUnit: material.unit,
