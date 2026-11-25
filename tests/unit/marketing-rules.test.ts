@@ -192,17 +192,17 @@ describe("marketing rules", () => {
     expect(matrix[1].posts).toHaveLength(1);
 
     const stats = computeMonthlyPlanStats(records, 2026, 11);
-    expect(stats.total).toBe(22);
+    expect(stats.total).toBe(24);
     expect(stats.byFormat.reel).toBe(4);
     expect(stats.byFormat.carousel).toBe(2);
-    expect(stats.byFormat.static).toBe(2);
+    expect(stats.byFormat.static).toBe(4);
     expect(stats.byFormat.story).toBe(14);
-    expect(stats.withCtaCount).toBe(22);
+    expect(stats.withCtaCount).toBe(24);
   });
 
   it("seed posts pass strict validation, contain no emojis, never use atelier, and use direct tu form", () => {
     const seed = buildDecember2026SeedPosts();
-    expect(seed).toHaveLength(23);
+    expect(seed).toHaveLength(25);
     expect(seed[0].mediaItems).toHaveLength(5);
     const emojiRegex = /\p{Extended_Pictographic}/u;
     const forbiddenPlaceRegex = /ateli[eê]/i;

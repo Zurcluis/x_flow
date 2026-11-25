@@ -93,6 +93,8 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
      - **Carrossel #3 (`2026-12-10`):** `public/conteudos/carrossel-03-projetos-especiais/` (Yamaha Tracer 900 GT, Embarcação PPF, Honda Shadow, Citroën Ami, Triciclo Custom).
      - **Post #4 (`2026-12-17`, 1 slide):** `public/conteudos/post-04-detalhes/01-detalhes-sem-mudar-cor.png` (Audi RS Q8).
      - **Post #5 (`2026-12-26`, 1 slide):** `public/conteudos/post-05-avaliacao/01-avaliacao-sem-surpresas.png` (Ferrari 458 Speciale).
+     - **Post #6 Natal (`2026-12-24`, 1 slide):** `public/conteudos/post-06-natal/01-boas-festas.png` (close-up do emblema Mercedes-Maybach no capô dourado `STI06225.jpg`, coroado por estrela dourada minimalista a remeter para uma árvore de Natal).
+     - **Post #7 Passagem de Ano (`2026-12-31`, 1 slide):** `public/conteudos/post-07-ano-novo/01-passagem-de-ano.png` (montagem 4×3 com 12 carros de topo das melhores marcas: Lamborghini, Ferrari, Porsche, Aston Martin, Corvette, Audi RS, Mercedes-AMG, BMW M e Maybach).
 
 ## Sessão 24/11/2026 — Carrossel #2 regenerado com o mesmo carro em todos os slides
 

@@ -483,6 +483,33 @@ export function buildDecember2026SeedPosts(): SeedSocialPostItem[] {
     },
     {
       vehicleId: null,
+      title: "Post Natal: Boas Festas — Da nossa equipa para ti",
+      format: "static",
+      pillar: "institutional",
+      status: "ready",
+      scheduledFor: "2026-12-24",
+      scheduledTime: "11:00",
+      isPinned: false,
+      gridOrder: 35,
+      hook: "Bom Natal. Para ti e para os teus.",
+      caption:
+        "Obrigado pela confiança ao longo de mais um ano no nosso espaço em Barcelos.\n\nDesejamos-te um Bom Natal e boas festas junto dos teus.\n\nX-Motion.\n\n#Xmotion #Barcelos #Braga #Porto",
+      scriptNotes:
+        "Post estático de 1 slide 1080x1350 com close-up do emblema Mercedes-Maybach no capô dourado coroado por uma estrela minimalista (efeito árvore de Natal).",
+      cta: "Boas festas da equipa X-Motion",
+      mediaItems: [
+        {
+          id: "natal-06-slide-1",
+          dataUrl: "/conteudos/post-06-natal/01-boas-festas.png",
+          mimeType: "image/png",
+          alt: "Pormenor do emblema Mercedes-Maybach no capô dourado como árvore de Natal — Bom Natal. Para ti e para os teus.",
+        },
+      ],
+      ownerConsent: true,
+      publishedPermalink: null,
+    },
+    {
+      vehicleId: null,
       title: "Story Sem. 4 (Pormenor): Acabamento limpo nos cantos de capô",
       format: "story",
       pillar: "details",
@@ -564,6 +591,33 @@ export function buildDecember2026SeedPosts(): SeedSocialPostItem[] {
       scriptNotes: "Foto final do ano no espaço com link para o site/WhatsApp.",
       cta: "Vemo-nos em janeiro",
       mediaItems: [],
+      ownerConsent: true,
+      publishedPermalink: null,
+    },
+    {
+      vehicleId: null,
+      title: "Post Passagem de Ano: Um ano de projetos. Arrancamos em 2027.",
+      format: "static",
+      pillar: "institutional",
+      status: "ready",
+      scheduledFor: "2026-12-31",
+      scheduledTime: "18:00",
+      isPinned: false,
+      gridOrder: 5,
+      hook: "Um ano de projetos. Arrancamos em 2027.",
+      caption:
+        "Obrigado por confiares o teu carro ao nosso espaço em Barcelos ao longo de 2026.\n\nCada trabalho exigiu tempo, rigor e respeito pelo detalhe. Em janeiro voltamos com agenda aberta — envia-nos mensagem para planear o teu projeto.\n\n#Xmotion #Barcelos #Braga #Porto",
+      scriptNotes:
+        "Post estático de 1 slide 1080x1350 com mosaico 4x3 de 12 carros de topo feitos pela X-Motion (Lamborghini, Ferrari, Porsche, Aston Martin, Corvette, Audi RS, AMG, BMW M, Maybach).",
+      cta: "Envia mensagem para planear o teu projeto em janeiro",
+      mediaItems: [
+        {
+          id: "ano-novo-07-slide-1",
+          dataUrl: "/conteudos/post-07-ano-novo/01-passagem-de-ano.png",
+          mimeType: "image/png",
+          alt: "Montagem 4x3 dos melhores carros feitos pela X-Motion — Um ano de projetos. Arrancamos em 2027.",
+        },
+      ],
       ownerConsent: true,
       publishedPermalink: null,
     },
