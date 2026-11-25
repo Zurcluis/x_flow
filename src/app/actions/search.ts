@@ -2,18 +2,20 @@
 
 import { SearchResultItem } from "@/domains/search/types";
 import { getDb } from "@/lib/db";
-import { requireAuth } from "@/server/auth";
+import { canSeeFinancials, SCHEDULING_ROLES } from "@/lib/roles";
+import { requireRole } from "@/server/auth";
 
 export async function searchDatabaseAction(
   query: string
 ): Promise<SearchResultItem[]> {
-  const auth = await requireAuth();
+  const auth = await requireRole(SCHEDULING_ROLES);
   const q = query.trim();
   if (q.length < 2) return [];
 
   const db = getDb();
   const organizationId = auth.organizationId;
-  const like = `%${q}%`;
+  const escaped = q.replace(/[%_\\]/g, "\\$&");
+  const like = `%${escaped}%`;
 
   const results: SearchResultItem[] = [];
 
@@ -60,25 +62,27 @@ export async function searchDatabaseAction(
     });
   }
 
-  const { rows: quoteRows } = await db.query<Record<string, unknown>>(
-    `SELECT q.id, q.quote_number, q.status, c.name AS customer_name
-     FROM quotes q JOIN customers c ON c.id = q.customer_id
-     WHERE q.organization_id = $1 AND (q.quote_number ILIKE $2 OR c.name ILIKE $2)
-     LIMIT 4`,
-    [organizationId, like]
-  );
-  for (const r of quoteRows) {
-    results.push({
-      id: `quote-${r.id}`,
-      title: `Orçamento ${r.quote_number}`,
-      subtitle: String(r.customer_name),
-      category: "quotes",
-      categoryLabel: "Orçamento",
-      href: `/quotes/${r.id}`,
-      badge: String(r.status),
-      badgeVariant: r.status === "approved" ? "success" : r.status === "draft" ? "outline" : "in_progress",
-      keywords: [],
-    });
+  if (canSeeFinancials(auth.role)) {
+    const { rows: quoteRows } = await db.query<Record<string, unknown>>(
+      `SELECT q.id, q.quote_number, q.status, c.name AS customer_name
+       FROM quotes q JOIN customers c ON c.id = q.customer_id
+       WHERE q.organization_id = $1 AND (q.quote_number ILIKE $2 OR c.name ILIKE $2)
+       LIMIT 4`,
+      [organizationId, like]
+    );
+    for (const r of quoteRows) {
+      results.push({
+        id: `quote-${r.id}`,
+        title: `Orçamento ${r.quote_number}`,
+        subtitle: String(r.customer_name),
+        category: "quotes",
+        categoryLabel: "Orçamento",
+        href: `/quotes/${r.id}`,
+        badge: String(r.status),
+        badgeVariant: r.status === "approved" ? "success" : r.status === "draft" ? "outline" : "in_progress",
+        keywords: [],
+      });
+    }
   }
 
   const { rows: woRows } = await db.query<Record<string, unknown>>(

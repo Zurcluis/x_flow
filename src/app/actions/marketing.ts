@@ -14,6 +14,7 @@ import type {
 } from "@/domains/marketing/types";
 import { MANAGEMENT_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
+import { consumeAiRateLimit } from "@/server/ai/rate-limit";
 import { draftSocialPostWithAi } from "@/server/marketing/ai";
 import { fetchLiveInstagramSnapshot } from "@/server/marketing/composio-instagram";
 import { backupSocialPostToDrive } from "@/server/marketing/composio-drive";
@@ -283,7 +284,11 @@ export async function draftSocialPostAiAction(input: {
   | { ok: true; hook: string; caption: string; cta: string; scriptNotes: string }
   | { ok: false; error: string }
 > {
-  await requireRole(MANAGEMENT_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
+  const rate = consumeAiRateLimit(`marketing-draft:${auth.profileId}`, 15, 60_000);
+  if (!rate.ok) {
+    return { ok: false, error: "Demasiados pedidos à IA. Aguarda um pouco e tenta novamente." };
+  }
   try {
     if (!input.title.trim()) {
       return { ok: false, error: "Indica primeiro um título ou tema." };

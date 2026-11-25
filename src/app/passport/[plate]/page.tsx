@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { canSeeFinancials, requireAuth } from "@/server/auth";
+import { canSeeFinancials, requireRole } from "@/server/auth";
+import { SCHEDULING_ROLES } from "@/lib/roles";
 import { getPassportByPlate } from "@/server/finance";
 import { isValidPlate } from "@/domains/vehicles/plate-normalizer";
 import { VehiclePassportStandaloneView } from "./VehiclePassportStandaloneView";
@@ -29,7 +30,7 @@ export default async function VehiclePassportPage({
 }: {
   params: Promise<{ plate: string }>;
 }) {
-  const auth = await requireAuth();
+  const auth = await requireRole(SCHEDULING_ROLES);
   const { plate } = await params;
 
   if (!isValidPlate(plate)) {

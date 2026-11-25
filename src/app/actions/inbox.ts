@@ -14,6 +14,7 @@ import type {
 } from "@/domains/inbox/types";
 import { MANAGEMENT_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
+import { consumeAiRateLimit } from "@/server/ai/rate-limit";
 import {
   convertInboxThreadToCustomer,
   getInboxSummaryCounts,
@@ -229,6 +230,10 @@ export async function analyzeInboxThreadAction(
   threadId: string
 ): Promise<{ ok: true; thread: InboxThreadRecord } | { ok: false; error: string }> {
   const auth = await requireRole(MANAGEMENT_ROLES);
+  const rate = consumeAiRateLimit(`inbox-analyze:${auth.profileId}`, 15, 60_000);
+  if (!rate.ok) {
+    return { ok: false, error: "Demasiados pedidos à IA. Aguarda um pouco e tenta novamente." };
+  }
   try {
     const updated = await analyzeInboxThreadWithAi(auth.organizationId, threadId);
     if (!updated) {
@@ -246,6 +251,10 @@ export async function suggestInboxReplyAction(
   threadId: string
 ): Promise<{ ok: true; draftText: string } | { ok: false; error: string }> {
   const auth = await requireRole(MANAGEMENT_ROLES);
+  const rate = consumeAiRateLimit(`inbox-reply:${auth.profileId}`, 15, 60_000);
+  if (!rate.ok) {
+    return { ok: false, error: "Demasiados pedidos à IA. Aguarda um pouco e tenta novamente." };
+  }
   try {
     const detail = await getInboxThreadWithMessages(auth.organizationId, threadId);
     if (!detail) {

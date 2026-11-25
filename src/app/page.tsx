@@ -19,7 +19,8 @@ import {
 } from "@/components/xflow/MetricSparkCard";
 import { Card } from "@/components/ui/card";
 import { getDashboardData } from "@/server/dashboard";
-import { requireAuth, canSeeFinancials } from "@/server/auth";
+import { requireRole, canSeeFinancials } from "@/server/auth";
+import { SCHEDULING_ROLES } from "@/lib/roles";
 import { formatCurrency, formatPercentage } from "@/lib/formatting";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ function FinancialRestrictedCard() {
 }
 
 export default async function CentroDeComandoPage() {
-  const auth = await requireAuth();
+  const auth = await requireRole(SCHEDULING_ROLES);
   const data = await getDashboardData(auth.organizationId, {
     name: auth.name,
     role: auth.role,

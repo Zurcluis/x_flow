@@ -59,4 +59,10 @@ describe("password policy", () => {
   it("requires the current password", () => {
     expect(validateNewPassword("", "NewPassword-2026", "NewPassword-2026")).toMatch(/atual/);
   });
+
+  it("rejects the known public demo password", () => {
+    expect(
+      validateNewPassword(current, "xflow-demo-2026", "xflow-demo-2026")
+    ).toMatch(/conhecida publicamente/);
+  });
 });

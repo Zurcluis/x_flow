@@ -16,14 +16,18 @@ export async function getOrganizationSettingsAction(): Promise<OrganizationSetti
 export async function updateOrganizationSettingsAction(
   data: Partial<OrganizationSettings>
 ): Promise<{ ok: boolean; settings?: OrganizationSettings; error?: string }> {
+  const auth = await requireRole(["admin"]);
   try {
-    const auth = await requireRole(["admin"]);
     const settings = await updateOrganizationSettings(auth.organizationId, data);
     revalidatePath("/settings");
     revalidatePath("/", "layout");
     return { ok: true, settings };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Erro ao guardar configurações";
+    console.error("[settings] erro ao guardar configurações:", err);
+    const message =
+      err instanceof Error && err.message.startsWith("URL")
+        ? err.message
+        : "Erro ao guardar configurações.";
     return { ok: false, error: message };
   }
 }

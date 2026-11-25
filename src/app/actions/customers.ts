@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { Customer, CustomerDraft } from "@/domains/crm/types";
 import { createCustomer, CustomerValidationError } from "@/server/customers";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { canSeeFinancials, MANAGEMENT_ROLES, SCHEDULING_ROLES } from "@/lib/roles";
 
 export type ActionResult =
   | { ok: true; customer: Customer }
@@ -14,6 +14,10 @@ export async function createCustomerAction(
   input: CustomerDraft
 ): Promise<ActionResult> {
   const auth = await requireRole(SCHEDULING_ROLES);
+  const canManageB2b = canSeeFinancials(auth.role);
+  if (input.type === "business" && input.b2bDetails && !canManageB2b) {
+    return { ok: false, error: "Sem permissão para definir condições comerciais B2B." };
+  }
   try {
     const customer = await createCustomer(auth.organizationId, {
       type: input.type ?? "individual",
@@ -28,7 +32,7 @@ export async function createCustomerAction(
       status: input.status ?? "active",
       source: input.source ?? "direct",
       b2bDetails:
-        input.type === "business" && input.b2bDetails
+        canManageB2b && input.type === "business" && input.b2bDetails
           ? {
               discountRate: input.b2bDetails.discountRate ?? 0,
               paymentTermsDays: input.b2bDetails.paymentTermsDays ?? 30,
@@ -39,7 +43,12 @@ export async function createCustomerAction(
     });
 
     revalidatePath("/customers");
-    return { ok: true, customer };
+    return {
+      ok: true,
+      customer: canManageB2b
+        ? customer
+        : { ...customer, totalSpent: 0, b2bDetails: undefined },
+    };
   } catch (e) {
     if (e instanceof CustomerValidationError) {
       return { ok: false, error: e.message };
@@ -54,6 +63,10 @@ export async function updateCustomerAction(
   input: Partial<CustomerDraft> & { source?: string }
 ): Promise<ActionResult> {
   const auth = await requireRole(SCHEDULING_ROLES);
+  const canManageB2b = canSeeFinancials(auth.role);
+  if (input.b2bDetails && !canManageB2b) {
+    return { ok: false, error: "Sem permissão para editar condições comerciais B2B." };
+  }
   try {
     const { updateCustomer } = await import("@/server/customers");
     const customer = await updateCustomer(auth.organizationId, customerId, {
@@ -69,7 +82,7 @@ export async function updateCustomerAction(
       status: input.status,
       source: input.source,
       b2bDetails:
-        input.type === "business" && input.b2bDetails
+        canManageB2b && input.type === "business" && input.b2bDetails
           ? {
               discountRate: input.b2bDetails.discountRate ?? 0,
               paymentTermsDays: input.b2bDetails.paymentTermsDays ?? 30,
@@ -81,7 +94,12 @@ export async function updateCustomerAction(
 
     revalidatePath("/customers");
     revalidatePath(`/customers/${customerId}`);
-    return { ok: true, customer };
+    return {
+      ok: true,
+      customer: canManageB2b
+        ? customer
+        : { ...customer, totalSpent: 0, b2bDetails: undefined },
+    };
   } catch (e) {
     if (e instanceof CustomerValidationError) {
       return { ok: false, error: e.message };
@@ -94,7 +112,7 @@ export async function updateCustomerAction(
 export async function convertWebsiteLeadAction(
   leadId: string
 ): Promise<ActionResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
   try {
     const { convertWebsiteLeadToCustomer } = await import("@/server/website-leads");
     const customer = await convertWebsiteLeadToCustomer(auth.organizationId, leadId);
@@ -112,7 +130,7 @@ export async function convertWebsiteLeadAction(
 export async function archiveCustomerAction(
   customerId: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
   try {
     const { archiveCustomer } = await import("@/server/customers");
     await archiveCustomer(auth.organizationId, customerId);

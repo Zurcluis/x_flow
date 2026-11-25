@@ -152,7 +152,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteChrome>{children}</SiteChrome>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+          }}
         />
       </body>
     </html>

@@ -380,6 +380,21 @@ if (
   console.log("20260828000034 já aplicada.");
 }
 
+// 000035 — endurecimento RLS, imutabilidade de ledgers e grants explícitos
+const hasQuotesGuard = await client.query(
+  `SELECT 1 FROM pg_trigger WHERE tgname = 'trg_quotes_guard_mutation' LIMIT 1`
+);
+if (hasQuotesGuard.rowCount === 0) {
+  const migration35 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000035_security_rls_immutability.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration35);
+  console.log("OK: 20260828000035");
+} else {
+  console.log("20260828000035 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
@@ -389,7 +404,7 @@ const teamEmails = [
   "patricia@xmotion.pt",
 ];
 
-if (await hasColumn("profiles", "password_hash")) {
+if (process.env.NODE_ENV !== "production" && (await hasColumn("profiles", "password_hash"))) {
   let backfilled = 0;
   for (const email of teamEmails) {
     const r = await client.query(
@@ -398,15 +413,15 @@ if (await hasColumn("profiles", "password_hash")) {
     );
     if (r.rows.length > 0) {
       const hash = await hashPassword(DEMO_PASSWORD);
-      await client.query("UPDATE profiles SET password_hash = $1 WHERE id = $2", [
-        hash,
-        r.rows[0].id,
-      ]);
+      await client.query(
+        "UPDATE profiles SET password_hash = $1, must_change_password = TRUE WHERE id = $2",
+        [hash, r.rows[0].id]
+      );
       backfilled += 1;
     }
   }
   if (backfilled > 0) {
-    console.log(`OK: password demo definida para ${backfilled} perfil(is).`);
+    console.log(`OK: password demo (com troca obrigatória) definida para ${backfilled} perfil(is).`);
   }
   console.log(
     "Nota: backfill demo aplicado. Define passwords individuais com scripts/set-password.mjs."

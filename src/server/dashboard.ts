@@ -153,7 +153,8 @@ export async function getDashboardData(
         count(*)::text || ' orçamento(s) · ' || ROUND(SUM(o.total_with_vat))::text || ' € em jogo', '/quotes'
       FROM quotes q
       JOIN quote_options o ON o.quote_id = q.id AND o.is_recommended
-      WHERE q.organization_id = $1 AND q.status IN ('sent','viewed')
+      WHERE $2::boolean IS TRUE
+        AND q.organization_id = $1 AND q.status IN ('sent','viewed')
         AND q.updated_at < NOW() - interval '4 days'
       HAVING count(*) > 0
       UNION ALL
@@ -199,7 +200,7 @@ export async function getDashboardData(
           OR d.delivered_at <= NOW() - INTERVAL '27 days'
         )
     ) alerts LIMIT 8`,
-    [organizationId]
+    [organizationId, showFinancials]
   );
 
   let revenueSeries: number[] = [];

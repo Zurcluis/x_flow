@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { generatePublicToken } from "@/lib/tokens";
 import {
   Checkin,
   CheckinBelonging,
@@ -436,7 +437,7 @@ export async function createCheckin(
 
     const hasRoofPhoto = input.photos.some((p) => p.angle === "roof");
     const status = input.signatureDataUrl ? "signed" : "completed";
-    const token = `ck_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    const token = generatePublicToken("ck");
 
     const { rows: checkinRows } = await client.query<Row>(
       `INSERT INTO checkins

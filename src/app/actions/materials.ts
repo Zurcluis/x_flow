@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { canSeeFinancials, MANAGEMENT_ROLES, SCHEDULING_ROLES } from "@/lib/roles";
 import {
   addMaterialBatch,
   createMaterialRemnant,
@@ -19,13 +19,16 @@ import {
 export async function listMaterialsAction() {
   const auth = await requireRole(SCHEDULING_ROLES);
   const materials = await listMaterials(auth.organizationId);
-  return { ok: true as const, materials };
+  const safeMaterials = canSeeFinancials(auth.role)
+    ? materials
+    : materials.map((m) => ({ ...m, costPerMeter: 0, pricePerMeter: 0 }));
+  return { ok: true as const, materials: safeMaterials };
 }
 
 export async function createOrUpdateMaterialAction(
   input: CreateOrUpdateMaterialInput
 ) {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
   const result = await createOrUpdateMaterial(
     auth.organizationId,
     input,
@@ -46,7 +49,10 @@ export async function addMaterialBatchAction(input: {
   costPerMeter?: number;
 }) {
   const auth = await requireRole(SCHEDULING_ROLES);
-  const result = await addMaterialBatch(auth.organizationId, input, auth.name);
+  const safeInput = canSeeFinancials(auth.role)
+    ? input
+    : { ...input, costPerMeter: undefined };
+  const result = await addMaterialBatch(auth.organizationId, safeInput, auth.name);
   if (result.ok) {
     revalidatePath("/stock");
     revalidatePath("/production");
@@ -137,7 +143,7 @@ export async function createPurchaseOrderAction(input: {
   estimatedCost?: number;
   notes?: string;
 }) {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
   const result = await createPurchaseOrder(auth.organizationId, input);
   if (result.ok) {
     revalidatePath("/stock");
@@ -149,7 +155,7 @@ export async function markPurchaseOrderSentAction(
   orderId: string,
   via: "whatsapp" | "email"
 ) {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(MANAGEMENT_ROLES);
   const result = await markPurchaseOrderSent(
     auth.organizationId,
     orderId,

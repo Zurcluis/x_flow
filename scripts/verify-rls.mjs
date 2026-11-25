@@ -22,9 +22,24 @@ const isRls = await client.query(
   `SELECT relname, relrowsecurity AS rls, relforcerowsecurity AS force
    FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relrowsecurity = true`
 );
-console.log(`3. RLS ativo em ${isRls.rowCount} tabelas.`);
+const noRls = await client.query(
+  `SELECT relname FROM pg_class
+   WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relrowsecurity = false`
+);
+if (noRls.rowCount > 0) {
+  console.error("ERRO: Tabelas sem RLS:", noRls.rows.map((r) => r.relname).join(", "));
+  process.exit(1);
+}
+console.log(`3. RLS ativo em ${isRls.rowCount} tabelas (0 sem RLS).`);
 const policies = await client.query("SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public'");
 console.log(`4. Políticas RLS: ${policies.rows[0].n}`);
+const roleCheck = await client.query(
+  "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user"
+);
+if (roleCheck.rows[0]?.rolsuper || roleCheck.rows[0]?.rolbypassrls) {
+  console.error("ERRO: role atual tem privilégios de superuser/BYPASSRLS!");
+  process.exit(1);
+}
 
 await client.query("SELECT set_config('app.bootstrap_org_slug', 'x-motion', false)");
 const org = await client.query(
@@ -82,9 +97,12 @@ const tokens = await client.query(
   "SELECT public_token FROM quotes WHERE public_token IS NOT NULL LIMIT 1"
 );
 if (tokens.rowCount > 0) {
+  await client.query("SELECT set_config('app.current_organization_id', '', false)");
   await client.query("SELECT set_config('app.public_token', $1, false)", [tokens.rows[0].public_token]);
   const q = await client.query("SELECT quote_number, public_token FROM quotes WHERE public_token = current_setting('app.public_token', true)");
-  console.log("7. Fluxo por token:", q.rows[0]?.quote_number, "acessível — OK");
+  console.log("7. Fluxo por token (sem org GUC):", q.rows[0]?.quote_number, "acessível — OK");
+  await client.query("RESET app.public_token");
+  await client.query("SELECT set_config('app.current_organization_id', $1, false)", [org.rows[0].org_id]);
 }
 
 const sessions = await client.query("SELECT count(*)::int AS n FROM auth_sessions");

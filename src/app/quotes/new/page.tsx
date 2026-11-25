@@ -2,7 +2,7 @@ import { NewQuoteView } from "./NewQuoteView";
 import { listVehicles } from "@/server/vehicles";
 import { listCustomers } from "@/server/customers";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { FINANCIAL_ROLES } from "@/lib/roles";
 import { loadPricingContext } from "@/server/pricing";
 import { loadDraftQuote } from "@/server/quotes";
 import { decodeQuickCalculatorPrefill } from "@/domains/pricing/quick-calculator";
@@ -14,7 +14,7 @@ export default async function NewQuotePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   const sp = await searchParams;
   const organizationId = auth.organizationId;
   const draftParam = typeof sp.draft === "string" ? sp.draft : undefined;

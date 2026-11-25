@@ -339,6 +339,15 @@ export async function createSocialPost(
 ): Promise<SocialPostRecord> {
   const valid = validateSocialPostInput(raw);
   return withOrgTransaction(organizationId, async (client) => {
+    if (valid.vehicleId) {
+      const { rows: vehRows } = await client.query<{ id: string }>(
+        "SELECT id FROM vehicles WHERE id = $1 AND organization_id = $2 LIMIT 1",
+        [valid.vehicleId, organizationId]
+      );
+      if (vehRows.length === 0) {
+        throw new Error("Viatura não encontrada nesta organização.");
+      }
+    }
     const { rows: minRows } = await client.query<{ min_order: number | null }>(
       `SELECT MIN(grid_order)::int AS min_order FROM social_posts WHERE organization_id = $1`,
       [organizationId]
@@ -390,6 +399,15 @@ export async function updateSocialPost(
 ): Promise<SocialPostRecord | null> {
   const valid = validateSocialPostInput(raw);
   return withOrgTransaction(organizationId, async (client) => {
+    if (valid.vehicleId) {
+      const { rows: vehRows } = await client.query<{ id: string }>(
+        "SELECT id FROM vehicles WHERE id = $1 AND organization_id = $2 LIMIT 1",
+        [valid.vehicleId, organizationId]
+      );
+      if (vehRows.length === 0) {
+        throw new Error("Viatura não encontrada nesta organização.");
+      }
+    }
     const { rowCount } = await client.query(
       `UPDATE social_posts
        SET vehicle_id = $3,

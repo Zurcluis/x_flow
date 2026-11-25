@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { sanitizeHttpUrl } from "@/lib/safe-url";
 
 export interface OrganizationSettings {
   googleReviewUrl: string;
@@ -52,9 +53,21 @@ export async function updateOrganizationSettings(
   settings: Partial<OrganizationSettings>
 ): Promise<OrganizationSettings> {
   const current = await getOrganizationSettings(organizationId);
+  const nextGoogleReviewUrl =
+    settings.googleReviewUrl !== undefined
+      ? sanitizeHttpUrl(settings.googleReviewUrl, { httpsOnly: true })
+      : current.googleReviewUrl;
+  if (settings.googleReviewUrl !== undefined && settings.googleReviewUrl.trim() && !nextGoogleReviewUrl) {
+    throw new Error("URL de avaliação Google inválido (tem de começar por https://).");
+  }
   const updated: OrganizationSettings = {
     ...current,
     ...settings,
+    googleReviewUrl: nextGoogleReviewUrl ?? "",
+    depositPercentage:
+      settings.depositPercentage !== undefined
+        ? Math.min(100, Math.max(0, Number(settings.depositPercentage) || 0))
+        : current.depositPercentage,
   };
 
   await getDb().query(

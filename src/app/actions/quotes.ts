@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { FINANCIAL_ROLES } from "@/lib/roles";
 import {
   approveQuote,
   createQuote,
@@ -36,7 +36,7 @@ export type UpdateDraftQuoteResult =
 export async function loadDraftQuoteAction(
   quoteId: string
 ): Promise<LoadDraftQuoteResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!quoteId) {
       return { ok: false, error: "Orçamento não indicado." };
@@ -57,7 +57,7 @@ export async function loadDraftQuoteAction(
 export async function updateDraftQuoteAction(
   input: CreateQuoteInput & { quoteId: string }
 ): Promise<UpdateDraftQuoteResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!input.quoteId) {
       return { ok: false, error: "Orçamento não indicado." };
@@ -96,7 +96,7 @@ export async function updateDraftQuoteAction(
 export async function createQuoteAction(
   input: CreateQuoteInput
 ): Promise<CreateQuoteResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!input.vehicleId || !input.customerId) {
       return { ok: false, error: "Viatura e cliente são obrigatórios." };
@@ -126,7 +126,7 @@ export async function createQuoteAction(
 export async function emitQuoteAction(
   quoteId: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!quoteId) {
       return { ok: false, error: "Orçamento não indicado." };
@@ -148,7 +148,7 @@ export async function emitQuoteAction(
 export async function deleteQuoteAction(
   quoteId: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!quoteId) {
       return { ok: false, error: "Orçamento não indicado." };
@@ -182,7 +182,9 @@ export async function rejectPublicQuoteAction(
         error: "Só propostas enviadas ou visualizadas podem ser recusadas.",
       };
     }
-    const result = await rejectQuote(quote.organizationId, quote.id);
+    const result = await rejectQuote(quote.organizationId, quote.id, {
+      requireUnexpired: true,
+    });
     if (result.ok) {
       revalidatePath("/quotes");
       revalidatePath(`/quotes/${quote.id}`);
@@ -202,7 +204,7 @@ export async function approveQuoteAction(
   quoteId: string,
   selectedOptionId?: string
 ): Promise<ApproveQuoteResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     const result = await approveQuote(
       auth.organizationId,
@@ -229,7 +231,7 @@ export async function approvePublicQuoteAction(
   selectedOptionId?: string,
   approverName?: string,
   approvalNotes?: string
-): Promise<ApproveQuoteResult> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const quote = await getQuoteByToken(token);
     if (!quote) {
@@ -250,16 +252,18 @@ export async function approvePublicQuoteAction(
       quote.id,
       selectedOptionId,
       approverName,
-      approvalNotes
+      approvalNotes,
+      { requireUnexpired: true }
     );
-    if (result.ok) {
-      revalidatePath("/quotes");
-      revalidatePath("/production");
-      revalidatePath(`/quotes/${quote.id}`);
-      revalidatePath(`/quotes/public/${token}`);
-      revalidatePath(`/portal/${token}`);
+    if (!result.ok) {
+      return result;
     }
-    return result;
+    revalidatePath("/quotes");
+    revalidatePath("/production");
+    revalidatePath(`/quotes/${quote.id}`);
+    revalidatePath(`/quotes/public/${token}`);
+    revalidatePath(`/portal/${token}`);
+    return { ok: true };
   } catch (e) {
     return {
       ok: false,
@@ -276,7 +280,7 @@ export async function registerQuoteDepositAction(
   quoteId: string,
   input: { amount?: number; paymentMethod?: string }
 ): Promise<RegisterQuoteDepositResult> {
-  const auth = await requireRole(SCHEDULING_ROLES);
+  const auth = await requireRole(FINANCIAL_ROLES);
   try {
     if (!quoteId) {
       return { ok: false, error: "Orçamento não indicado." };

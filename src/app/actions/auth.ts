@@ -8,9 +8,12 @@ import {
 } from "@/server/auth";
 
 export async function loginAction(
-  input: { email: string; password: string }
+  input: { email: string; password: string; website?: string; turnstileToken?: string }
 ): Promise<{ ok: true; mustChangePassword: boolean } | { ok: false; error: string }> {
-  const result = await loginAndCreateSession(input.email, input.password);
+  const result = await loginAndCreateSession(input.email, input.password, {
+    website: input.website,
+    turnstileToken: input.turnstileToken,
+  });
   if ("error" in result) {
     return { ok: false, error: result.error };
   }

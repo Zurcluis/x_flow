@@ -3,7 +3,7 @@ import { DeliveryDetailView } from "./DeliveryDetailView";
 import { getDeliveryById } from "@/server/deliveries";
 import { getInvoiceByWorkOrderId } from "@/server/finance";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { canSeeFinancials, SCHEDULING_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ export default async function DeliveryDetailPage({
   params: Promise<{ deliveryId: string }>;
 }) {
   const auth = await requireRole(SCHEDULING_ROLES);
+  const showFinancials = canSeeFinancials(auth.role);
   const { deliveryId } = await params;
   const delivery = await getDeliveryById(auth.organizationId, deliveryId);
 
@@ -20,9 +21,20 @@ export default async function DeliveryDetailPage({
     notFound();
   }
 
-  const linkedInvoice = delivery.workOrderId
-    ? await getInvoiceByWorkOrderId(auth.organizationId, delivery.workOrderId)
-    : null;
+  const safeDelivery = showFinancials
+    ? delivery
+    : {
+        ...delivery,
+        depositPaidAmount: undefined,
+        serviceTotalAmount: undefined,
+        remainingBalanceAmount: undefined,
+        invoicePaymentStatus: undefined,
+      };
 
-  return <DeliveryDetailView delivery={delivery} linkedInvoice={linkedInvoice} />;
+  const linkedInvoice =
+    showFinancials && delivery.workOrderId
+      ? await getInvoiceByWorkOrderId(auth.organizationId, delivery.workOrderId)
+      : null;
+
+  return <DeliveryDetailView delivery={safeDelivery} linkedInvoice={linkedInvoice} />;
 }

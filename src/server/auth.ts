@@ -7,9 +7,14 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
-import { getDb, restoreBootstrapOrg } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { canSeeFinancials, hasRole, type OrganizationRole } from "@/lib/roles";
 import { validateNewPassword } from "@/lib/password-policy";
+import {
+  consumeDbRateLimit,
+  extractClientIp,
+  verifyTurnstileIfConfigured,
+} from "@/server/security/anti-bot";
 
 export type { OrganizationRole } from "@/lib/roles";
 export { canSeeFinancials } from "@/lib/roles";
@@ -100,18 +105,20 @@ export function hashSessionToken(token: string): string {
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT_MAX = 10;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_EMAIL_MAX = 20;
+const RATE_LIMIT_WINDOW_MINUTES = 15;
+const RATE_LIMIT_WINDOW_MS = RATE_LIMIT_WINDOW_MINUTES * 60 * 1000;
+const MAX_RATE_BUCKETS = 10_000;
 
 export function consumeRateLimitAttempt(key: string): boolean {
   const now = Date.now();
   const bucket = rateBuckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    if (rateBuckets.size > 10000) {
-      for (const [k, b] of rateBuckets) {
-        if (b.resetAt <= now) rateBuckets.delete(k);
-      }
+    if (!bucket && rateBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
     }
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return true;
   }
   bucket.count += 1;
@@ -126,15 +133,14 @@ export function buildRateLimitKey(ip: string | null, email: string): string {
   return `${ip ?? "unknown"}:${email.trim().toLowerCase()}`;
 }
 
-async function rateLimitKeyFromRequest(email: string): Promise<string> {
-  let ip: string | null = null;
+async function clientIpFromRequest(): Promise<string | null> {
   try {
     const h = await headers();
-    ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+    const ip = extractClientIp(h);
+    return ip === "unknown" ? null : ip;
   } catch {
-    ip = null;
+    return null;
   }
-  return buildRateLimitKey(ip, email);
 }
 
 export interface LoginFailure {
@@ -143,13 +149,25 @@ export interface LoginFailure {
 
 export async function loginAndCreateSession(
   email: string,
-  password: string
+  password: string,
+  options?: { turnstileToken?: string; website?: string }
 ): Promise<AuthContext | LoginFailure> {
+  if (options?.website && options.website.trim().length > 0) {
+    return { error: "Pedido inválido." };
+  }
+
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail || !password) {
     return { error: "Introduz o email e a password." };
   }
-  const rateKey = await rateLimitKeyFromRequest(normalizedEmail);
+
+  const ip = await clientIpFromRequest();
+  const turnstile = await verifyTurnstileIfConfigured(options?.turnstileToken, ip ?? undefined);
+  if (!turnstile.ok) {
+    return { error: turnstile.error ?? "Verificação anti-bot inválida." };
+  }
+
+  const rateKey = buildRateLimitKey(ip, normalizedEmail);
   if (!consumeRateLimitAttempt(rateKey)) {
     return { error: "Demasiadas tentativas. Tenta novamente dentro de 15 minutos." };
   }
@@ -157,6 +175,34 @@ export async function loginAndCreateSession(
   const db = getDb();
   const client = await db.connect();
   try {
+    try {
+      const orgLookup = await client.query<{ id: string }>(
+        "SELECT id FROM organizations WHERE slug = 'x-motion' LIMIT 1"
+      );
+      const rateOrgId = orgLookup.rows[0]?.id;
+      if (rateOrgId) {
+        await client.query("SELECT set_config('app.current_organization_id', $1, false)", [
+          rateOrgId,
+        ]);
+        const ipAllowed = await consumeDbRateLimit(client, {
+          organizationId: rateOrgId,
+          bucket: `login:ip:${createHash("sha256").update(rateKey).digest("hex")}`,
+          maxAttempts: RATE_LIMIT_MAX,
+          windowMinutes: RATE_LIMIT_WINDOW_MINUTES,
+        });
+        const emailAllowed = await consumeDbRateLimit(client, {
+          organizationId: rateOrgId,
+          bucket: `login:email:${createHash("sha256").update(normalizedEmail).digest("hex")}`,
+          maxAttempts: RATE_LIMIT_EMAIL_MAX,
+          windowMinutes: RATE_LIMIT_WINDOW_MINUTES,
+        });
+        if (!ipAllowed || !emailAllowed) {
+          return { error: "Demasiadas tentativas. Tenta novamente dentro de 15 minutos." };
+        }
+      }
+    } catch {
+      // Fallback to in-memory limiter if api_rate_limits is not yet present
+    }
     await client.query("SELECT set_config('app.auth_lookup_email', $1, false)", [
       normalizedEmail,
     ]);
@@ -233,9 +279,10 @@ export async function loginAndCreateSession(
 async function requestIdentity(): Promise<{ userAgent: string | null; ip: string | null }> {
   try {
     const h = await headers();
+    const ip = extractClientIp(h);
     return {
       userAgent: h.get("user-agent"),
-      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      ip: ip === "unknown" ? null : ip,
     };
   } catch {
     return { userAgent: null, ip: null };
@@ -255,22 +302,36 @@ async function resolveSessionByToken(
   token: string
 ): Promise<{ profileId: string; organizationId: string; sessionId: string } | null> {
   const tokenHash = hashSessionToken(token);
-  const { rows } = await getDb().query<{
-    id: string;
-    profile_id: string;
-    organization_id: string;
-  }>(
-    `SELECT id, profile_id, organization_id FROM auth_sessions
-     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
-    [tokenHash]
-  );
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    profileId: row.profile_id,
-    organizationId: row.organization_id,
-    sessionId: row.id,
-  };
+  const client = await getDb().connect();
+  let tainted = false;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.session_token_hash', $1, true)", [tokenHash]);
+    const { rows } = await client.query<{
+      id: string;
+      profile_id: string;
+      organization_id: string;
+    }>(
+      `SELECT id, profile_id, organization_id FROM auth_sessions
+       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
+      [tokenHash]
+    );
+    await client.query("COMMIT");
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      profileId: row.profile_id,
+      organizationId: row.organization_id,
+      sessionId: row.id,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
+    throw err;
+  } finally {
+    client.release(tainted);
+  }
 }
 
 async function loadAuthContext(
@@ -278,9 +339,11 @@ async function loadAuthContext(
   organizationId: string
 ): Promise<AuthContext | null> {
   const client = await getDb().connect();
+  let tainted = false;
   try {
-    await client.query("SELECT set_config('app.current_profile_id', $1, false)", [profileId]);
-    await client.query("SELECT set_config('app.current_organization_id', $1, false)", [
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_profile_id', $1, true)", [profileId]);
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
       organizationId,
     ]);
     const { rows } = await client.query<{
@@ -297,8 +360,7 @@ async function loadAuthContext(
        LIMIT 1`,
       [profileId, organizationId]
     );
-    await client.query("RESET app.current_profile_id");
-    await restoreBootstrapOrg(client);
+    await client.query("COMMIT");
     if (rows.length === 0) return null;
     const r = rows[0];
     return {
@@ -309,8 +371,13 @@ async function loadAuthContext(
       organizationId,
       mustChangePassword: Boolean(r.must_change_password),
     };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
+    throw err;
   } finally {
-    client.release();
+    client.release(tainted);
   }
 }
 
@@ -356,10 +423,36 @@ export function assertManagementAccess(auth: AuthContext): void {
   }
 }
 
+const publicTokenBuckets = new Map<string, { count: number; resetAt: number }>();
+const PUBLIC_TOKEN_MAX = 60;
+const PUBLIC_TOKEN_WINDOW_MS = 5 * 60 * 1000;
+
+function consumePublicTokenRateLimit(key: string): boolean {
+  const now = Date.now();
+  const bucket = publicTokenBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    if (!bucket && publicTokenBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldestKey = publicTokenBuckets.keys().next().value;
+      if (oldestKey !== undefined) publicTokenBuckets.delete(oldestKey);
+    }
+    publicTokenBuckets.set(key, { count: 1, resetAt: now + PUBLIC_TOKEN_WINDOW_MS });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= PUBLIC_TOKEN_MAX;
+}
+
 export async function requirePublicToken(
   kind: PublicTokenKind,
   token: string
 ): Promise<{ organizationId: string }> {
+  const ip = (await clientIpFromRequest()) ?? "unknown";
+  if (!consumePublicTokenRateLimit(`${kind}:${ip}`)) {
+    notFound();
+  }
+  if (!token || token.length > 120) {
+    notFound();
+  }
   const db = getDb();
   let organizationId: string | null = null;
   if (kind === "quote") {
@@ -418,8 +511,10 @@ export async function changeOwnPassword(
   }
 
   const client = await getDb().connect();
+  let tainted = false;
   try {
-    await client.query("SELECT set_config('app.current_profile_id', $1, false)", [
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_profile_id', $1, true)", [
       auth.profileId,
     ]);
     const { rows } = await client.query<{ password_hash: string | null }>(
@@ -428,6 +523,7 @@ export async function changeOwnPassword(
     );
     const stored = rows[0]?.password_hash;
     if (!stored || !(await verifyPassword(currentPassword, stored))) {
+      await client.query("ROLLBACK");
       return { ok: false, error: "A password atual não está correta." };
     }
 
@@ -454,15 +550,18 @@ export async function changeOwnPassword(
       );
     }
 
+    await client.query("COMMIT");
     return { ok: true };
   } catch (e) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
     return {
       ok: false,
       error: e instanceof Error ? e.message : "Erro ao atualizar a password.",
     };
   } finally {
-    await client.query("RESET app.current_profile_id").catch(() => {});
-    client.release();
+    client.release(tainted);
   }
 }
 
@@ -470,10 +569,24 @@ export async function logoutCurrentSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
-    await getDb().query(
-      "UPDATE auth_sessions SET revoked_at = NOW() WHERE token_hash = $1",
-      [hashSessionToken(token)]
-    );
+    const tokenHash = hashSessionToken(token);
+    const client = await getDb().connect();
+    let tainted = false;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.session_token_hash', $1, true)", [tokenHash]);
+      await client.query(
+        "UPDATE auth_sessions SET revoked_at = NOW() WHERE token_hash = $1",
+        [tokenHash]
+      );
+      await client.query("COMMIT");
+    } catch {
+      await client.query("ROLLBACK").catch(() => {
+        tainted = true;
+      });
+    } finally {
+      client.release(tainted);
+    }
   }
   store.delete(SESSION_COOKIE);
 }

@@ -1,6 +1,11 @@
 import nodemailer from "nodemailer";
 import { buildEnrichedMessage, validateProposal, type ProposalData } from "@/lib/proposal";
 import { siteConfig } from "@/lib/site-config";
+import {
+  consumeRateLimit,
+  extractClientIp,
+  verifyTurnstileIfConfigured,
+} from "@/lib/anti-bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,26 +13,9 @@ export const dynamic = "force-dynamic";
 const MAX_BODY = 20_000;
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 8;
-const attempts = new Map<string, { count: number; reset: number }>();
-
-function clientKey(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-}
 
 function rateLimited(key: string) {
-  const now = Date.now();
-  const current = attempts.get(key);
-
-  if (!current || current.reset <= now) {
-    attempts.set(key, { count: 1, reset: now + WINDOW_MS });
-    return false;
-  }
-
-  if (current.count >= MAX_REQUESTS) return true;
-
-  current.count += 1;
-  return false;
+  return !consumeRateLimit(`proposals:${key}`, MAX_REQUESTS, WINDOW_MS).allowed;
 }
 
 function json(body: unknown, status: number) {
@@ -154,7 +142,8 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
 }
 
 export async function POST(request: Request) {
-  if (rateLimited(clientKey(request))) {
+  const ip = extractClientIp(request);
+  if (rateLimited(ip)) {
     return json({ error: "Demasiados pedidos. Tente novamente mais tarde." }, 429);
   }
 
@@ -173,6 +162,15 @@ export async function POST(request: Request) {
     input = JSON.parse(text);
   } catch {
     return json({ error: "Não foi possível ler o pedido." }, 400);
+  }
+
+  const turnstileToken =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>).turnstileToken
+      : undefined;
+  const turnstile = await verifyTurnstileIfConfigured(turnstileToken, ip);
+  if (!turnstile.ok) {
+    return json({ error: turnstile.error ?? "Verificação anti-bot inválida." }, 403);
   }
 
   const parsed = validateProposal(input);
@@ -213,7 +211,7 @@ export async function POST(request: Request) {
         headers: {
           "content-type": "application/json",
           origin: siteConfig.url,
-          "x-forwarded-for": clientKey(request),
+          "x-forwarded-for": ip,
           "x-xflow-site-secret": secret,
           "x-idempotency-key": idempotencyKey,
         },

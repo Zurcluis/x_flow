@@ -1,3 +1,4 @@
+import { sanitizeHttpUrl } from "@/lib/safe-url";
 import {
   normalizeContactHandle,
   parseSenderIdentity,
@@ -92,17 +93,23 @@ function normalizeInstagramMessage(
   const attachments: InboxAttachment[] = [];
   for (const att of raw.attachments?.data ?? []) {
     if (att.image_data) {
-      attachments.push({
-        type: "image",
-        url: att.image_data.url || att.image_data.preview_url,
-        width: att.image_data.width,
-        height: att.image_data.height,
-      });
+      const safeUrl = sanitizeHttpUrl(att.image_data.url || att.image_data.preview_url);
+      if (safeUrl) {
+        attachments.push({
+          type: "image",
+          url: safeUrl,
+          width: att.image_data.width,
+          height: att.image_data.height,
+        });
+      }
     } else if (att.video_data) {
-      attachments.push({
-        type: "video",
-        url: att.video_data.url || att.video_data.preview_url,
-      });
+      const safeUrl = sanitizeHttpUrl(att.video_data.url || att.video_data.preview_url);
+      if (safeUrl) {
+        attachments.push({
+          type: "video",
+          url: safeUrl,
+        });
+      }
     } else {
       attachments.push({ type: "unknown" });
     }

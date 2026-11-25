@@ -1,9 +1,14 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePublicToken } from "@/server/auth";
 import { getDeliveryFeedbackByToken } from "@/server/deliveries";
 import { FeedbackView } from "./FeedbackView";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true },
+};
 
 export default async function PublicDeliveryFeedbackPage({
   params,

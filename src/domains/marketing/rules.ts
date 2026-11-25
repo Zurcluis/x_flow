@@ -1,3 +1,4 @@
+import { sanitizeHttpUrl } from "@/lib/safe-url";
 import type {
   CalendarDayCell,
   MonthlyPlanStats,
@@ -159,7 +160,9 @@ export function validateSocialPostInput(raw: Record<string, unknown>): Validated
 
   const permalinkRaw =
     typeof raw.publishedPermalink === "string" ? raw.publishedPermalink.trim() : "";
-  const publishedPermalink = permalinkRaw ? permalinkRaw.slice(0, 400) : null;
+  const publishedPermalink = permalinkRaw
+    ? sanitizeHttpUrl(permalinkRaw.slice(0, 400))
+    : null;
 
   const mediaItems = raw.mediaItems !== undefined ? validateMediaItems(raw.mediaItems) : [];
 

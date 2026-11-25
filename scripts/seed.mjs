@@ -4,7 +4,13 @@
 // Uso: node scripts/seed.mjs
 import pg from "pg";
 import fs from "node:fs";
+import { randomBytes } from "node:crypto";
 import { hashPassword, DEMO_PASSWORD } from "./auth-crypto.mjs";
+
+if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "1") {
+  console.error("ERRO: scripts/seed.mjs bloqueado em produção (define ALLOW_DEMO_SEED=1 apenas se intencional).");
+  process.exit(1);
+}
 
 const DATABASE_URL =
   process.env.DATABASE_URL ||
@@ -54,7 +60,8 @@ for (const p of [
 ]) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const { rows } = await client.query(
-    `INSERT INTO profiles (name, email, phone, password_hash) VALUES ($1,$2,$3,$4) RETURNING id`,
+    `INSERT INTO profiles (name, email, phone, password_hash, must_change_password)
+     VALUES ($1,$2,$3,$4,TRUE) RETURNING id`,
     [p.name, p.email, p.phone, passwordHash]
   );
   profiles[p.name] = rows[0].id;
@@ -150,28 +157,28 @@ const customers = [
     notes: "Lead via Instagram. Interessado em PPF frontal para o Audi RS6.",
   },
   {
-    type: "business", name: "HM MOTOR", legalName: null,
-    nif: null, email: "geral@hmmotor.pt", phone: "911223344",
+    type: "business", name: "Stand Demo Norte", legalName: "Stand Demo Norte, Lda.",
+    nif: "999999990", email: "frota@stand-demo.example", phone: "911223344",
     preferredChannel: "whatsapp", status: "active",
-    notes: "Cliente âncora B2B — ~23 faturas entre 2025 e 2026 (histórico real X-Motion). NIF a confirmar.",
+    notes: "Cliente B2B de demonstração (dados sintéticos).",
     b2b: { discountRate: 5, paymentTermsDays: 30, priorityLevel: "vip",
-      commercialNotes: "Cliente mais frequente do histórico real. Prazo 30 dias." },
+      commercialNotes: "Condições B2B de demonstração. Prazo 30 dias." },
   },
   {
-    type: "business", name: "Carclasse", legalName: "Carclasse — Comércio de Automóveis, Lda.",
-    nif: "503048852", email: "geral@carclasse.pt", phone: "911223355",
+    type: "business", name: "Concessionário Demo Centro", legalName: "Concessionário Demo Centro, Lda.",
+    nif: "999999991", email: "geral@demo-centro.example", phone: "911223355",
     preferredChannel: "email", status: "active",
-    notes: "Concessionário de Barcelos (NIF validado nas faturas reais: FT2026/30).",
+    notes: "Parceiro B2B de demonstração (dados sintéticos).",
     b2b: { discountRate: 5, paymentTermsDays: 30, priorityLevel: "high",
-      commercialNotes: "NIF validado no documento real FT2026/30." },
+      commercialNotes: "Condições de demonstração." },
   },
   {
-    type: "business", name: "RSB Automóveis", legalName: "RSB Automóveis Unip. Lda",
-    nif: "517793253", email: "geral@rsbautomoveis.pt", phone: "911223366",
+    type: "business", name: "Oficina Parceira Sul", legalName: "Oficina Parceira Sul Unip. Lda",
+    nif: "999999992", email: "geral@parceira-sul.example", phone: "911223366",
     preferredChannel: "whatsapp", status: "active",
-    notes: "Parceiro automóvel de Vila Verde (NIF validado nas faturas reais: FT2026/9).",
+    notes: "Parceiro automóvel de demonstração (dados sintéticos).",
     b2b: { discountRate: 5, paymentTermsDays: 30, priorityLevel: "high",
-      commercialNotes: "NIF validado no documento real FT2026/9." },
+      commercialNotes: "Condições de demonstração." },
   },
 ];
 
@@ -268,7 +275,7 @@ for (const m of [
 
 // ── 8. Orçamentos �───────────────────────────────────────────────────────────
 async function createQuote(q) {
-  const token = `${q.vehicle}-${q.status}-${Math.random().toString(36).slice(2, 10)}`;
+  const token = `qt_${randomBytes(24).toString("base64url")}`;
   const { rows } = await client.query(
     `INSERT INTO quotes
       (organization_id, quote_number, vehicle_id, customer_id, status, public_token, expires_at, created_by, created_at)
@@ -368,7 +375,7 @@ async function createCheckin(c) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
     [orgId, c.quoteId ?? null, vehicles[c.vehicle], customerIds[c.customer], c.type, c.mileage,
      c.fuel ?? "half", true, "clean", c.status ?? "completed", profiles[c.technician ?? "João Martins"],
-     c.signedBy ?? null, `chk-${Math.random().toString(36).slice(2, 12)}`, h(c.atHoursAgo), h(c.atHoursAgo + 0.5)]
+     c.signedBy ?? null, `ck_${randomBytes(24).toString("base64url")}`, h(c.atHoursAgo), h(c.atHoursAgo + 0.5)]
   );
   return rows[0].id;
 }
@@ -567,19 +574,20 @@ for (const inv of invoices) {
 }
 
 // ── 14. Garantias �───────────────────────────────────────────────────────────
+const seededQcCert = `QC-2026-${randomBytes(16).toString("hex").toUpperCase()}`;
 await client.query(
   `INSERT INTO warranties (organization_id, work_order_id, customer_id, vehicle_id, material_name, batch_number, warranty_years, certificate_number, qc_certificate_number, terms_text, starts_at, expires_at, token)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
   [orgId, woFerrari, customerIds["Apex Track & Club"], vehicles["UV-12-WX"], "STEK DYNOshield PPF Gloss",
-   "LOTE-2026-01", 5, "CERT-2026-XM-0098", "QC-2026-44TX88-PASS",
+   "LOTE-2026-01", 5, "CERT-2026-XM-0098", seededQcCert,
    "Garantia de 5 anos contra defeitos de material e aplicação. Revisão anual gratuita.",
-   d(-1), d(1825), "wty-2026-001"]
+   d(-1), d(1825), `wty_${randomBytes(24).toString("base64url")}`]
 );
 await client.query(
   `INSERT INTO deliveries (organization_id, work_order_id, vehicle_id, customer_id, delivered_by_name, receiver_name, notes, delivered_at, token)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
   [orgId, woFerrari, vehicles["UV-12-WX"], customerIds["Apex Track & Club"], "João Martins",
-   "Miguel Torres", "Entrega concluída com checklist e assinatura.", h(72), "dlv-2026-001"]
+   "Miguel Torres", "Entrega concluída com checklist e assinatura.", h(72), `dlv_${randomBytes(24).toString("base64url")}`]
 );
 
 // ── 15. Ferramentas e Equipa ────────────────────────────────────────────────

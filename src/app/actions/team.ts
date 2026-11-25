@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { TeamMember, WorkshopTool } from "@/lib/demo-data/tools-team-data";
-import { assertManagementAccess, requireAuth } from "@/server/auth";
+import { assertManagementAccess, requireAuth, requireRole } from "@/server/auth";
+import { SCHEDULING_ROLES } from "@/lib/roles";
 import {
   createTeamMember,
   listTeam,
@@ -120,6 +121,6 @@ export async function setToolStatusAction(
 }
 
 export async function getTeamAction(): Promise<TeamMember[]> {
-  const auth = await requireAuth();
+  const auth = await requireRole(SCHEDULING_ROLES);
   return listTeam(auth.organizationId);
 }

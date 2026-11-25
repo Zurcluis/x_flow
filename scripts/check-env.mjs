@@ -27,11 +27,19 @@ if (!appUrl) {
 }
 if (appUrl) {
   try {
-    const host = new URL(appUrl).hostname;
-    if (host.includes("-pooler.")) {
+    const parsedApp = new URL(appUrl);
+    if (parsedApp.hostname.includes("-pooler.")) {
       problems.push(
         "DATABASE_URL_APP usa o pooler. A RLS precisa de ligação direta (sem pooler)."
       );
+    }
+    if (databaseUrl) {
+      const parsedOwner = new URL(databaseUrl);
+      if (parsedApp.username && parsedOwner.username && parsedApp.username === parsedOwner.username) {
+        problems.push(
+          "DATABASE_URL_APP usa o mesmo utilizador que DATABASE_URL (owner). Tem de usar uma role não-owner (ex: xflow_app)."
+        );
+      }
     }
   } catch {
     problems.push("DATABASE_URL_APP não é um URL válido.");

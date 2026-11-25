@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { sanitizeHttpUrl } from "@/lib/safe-url";
 import {
   AlertTriangle,
   Archive,
@@ -101,7 +102,8 @@ function InstagramGlyph({ className, ...props }: React.SVGProps<SVGSVGElement>) 
 function AttachmentImage({ url }: { url: string }) {
   const [failed, setFailed] = useState(false);
 
-  if (failed) {
+  const safeUrl = sanitizeHttpUrl(url);
+  if (failed || !safeUrl) {
     return (
       <div className="flex items-center gap-2 rounded-sm border border-white/[0.08] bg-[#080a0b] px-3 py-2 text-xs text-[#8a9092]">
         <ImageOff className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -112,17 +114,19 @@ function AttachmentImage({ url }: { url: string }) {
 
   return (
     <a
-      href={url}
+      href={safeUrl}
       target="_blank"
       rel="noopener noreferrer"
+      referrerPolicy="no-referrer"
       className="block max-w-[260px] overflow-hidden rounded-md border border-white/[0.08] bg-[#080a0b]"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={url}
+        src={safeUrl}
         alt="Anexo enviado na conversa"
         className="max-h-56 w-full object-cover"
         loading="lazy"
+        referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
       />
     </a>

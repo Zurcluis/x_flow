@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Logo } from "@/components/xflow/Logo";
+import { sanitizeHttpUrl } from "@/lib/safe-url";
 import type { PublicDeliveryFeedbackData } from "@/server/deliveries";
 import { submitDeliveryFeedbackAction } from "@/app/actions/deliveries";
 
@@ -73,7 +74,10 @@ export function FeedbackView({ initialFeedback }: FeedbackViewProps) {
       comment: feedback.satisfactionComment ?? comment,
       googleReviewClicked: true,
     });
-    window.open(feedback.googleReviewUrl, "_blank", "noopener,noreferrer");
+    const safeUrl = sanitizeHttpUrl(feedback.googleReviewUrl, { httpsOnly: true });
+    if (safeUrl) {
+      window.open(safeUrl, "_blank", "noopener,noreferrer");
+    }
   };
 
   return (

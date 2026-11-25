@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePublicToken } from "@/server/auth";
 import { getWarrantyByToken } from "@/server/finance";
@@ -7,6 +8,10 @@ import type { WarrantyCertificate } from "@/domains/finance/types";
 import { WarrantyCertificateView } from "./WarrantyCertificateView";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true },
+};
 
 export default async function PublicWarrantyCertificatePage({
   params,
@@ -43,9 +48,16 @@ export default async function PublicWarrantyCertificatePage({
   return (
     <WarrantyCertificateView
       warranty={{
-        ...warranty,
+        warrantyYears: warranty.warrantyYears,
+        vehicleModel: warranty.vehicleModel,
+        vehiclePlate: warranty.vehiclePlate,
+        materialName: warranty.materialName,
+        batchNumber: warranty.batchNumber,
         startsAt: dates.starts_at,
         expiresAt: dates.expires_at,
+        qcCertificateNumber: warranty.qcCertificateNumber,
+        termsText: warranty.termsText,
+        maintenanceRules: warranty.maintenanceRules,
         status,
       }}
     />

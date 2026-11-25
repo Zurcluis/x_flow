@@ -1,4 +1,5 @@
-import { getDb, restoreBootstrapOrg } from "@/lib/db";
+import { getDb } from "@/lib/db";
+import { generatePublicToken, generateQcCertificateNumber } from "@/lib/tokens";
 import { isUuid } from "@/domains/quotes/validation";
 import {
   Delivery,
@@ -425,7 +426,7 @@ export async function createDelivery(
         belongings.length > 0 && belongings.every((item) => item.isReturned),
         JSON.stringify(belongings),
         notes,
-        crypto.randomUUID(),
+        generatePublicToken("dlv"),
       ]
     );
 
@@ -467,9 +468,9 @@ export async function createDelivery(
         (matRows[0]?.batch_number as string) || `LOTE-XM-${year}-${randomHex.slice(0, 4)}`;
       const qcCertificateNumber =
         (qcRows[0]?.certificate_number as string) ||
-        `QC-${year}-${input.workOrderId.slice(0, 6).toUpperCase()}-PASS`;
+        generateQcCertificateNumber(year);
       const certificateNumber = `WTY-${year}-${randomHex}`;
-      const warrantyToken = `wty_${randomHex.toLowerCase()}`;
+      const warrantyToken = generatePublicToken("wty");
       const termsText =
         "Garantia oficial X-Motion contra amarelecimento, fissuração, bolhas e delaminação da película instalada, mediante cumprimento das recomendações de lavagem pH neutro e revisão pós-entrega.";
 
@@ -667,16 +668,21 @@ export async function getDeliveryFeedbackByToken(
   if (!cleanToken || cleanToken.length > 100) return null;
 
   const client = await getDb().connect();
+  let tainted = false;
   try {
-    await client.query("SELECT set_config('app.public_token', $1, false)", [cleanToken]);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.public_token', $1, true)", [cleanToken]);
     const { rows: orgRows } = await client.query<{ organization_id: string }>(
       `SELECT organization_id FROM deliveries WHERE token = $1 LIMIT 1`,
       [cleanToken]
     );
-    if (orgRows.length === 0) return null;
+    if (orgRows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
     const organizationId = orgRows[0].organization_id;
 
-    await client.query("SELECT set_config('app.current_organization_id', $1, false)", [
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
       organizationId,
     ]);
 
@@ -697,6 +703,7 @@ export async function getDeliveryFeedbackByToken(
        LIMIT 1`,
       [cleanToken, organizationId]
     );
+    await client.query("COMMIT");
     if (rows.length === 0) return null;
     const r = rows[0];
     return {
@@ -717,10 +724,13 @@ export async function getDeliveryFeedbackByToken(
       googleReviewUrl:
         (r.google_review_url as string)?.trim() || DEFAULT_GOOGLE_REVIEW_URL,
     };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
+    throw err;
   } finally {
-    await client.query("RESET app.public_token").catch(() => {});
-    await restoreBootstrapOrg(client).catch(() => {});
-    client.release();
+    client.release(tainted);
   }
 }
 
@@ -743,36 +753,62 @@ export async function submitDeliveryFeedback(
   const comment = input.comment?.trim().slice(0, 2000) || null;
 
   const client = await getDb().connect();
+  let tainted = false;
   try {
-    await client.query("SELECT set_config('app.public_token', $1, false)", [cleanToken]);
-    const { rows: orgRows } = await client.query<{ organization_id: string }>(
-      `SELECT organization_id FROM deliveries WHERE token = $1 LIMIT 1`,
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.public_token', $1, true)", [cleanToken]);
+    const { rows: orgRows } = await client.query<{
+      organization_id: string;
+      satisfaction_submitted_at: string | null;
+    }>(
+      `SELECT organization_id, satisfaction_submitted_at::text
+       FROM deliveries
+       WHERE token = $1
+       LIMIT 1`,
       [cleanToken]
     );
     if (orgRows.length === 0) {
       throw new DeliveryError("Entrega não encontrada.");
     }
     const organizationId = orgRows[0].organization_id;
-    await client.query("SELECT set_config('app.current_organization_id', $1, false)", [
+    const alreadySubmitted = Boolean(orgRows[0].satisfaction_submitted_at);
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
       organizationId,
     ]);
 
-    await client.query(
-      `UPDATE deliveries
-       SET satisfaction_rating = $2,
-           satisfaction_comment = $3,
-           satisfaction_submitted_at = COALESCE(satisfaction_submitted_at, NOW()),
-           google_review_clicked = CASE
-             WHEN $4::boolean IS TRUE THEN TRUE
-             ELSE COALESCE(google_review_clicked, FALSE)
-           END
-       WHERE token = $1 AND organization_id = $5`,
-      [cleanToken, rating, comment, Boolean(input.googleReviewClicked), organizationId]
-    );
+    if (alreadySubmitted) {
+      if (input.googleReviewClicked) {
+        await client.query(
+          `UPDATE deliveries
+           SET google_review_clicked = TRUE
+           WHERE token = $1 AND organization_id = $2`,
+          [cleanToken, organizationId]
+        );
+      } else {
+        throw new DeliveryError("A tua avaliação já foi registada. Obrigado!");
+      }
+    } else {
+      await client.query(
+        `UPDATE deliveries
+         SET satisfaction_rating = $2,
+             satisfaction_comment = $3,
+             satisfaction_submitted_at = NOW(),
+             google_review_clicked = CASE
+               WHEN $4::boolean IS TRUE THEN TRUE
+               ELSE COALESCE(google_review_clicked, FALSE)
+             END
+         WHERE token = $1 AND organization_id = $5`,
+        [cleanToken, rating, comment, Boolean(input.googleReviewClicked), organizationId]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
+    throw err;
   } finally {
-    await client.query("RESET app.public_token").catch(() => {});
-    await restoreBootstrapOrg(client).catch(() => {});
-    client.release();
+    client.release(tainted);
   }
 
   const updated = await getDeliveryFeedbackByToken(cleanToken);

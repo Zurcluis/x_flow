@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { generateQcCertificateNumber } from "@/lib/tokens";
 import { WorkOrder } from "@/domains/checkins/types";
 import {
   MaterialUsage,
@@ -786,7 +787,7 @@ export async function saveQcInspection(
     if (input.finalizeApprove) {
       const certNum =
         existingCertNumber ||
-        `QC-${new Date().getFullYear()}-${workOrderId.slice(0, 6).toUpperCase()}-PASS`;
+        generateQcCertificateNumber(new Date().getUTCFullYear());
 
       const { rows: updatedInsp } = await client.query(
         `UPDATE qc_inspections

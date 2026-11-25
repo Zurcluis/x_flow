@@ -103,7 +103,9 @@ export default function ServicosPage() {
       <ContactSection eyebrow="O SEU PRÓXIMO PROJETO" />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumb).replace(/</g, "\\u003c"),
+        }}
       />
     </main>
   );

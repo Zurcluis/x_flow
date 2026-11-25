@@ -6,8 +6,23 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/xflow/Logo";
 import type { WarrantyCertificate } from "@/domains/finance/types";
 
+export type PublicWarrantyCertificate = Pick<
+  WarrantyCertificate,
+  | "warrantyYears"
+  | "vehicleModel"
+  | "vehiclePlate"
+  | "materialName"
+  | "batchNumber"
+  | "startsAt"
+  | "expiresAt"
+  | "qcCertificateNumber"
+  | "termsText"
+  | "maintenanceRules"
+  | "status"
+>;
+
 interface WarrantyCertificateViewProps {
-  warranty: WarrantyCertificate;
+  warranty: PublicWarrantyCertificate;
 }
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("pt-PT", {

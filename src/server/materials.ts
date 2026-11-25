@@ -759,6 +759,16 @@ export async function useMaterialRemnant(
 
     await client.query("BEGIN");
 
+    if (workOrderId) {
+      const { rows: woRows } = await client.query<{ id: string }>(
+        "SELECT id FROM work_orders WHERE id = $1 AND organization_id = $2 LIMIT 1",
+        [workOrderId, organizationId]
+      );
+      if (woRows.length === 0) {
+        throw new Error("Ordem de trabalho não encontrada nesta organização.");
+      }
+    }
+
     const { rows } = await client.query<Row>(
       `UPDATE material_remnants
        SET status = 'used',

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requirePublicToken } from "@/server/auth";
@@ -8,6 +9,10 @@ import {
 } from "./QcCertificateView";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true },
+};
 
 type Row = Record<string, unknown>;
 

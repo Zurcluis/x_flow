@@ -179,9 +179,11 @@ function PublicOptionCard({
 export function PublicQuoteView({
   quote: initialQuote,
   token,
+  expired = false,
 }: {
   quote: PublicQuote | null;
   token: string;
+  expired?: boolean;
 }) {
   const [selectedOptionId, setSelectedOptionId] = useState<string>(
     initialQuote?.selectedOptionId ||
@@ -223,7 +225,8 @@ export function PublicQuoteView({
   const showDepositCondition =
     Boolean(quote.depositRequired) || (quote.depositPercentage ?? 0) > 0;
 
-  const canRespond = quote.status === "sent" || quote.status === "viewed";
+  const canRespond =
+    !expired && (quote.status === "sent" || quote.status === "viewed");
   const contactHref = quote.organizationPhone
     ? `https://wa.me/${quote.organizationPhone.replace(/\D/g, "")}`
     : quote.organizationEmail

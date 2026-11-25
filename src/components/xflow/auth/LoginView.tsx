@@ -15,6 +15,7 @@ export function LoginView({ next }: LoginViewProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [website, setWebsite] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -25,7 +26,7 @@ export function LoginView({ next }: LoginViewProps) {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
-    const result = await loginAction({ email: email.trim(), password });
+    const result = await loginAction({ email: email.trim(), password, website });
     if (result.ok) {
       router.push(result.mustChangePassword ? "/change-password" : safeNext);
       router.refresh();
@@ -65,11 +66,24 @@ export function LoginView({ next }: LoginViewProps) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ex: luis@xmotion.pt"
+                placeholder="nome@empresa.pt"
                 autoComplete="email"
                 autoFocus
                 required
                 className="h-10 px-3.5 rounded-sm bg-[#15191a] border border-white/[0.08] focus:border-[#d3a548] text-sm text-[#f1ede5] placeholder-[#8a9092]"
+              />
+            </div>
+
+            <div className="sr-only" aria-hidden="true">
+              <label htmlFor="login-website">Website</label>
+              <input
+                id="login-website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
               />
             </div>
 

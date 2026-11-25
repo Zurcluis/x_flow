@@ -101,7 +101,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-const FINANCIAL_HREFS = new Set(["/finance", "/reports", "/quotes/calculator"]);
+const FINANCIAL_HREFS = new Set(["/finance", "/reports", "/quotes", "/quotes/calculator"]);
 const ADMIN_HREFS = new Set(["/settings"]);
 const MANAGEMENT_HREFS = new Set(["/b2b", "/inbox", "/marketing"]);
 

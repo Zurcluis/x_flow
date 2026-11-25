@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { generatePublicToken } from "@/lib/tokens";
 import type { PoolClient } from "pg";
 import { formatCurrency } from "@/lib/formatting";
 import { getOrganizationSettings } from "@/server/settings";
@@ -687,7 +688,7 @@ export async function createQuote(
       organizationId,
       "ORC"
     );
-    const publicToken = `qt_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    const publicToken = generatePublicToken("qt");
     const status = input.intent === "draft" ? "draft" : "sent";
 
     const orgSettings = await getOrganizationSettings(organizationId);
@@ -1330,7 +1331,8 @@ export async function emitQuote(
 
 export async function rejectQuote(
   organizationId: string,
-  quoteId: string
+  quoteId: string,
+  options?: { requireUnexpired?: boolean }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!isUuid(organizationId) || !isUuid(quoteId)) {
     return { ok: false, error: "Orçamento inválido." };
@@ -1339,12 +1341,20 @@ export async function rejectQuote(
   try {
     await client.query("BEGIN");
     const { rows } = await client.query<Row>(
-      `SELECT status FROM quotes WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      `SELECT status, (expires_at IS NOT NULL AND expires_at < NOW()) AS is_expired
+       FROM quotes WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
       [quoteId, organizationId]
     );
     if (rows.length === 0) {
       await client.query("ROLLBACK");
       return { ok: false, error: "Orçamento não encontrado." };
+    }
+    if (options?.requireUnexpired && Boolean(rows[0].is_expired)) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        error: "Este orçamento expirou. Pede uma nova proposta à oficina.",
+      };
     }
     const status = String(rows[0].status);
     if (status !== "sent" && status !== "viewed") {
@@ -1385,6 +1395,19 @@ export async function deleteQuote(
   if (!isUuid(organizationId) || !isUuid(quoteId)) {
     return { ok: false, error: "Orçamento inválido." };
   }
+  const { rows: quoteStatusRows } = await getDb().query<{ status: string }>(
+    `SELECT status FROM quotes WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+    [quoteId, organizationId]
+  );
+  if (quoteStatusRows.length === 0) {
+    return { ok: false, error: "Orçamento não encontrado." };
+  }
+  if (quoteStatusRows[0].status !== "draft") {
+    return {
+      ok: false,
+      error: "Apenas orçamentos em rascunho podem ser eliminados.",
+    };
+  }
   const { rows } = await getDb().query<Row>(
     `SELECT count(*)::int AS n FROM work_orders
      WHERE quote_id = $1 AND organization_id = $2`,
@@ -1397,7 +1420,7 @@ export async function deleteQuote(
     };
   }
   const deleted = await getDb().query(
-    `DELETE FROM quotes WHERE id = $1 AND organization_id = $2`,
+    `DELETE FROM quotes WHERE id = $1 AND organization_id = $2 AND status = 'draft'`,
     [quoteId, organizationId]
   );
   if (deleted.rowCount === 0) {
@@ -1411,7 +1434,8 @@ export async function approveQuote(
   quoteId: string,
   selectedOptionId?: string,
   approverName?: string,
-  approvalNotes?: string
+  approvalNotes?: string,
+  options?: { requireUnexpired?: boolean }
 ): Promise<{ ok: true; workOrderId: string } | { ok: false; error: string }> {
   if (!isUuid(organizationId) || !isUuid(quoteId)) {
     return { ok: false, error: "Orçamento inválido." };
@@ -1433,7 +1457,8 @@ export async function approveQuote(
 
     const { rows: quoteRows } = await client.query<Row>(
       `SELECT q.id, q.status, q.selected_option_id, q.vehicle_id, q.customer_id,
-              q.deposit_required, q.deposit_percentage, q.deposit_amount, q.deposit_status
+              q.deposit_required, q.deposit_percentage, q.deposit_amount, q.deposit_status,
+              (q.expires_at IS NOT NULL AND q.expires_at < NOW()) AS is_expired
        FROM quotes q
        WHERE q.id = $1 AND q.organization_id = $2
        FOR UPDATE OF q`,
@@ -1443,6 +1468,13 @@ export async function approveQuote(
       throw new QuoteError("Orçamento não encontrado.");
     }
     const quote = quoteRows[0];
+    if (options?.requireUnexpired && Boolean(quote.is_expired)) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        error: "Este orçamento expirou. Pede uma nova proposta à oficina.",
+      };
+    }
 
     const { rows: orgSettingsRows } = await client.query<Row>(
       `SELECT deposit_required, deposit_percentage
@@ -1675,6 +1707,9 @@ export async function registerQuoteDepositPayment(
       throw new QuoteError("Orçamento não encontrado.");
     }
     const quoteRow = quoteRows[0];
+    if (String(quoteRow.deposit_status ?? "") === "paid") {
+      throw new QuoteError("O sinal deste orçamento já foi registado.");
+    }
 
     let amount =
       input.amount != null && Number.isFinite(Number(input.amount)) && Number(input.amount) > 0
@@ -1801,8 +1836,10 @@ export async function getPublicQuoteForOrganization(
   if (!isUuid(organizationId) || !isPublicToken(token)) return null;
   const db = getDb();
   const client = await db.connect();
+  let tainted = false;
   try {
-    await client.query("SELECT set_config('app.public_token', $1, false)", [token]);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.public_token', $1, true)", [token]);
 
     const { rows } = await client.query<Row>(
       `SELECT q.id, q.quote_number, q.status, q.selected_option_id, q.approved_by_name,
@@ -1941,6 +1978,7 @@ export async function getPublicQuoteForOrganization(
           ? "pending"
           : rawDepositStatus;
 
+    await client.query("COMMIT");
     return finalizeQuoteDepositFields({
       id: quoteId,
       quoteNumber: String(quoteRow.quote_number),
@@ -1970,9 +2008,13 @@ export async function getPublicQuoteForOrganization(
       depositPaymentMethod: (quoteRow.deposit_payment_method as string) ?? undefined,
       options,
     });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {
+      tainted = true;
+    });
+    throw err;
   } finally {
-    await client.query("RESET app.public_token").catch(() => {});
-    client.release();
+    client.release(tainted);
   }
 }
 

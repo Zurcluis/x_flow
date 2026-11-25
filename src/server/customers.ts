@@ -127,16 +127,23 @@ export async function listCustomers(
   );
   if (rows.length === 0) return [];
 
-  const { rows: b2bRows } = await getDb().query<CustomerRow>(
-    "SELECT * FROM b2b_accounts WHERE customer_id = ANY($1::uuid[])",
-    [rows.map((r) => r.id)]
-  );
-  const b2bByCustomer = new Map(b2bRows.map((r) => [r.customer_id, mapB2b(r)]));
+  const b2bByCustomer = new Map<string, ReturnType<typeof mapB2b>>();
+  if (includeFinancials) {
+    const { rows: b2bRows } = await getDb().query<CustomerRow>(
+      "SELECT * FROM b2b_accounts WHERE customer_id = ANY($1::uuid[])",
+      [rows.map((r) => r.id)]
+    );
+    for (const r of b2bRows) {
+      b2bByCustomer.set(String(r.customer_id), mapB2b(r));
+    }
+  }
 
   return rows.map((row) => {
     const customer = mapCustomer(row, includeFinancials);
-    const b2b = b2bByCustomer.get(customer.id);
-    if (b2b) customer.b2bDetails = b2b;
+    if (includeFinancials) {
+      const b2b = b2bByCustomer.get(customer.id);
+      if (b2b) customer.b2bDetails = b2b;
+    }
     return customer;
   });
 }
@@ -180,11 +187,13 @@ export async function getCustomerById(
   if (rows.length === 0) return null;
   const customer = mapCustomer(rows[0], includeFinancials);
 
-  const { rows: b2bRows } = await db.query<Row>(
-    `SELECT * FROM b2b_accounts WHERE customer_id = $1`,
-    [customerId]
-  );
-  if (b2bRows.length > 0) customer.b2bDetails = mapB2b(b2bRows[0]);
+  if (includeFinancials) {
+    const { rows: b2bRows } = await db.query<Row>(
+      `SELECT * FROM b2b_accounts WHERE customer_id = $1`,
+      [customerId]
+    );
+    if (b2bRows.length > 0) customer.b2bDetails = mapB2b(b2bRows[0]);
+  }
 
   const { rows: contactRows } = await db.query<Row>(
     `SELECT * FROM customer_contacts WHERE customer_id = $1 ORDER BY is_primary DESC`,

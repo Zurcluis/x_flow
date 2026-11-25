@@ -6,6 +6,11 @@ import {
   type AIEnvironment,
 } from "@/lib/generation";
 import { isSameOrigin } from "@/lib/request-origin";
+import {
+  consumeRateLimit,
+  extractClientIp,
+  verifyTurnstileIfConfigured,
+} from "@/lib/anti-bot";
 
 const env = process.env;
 export const runtime = "nodejs";
@@ -13,12 +18,40 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 180;
 
 const limit = 4_300_000;
-const reply = (error: string, status: number) =>
-  Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+const PER_IP_MAX = 5;
+const PER_IP_WINDOW_MS = 15 * 60 * 1000;
+const GLOBAL_MAX = 40;
+const GLOBAL_WINDOW_MS = 60 * 60 * 1000;
+
+const reply = (error: string, status: number, extraHeaders?: Record<string, string>) =>
+  Response.json(
+    { error },
+    { status, headers: { "Cache-Control": "no-store", ...extraHeaders } }
+  );
 
 export async function POST(request: Request) {
+  if (env.AI_STUDIO_ENABLED === "false") {
+    return reply("O simulador de IA está temporariamente desativado.", 503);
+  }
   if (!isSameOrigin(request)) {
     return reply("Origem da solicitação não permitida.", 403);
+  }
+  const ip = extractClientIp(request);
+  const ipLimit = consumeRateLimit(`generate:ip:${ip}`, PER_IP_MAX, PER_IP_WINDOW_MS);
+  if (!ipLimit.allowed) {
+    return reply(
+      "Demasiadas gerações em pouco tempo. Aguarde alguns minutos e tente novamente.",
+      429,
+      { "Retry-After": String(ipLimit.retryAfterSeconds) }
+    );
+  }
+  const globalLimit = consumeRateLimit("generate:global", GLOBAL_MAX, GLOBAL_WINDOW_MS);
+  if (!globalLimit.allowed) {
+    return reply(
+      "O simulador atingiu o limite horário de utilização. Tente novamente mais tarde.",
+      429,
+      { "Retry-After": String(globalLimit.retryAfterSeconds) }
+    );
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return reply("Envie a fotografia num formato válido.", 415);
@@ -50,6 +83,15 @@ export async function POST(request: Request) {
       input = JSON.parse(body);
     } catch {
       return reply("Solicitação inválida.", 400);
+    }
+
+    const turnstileToken =
+      input && typeof input === "object" && !Array.isArray(input)
+        ? (input as Record<string, unknown>).turnstileToken
+        : undefined;
+    const turnstile = await verifyTurnstileIfConfigured(turnstileToken, ip);
+    if (!turnstile.ok) {
+      return reply(turnstile.error ?? "Verificação anti-bot inválida.", 403);
     }
 
     const parsed = requestSchema.safeParse(input);

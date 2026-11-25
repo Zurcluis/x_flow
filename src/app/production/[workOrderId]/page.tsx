@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { WorkOrderDetailView } from "./WorkOrderDetailView";
 import { getWorkOrderDetail } from "@/server/production";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { canSeeFinancials, SCHEDULING_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,7 @@ export default async function WorkOrderDetailPage({
   params: Promise<{ workOrderId: string }>;
 }) {
   const auth = await requireRole(SCHEDULING_ROLES);
+  const showFinancials = canSeeFinancials(auth.role);
   const { workOrderId } = await params;
   const detail = await getWorkOrderDetail(auth.organizationId, workOrderId);
 
@@ -31,12 +32,16 @@ export default async function WorkOrderDetailPage({
     );
   }
 
+  const safeMaterialUsage = showFinancials
+    ? detail.materialUsage
+    : detail.materialUsage.map((u) => ({ ...u, costPerMeter: 0 }));
+
   return (
     <WorkOrderDetailView
       workOrder={detail.workOrder}
       initialPhases={detail.phases}
       initialTimeEntries={detail.timeEntries}
-      materialUsage={detail.materialUsage}
+      materialUsage={safeMaterialUsage}
       currentUserName={auth.name}
     />
   );
