@@ -1,6 +1,6 @@
 # Progresso — X-Flow
 
-_Última atualização: 24/11/2026 (Site público atualizado com 6 projetos especiais/motas, Hero Lamborghini + degradê suave e WhatsApp; Carrossel #1 adicionado ao `/marketing`; novo plano semanal de dezembro de 5 peças/semana registado; **Carrossel #2 regenerado com o mesmo carro — Porsche 911 GT3 — em todos os slides**; **backup de publicações para o Google Drive implementado**; **Chrome Delete: tabela de preços (410 €/82 € comissão/328 € líquido) + integração na Calculadora Rápida + parceiro/cliente Jorge Películas criado**). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
+_Última atualização: 24/11/2026 (Site público atualizado com 6 projetos especiais/motas, Hero Lamborghini + degradê suave e WhatsApp; Carrossel #1 adicionado ao `/marketing`; novo plano semanal de dezembro de 5 peças/semana registado; **Carrossel #2 regenerado com o mesmo carro — Porsche 911 GT3 — em todos os slides**; **backup de publicações para o Google Drive implementado**; **Chrome Delete: tabela de preços (410 €/82 € comissão/328 € líquido) + integração na Calculadora Rápida + parceiro/cliente Jorge Películas criado**; **Comunicação Visual (vinil impresso) na Calculadora — Orajet 3551 30 €/m² e 3951 45 €/m²**). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 17/11/2026 (Módulo Marketing e Simulador Instagram `/marketing` implementado: DB+RLS migração 34, sincronização real `@x_motion.wrap` via Composio, simulador de perfil/bio/destaques/grelha 3:4, calendário mensal e plano de dezembro importável). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 16/11/2026 (Caixa Unificada Fases 1–4 concluída: DB+RLS, /inbox split-view, resposta bidirecional Gmail+Instagram com confirmação humana, Vercel Cron e integração X-Flow AI). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
 _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; reinício do opencode para registar a skill). Ficheiro de continuação de sessão — dizer ao agente: "Lê progresso.md e continua"._
@@ -20,6 +20,16 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
   - **Instagram**: conta **@x_motion.wrap** (id `29742029738736301`) ativa no Composio (business/creator).
   - **Facebook**: conta de Luís Cruz com 4 ligações e página **X_Motion** (`114610198384425`) ativa.
 - **Skills do projeto**: `.opencode/skills/` com `copy-de-oferta`, `roteiro-reels`, `raio-x-do-instagram` e `mestre-dos-sites`; `.agents/skills/` com `deploy-to-vercel`, `vercel-composition-patterns`, `vercel-optimize`, `vercel-react-best-practices`, `web-design-guidelines` e `mestre-dos-sites`.
+
+## Sessão 24/11/2026 — Comunicação Visual (vinil impresso) na Calculadora Rápida
+
+- **Objetivo**: adicionar o serviço de **Comunicação Visual** (decoração de viaturas com vinil impresso digital) à Calculadora Rápida, com preço por m², no mesmo padrão do Chrome Delete.
+- **Preços**: **Orajet 3551 = 30 €/m²**; **Orajet 3951 = 45 €/m²**.
+- **Domínio**: `src/domains/pricing/comunicacao-visual.ts` (`COMUNICACAO_VISUAL_FILMS`).
+- **Calculadora**: `COMUNICACAO_VISUAL_SERVICE_PRESETS` em `src/domains/pricing/quick-calculator.ts` (margem `per_unit`, 0h, 1 m² por omissão, sem material) integrados em `ALL_SERVICE_PRESETS`; em `QuickCalculatorView.tsx` há chips dedicados, optgroup no seletor e listagem na tabela de referência. O total da linha = **preço/m² × m²** (ex.: 6 m² × 30 = 180 €; 4 m² × 45 = 180 €).
+- **Verificação**: `npm run typecheck` OK; `npm run lint` 0 erros; `npm test` `448/449` (novo `tests/unit/pricing-comunicacao-visual.test.ts` 4/4; mantêm-se as 3 falhas pré-existentes `site/tests/*` e `inbox-rbac`).
+- **Nota**: o valor por m² foi tratado como **preço de serviço** (margem), consistente com o Chrome Delete. Se 30/45 forem custo de material, avisar para reclassificar.
+- **Skills/agentes**: execução direta, sem subagentes. Sem commit (aguarda pedido).
 
 ## Sessão 24/11/2026 — Chrome Delete: tabela de preços, Calculadora e parceiro Jorge Películas
 
@@ -66,16 +76,23 @@ _Última atualização: 14/11/2026 (Instalação da skill mestre-dos-sites; rein
     - **Sem. 2**: Chegou assim -> Saiu assim (estado original -> amostra física -> resultado final).
     - **Sem. 3**: Proteção PPF na prática em zona crítica contra gravilha e riscos.
     - **Sem. 4**: *«Não fazemos só carros»* (motas, embarcação em PPF, triciclo custom e superdesportivo).
-  - **1 Carrossel ou conteúdo fixo por semana** (sistema editorial `1080×1350` escuro `#0d0f0e` / marfim `#f2f1ec` de `public/design Conteudo/versao-redes-sociais/`):
-    - **Sem. 1**: Carrossel *«4 zonas que sofrem mais na estrada»* (para-choques, capô, espelhos, óticas/embaladeiras — CTA `«PPF»`).
-    - **Sem. 2**: Carrossel *«Não protegemos e personalizamos só carros»* (Embarcação PPF, Honda Shadow, Yamaha MT-10/Tracer, Triciclo Custom, Citroën Ami).
-    - **Sem. 3**: Carrossel *«Detalhes que mudam o carro sem mudar de cor»* (Chrome Delete, óticas, tejadilho, espelhos, carbono — CTA `«DETALHES»`).
-    - **Sem. 4**: Carrossel/Guia *«Como funciona a avaliação na X-Motion»* (modelo/ano -> amostra física no nosso espaço em Barcelos -> proposta — CTA DM / `/orcamento` / WhatsApp).
+  - **Regras permanentes de conteúdo e imagem (definidas em 25/11/2026)**:
+    - Alternar entre **carrosséis** e **posts estáticos de 1 slide** no feed (em dezembro: 2 carrosséis + 2 posts de 1 slide).
+    - **Não repetir fotografias dos mesmos carros no mesmo mês**: cada peça do mês usa um carro (ou conjunto) distinto.
+    - **Mesmo carro em carrosséis por tema/zonas**: quando o tema é educativo focado em zonas ou processo de um veículo (ex.: *«4 zonas que sofrem mais na estrada»*), usar **o mesmo carro** em todos os slides.
+  - **1 Carrossel ou Post de 1 slide por semana** (sistema editorial `1080×1350` escuro `#0d0f0e` / marfim `#f2f1ec` de `public/design Conteudo/versao-redes-sociais/`):
+    - **Sem. 1 (Carrossel #2 — 5 slides, mesmo carro)**: *«4 zonas que sofrem mais na estrada»* — **Porsche 911 GT3** (CTA `«PPF»`).
+    - **Sem. 2 (Carrossel #3 — 5 slides)**: *«Não protegemos e personalizamos só carros»* — **Embarcação PPF, Honda Shadow, Yamaha Tracer 900 GT, Triciclo Custom, Citroën Ami**.
+    - **Sem. 3 (Post #4 — 1 slide estático)**: *«Detalhes que mudam o carro sem mudar de cor»* — **Audi RS Q8** ou **Aston Martin Vantage F1** (exclusivo no mês; CTA `«DETALHES»`).
+    - **Sem. 4 (Post #5 — 1 slide estático)**: *«Como funciona a avaliação na X-Motion»* — **Ferrari 458 Speciale** ou **Mercedes CLE 300** (exclusivo no mês; CTA `/orcamento` / WhatsApp).
 
 - **Pendentes / Próximos passos (para retomar em nova conversa)**:
-  1. *(Concluído)* Calendário `/marketing` (`src/domains/marketing/december-seed.ts`, `tests/unit/marketing-rules.test.ts` e `social_posts` em Neon Postgres) atualizado para o plano semanal de 5 peças/semana (`22` peças em dezembro + Carrossel #1 em novembro).
-  2. *(Concluído)* **Carrossel #2 (*«4 zonas que sofrem mais na estrada»*)** gerado (`public/conteudos/carrossel-02-zonas-ppf/`, 5 slides `1080×1350`) e ligado ao `/marketing` em `2026-12-05` (estado `Pronto`); **regenerado em 24/11 com o mesmo carro (Porsche 911 GT3) em todos os slides**.
-  3. Gerar os próximos carrosséis de dezembro no mesmo sistema visual (`Sem. 2: Não protegemos e personalizamos só carros`; `Sem. 3: Detalhes que mudam o carro sem mudar de cor`; `Sem. 4: Como funciona a avaliação na X-Motion`).
+  1. *(Concluído)* Calendário `/marketing` (`src/domains/marketing/december-seed.ts`, `tests/unit/marketing-rules.test.ts` e `social_posts` em Neon Postgres) atualizado para o plano semanal de 5 peças/semana (`22` peças em dezembro + Carrossel #1 em novembro), alternando carrosséis (`2`) e posts de 1 slide (`2`) sem repetir carros no mesmo mês.
+  2. *(Concluído)* **Carrossel #2 (*«4 zonas que sofrem mais na estrada»*)** gerado (`public/conteudos/carrossel-02-zonas-ppf/`, 5 slides `1080×1350` 100% **Porsche 911 GT3**) e ligado ao `/marketing` em `2026-12-05` (estado `Pronto`).
+  3. *(Concluído)* Todos os conteúdos visuais fixos de dezembro (`1080×1350`) gerados e ligados ao `/marketing` (`Pronto`, zero repetições de veículos no mês):
+     - **Carrossel #3 (`2026-12-10`):** `public/conteudos/carrossel-03-projetos-especiais/` (Yamaha Tracer 900 GT, Embarcação PPF, Honda Shadow, Citroën Ami, Triciclo Custom).
+     - **Post #4 (`2026-12-17`, 1 slide):** `public/conteudos/post-04-detalhes/01-detalhes-sem-mudar-cor.png` (Audi RS Q8).
+     - **Post #5 (`2026-12-26`, 1 slide):** `public/conteudos/post-05-avaliacao/01-avaliacao-sem-surpresas.png` (Ferrari 458 Speciale).
 
 ## Sessão 24/11/2026 — Carrossel #2 regenerado com o mesmo carro em todos os slides
 

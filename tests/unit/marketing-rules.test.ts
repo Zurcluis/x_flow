@@ -194,8 +194,8 @@ describe("marketing rules", () => {
     const stats = computeMonthlyPlanStats(records, 2026, 11);
     expect(stats.total).toBe(22);
     expect(stats.byFormat.reel).toBe(4);
-    expect(stats.byFormat.carousel).toBe(4);
-    expect(stats.byFormat.static).toBe(0);
+    expect(stats.byFormat.carousel).toBe(2);
+    expect(stats.byFormat.static).toBe(2);
     expect(stats.byFormat.story).toBe(14);
     expect(stats.withCtaCount).toBe(22);
   });
