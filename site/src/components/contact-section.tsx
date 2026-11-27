@@ -13,7 +13,13 @@ import {
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
-import { proposalServices, type ProposalErrors, type ProposalService } from "@/lib/proposal";
+import { VehiclePhotoUpload } from "@/components/vehicle-photo-upload";
+import {
+  proposalServices,
+  type ProposalErrors,
+  type ProposalPhoto,
+  type ProposalService,
+} from "@/lib/proposal";
 import { siteConfig } from "@/lib/site-config";
 
 type FormState = "idle" | "submitting" | "success" | "error";
@@ -40,6 +46,7 @@ const orderedFields: Array<keyof ProposalErrors> = [
   "email",
   "phone",
   "message",
+  "photos",
   "consent",
 ];
 
@@ -54,7 +61,18 @@ export function ContactSection({
   const [errorMessage, setErrorMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<ProposalErrors>({});
   const [reference, setReference] = useState("");
+  const [photos, setPhotos] = useState<ProposalPhoto[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
+
+  function setPhotoError(message?: string) {
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (message) next.photos = message;
+      else delete next.photos;
+      return next;
+    });
+  }
 
   function clearFieldError(field: keyof ProposalErrors) {
     if (!fieldErrors[field]) return;
@@ -89,6 +107,7 @@ export function ContactSection({
           email: data.get("email"),
           phone: data.get("phone"),
           message: data.get("message"),
+          photos: photos.length > 0 ? photos : undefined,
           consent: data.get("consent") === "on",
           website: data.get("website"),
         }),
@@ -113,6 +132,7 @@ export function ContactSection({
       }
 
       form.reset();
+      setPhotos([]);
       setReference(payload?.reference ?? "");
       setIdempotencyKey(createIdempotencyKey());
       setState("success");
@@ -337,6 +357,13 @@ export function ContactSection({
                 </span>
               ) : null}
             </label>
+            <VehiclePhotoUpload
+              photos={photos}
+              onPhotosChange={setPhotos}
+              error={fieldErrors.photos}
+              onErrorChange={setPhotoError}
+              onBusyChange={setPhotoBusy}
+            />
             <label className="honeypot" aria-hidden="true">
               Website
               <input tabIndex={-1} autoComplete="off" name="website" />
@@ -365,7 +392,7 @@ export function ContactSection({
             <button
               type="submit"
               className="button gold submit-button"
-              disabled={state === "submitting"}
+              disabled={state === "submitting" || photoBusy}
             >
               {state === "submitting" ? "A enviar…" : "Pedir orçamento para o meu carro"}
               {state === "submitting" ? (

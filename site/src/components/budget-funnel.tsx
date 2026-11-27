@@ -4,19 +4,18 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUpRight,
-  Camera,
   Check,
   CheckCircle2,
   Clock,
   Loader2,
   Mail,
   MapPin,
-  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { InstagramIcon } from "@/components/brand-icons";
+import { VehiclePhotoUpload } from "@/components/vehicle-photo-upload";
 import {
   coverageOptionsByService,
   proposalServices,
@@ -35,43 +34,6 @@ function createIdempotencyKey() {
   }
 
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-const MAX_PHOTOS = 4;
-
-async function compressVehiclePhoto(file: File): Promise<ProposalPhoto> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new window.Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Não foi possível ler a imagem selecionada."));
-      el.src = objectUrl;
-    });
-    const maxDim = 1400;
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Não foi possível processar a imagem.");
-    }
-    ctx.drawImage(img, 0, 0, width, height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-    if (dataUrl.length > 980_000) {
-      throw new Error("A imagem continua demasiado grande após compressão.");
-    }
-    return {
-      name: file.name || "viatura.jpg",
-      mimeType: "image/jpeg",
-      dataUrl,
-    };
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
 }
 
 type BudgetFunnelProps = {
@@ -105,6 +67,7 @@ const orderedFields: Array<keyof ProposalErrors> = [
   "email",
   "phone",
   "message",
+  "photos",
   "consent",
 ];
 
@@ -145,39 +108,13 @@ export function BudgetFunnel({
     });
   }
 
-  async function onPhotosSelected(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    if (files.length === 0) return;
-
-    const remaining = MAX_PHOTOS - photos.length;
-    if (remaining <= 0) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        photos: `Pode anexar no máximo ${MAX_PHOTOS} fotografias.`,
-      }));
-      return;
-    }
-
-    clearFieldError("photos");
-    setPhotoBusy(true);
-    try {
-      const nextPhotos: ProposalPhoto[] = [];
-      for (const file of files.slice(0, remaining)) {
-        if (!file.type.startsWith("image/")) continue;
-        nextPhotos.push(await compressVehiclePhoto(file));
-      }
-      if (nextPhotos.length > 0) {
-        setPhotos((prev) => [...prev, ...nextPhotos].slice(0, MAX_PHOTOS));
-      }
-    } catch (err) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        photos: err instanceof Error ? err.message : "Não foi possível carregar a imagem.",
-      }));
-    } finally {
-      setPhotoBusy(false);
-    }
+  function setPhotoError(message?: string) {
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (message) next.photos = message;
+      else delete next.photos;
+      return next;
+    });
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -485,56 +422,13 @@ export function BudgetFunnel({
                   ) : null}
                 </label>
 
-                <div className="photo-upload-field">
-                  <div className="photo-upload-head">
-                    <span>
-                      Fotografias da viatura <span className="optional">opcional (até {MAX_PHOTOS})</span>
-                    </span>
-                  </div>
-                  <label className="photo-upload-box">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/*"
-                      multiple
-                      disabled={photoBusy || photos.length >= MAX_PHOTOS}
-                      onChange={onPhotosSelected}
-                      className="sr-only"
-                    />
-                    <Camera size={18} aria-hidden="true" />
-                    <span>
-                      {photoBusy
-                        ? "A preparar fotografias…"
-                        : photos.length >= MAX_PHOTOS
-                          ? `Limite de ${MAX_PHOTOS} fotografias atingido`
-                          : "Carregar fotografias da viatura"}
-                    </span>
-                  </label>
-                  {photos.length > 0 ? (
-                    <div className="photo-preview-grid">
-                      {photos.map((photo, index) => (
-                        <div key={`${photo.name}-${index}`} className="photo-preview-item">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={photo.dataUrl} alt={photo.name} />
-                          <button
-                            type="button"
-                            aria-label={`Remover ${photo.name}`}
-                            className="photo-remove-btn"
-                            onClick={() =>
-                              setPhotos((prev) => prev.filter((_, i) => i !== index))
-                            }
-                          >
-                            <X size={13} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  {fieldErrors.photos ? (
-                    <span className="field-error" role="alert">
-                      {fieldErrors.photos}
-                    </span>
-                  ) : null}
-                </div>
+                <VehiclePhotoUpload
+                  photos={photos}
+                  onPhotosChange={setPhotos}
+                  error={fieldErrors.photos}
+                  onErrorChange={setPhotoError}
+                  onBusyChange={setPhotoBusy}
+                />
 
                 <label className="honeypot" aria-hidden="true">
                   Website
@@ -585,7 +479,7 @@ export function BudgetFunnel({
                 <button
                   type="submit"
                   className="button gold submit-button"
-                  disabled={state === "submitting"}
+                  disabled={state === "submitting" || photoBusy}
                 >
                   {state === "submitting" ? "A enviar pedido…" : "Pedir orçamento grátis"}
                   {state === "submitting" ? (
