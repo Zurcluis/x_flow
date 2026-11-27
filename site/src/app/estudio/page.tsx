@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { PageIntro } from "@/components/page-intro";
 import { StudioExperience } from "@/components/studio-experience";
 
@@ -8,6 +9,10 @@ export const metadata: Metadata = {
   title: "Estúdio de cor",
   description:
     "Personalize a fotografia do seu carro com IA ou explore cores e acabamentos no estúdio de cor X-Motion, com confirmação em amostra física.",
+  robots: {
+    index: false,
+    follow: false,
+  },
   alternates: {
     canonical: "/estudio",
   },
@@ -38,6 +43,7 @@ const steps = [
 ];
 
 export default function EstudioPage() {
+  notFound();
   return (
     <main id="conteudo">
       <PageIntro

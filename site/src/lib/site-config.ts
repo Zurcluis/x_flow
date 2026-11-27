@@ -49,7 +49,6 @@ export const siteConfig = {
 export const navItems = [
   { href: "/servicos", label: "Serviços" },
   { href: "/projetos", label: "Projetos" },
-  { href: "/estudio", label: "Estúdio de cor" },
   { href: "/sobre", label: "Sobre nós" },
   { href: "/contactos", label: "Contactos" },
 ] as const;

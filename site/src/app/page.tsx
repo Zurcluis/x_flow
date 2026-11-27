@@ -6,7 +6,6 @@ import { Hero } from "@/components/hero";
 import { HomeContactCta } from "@/components/home-contact-cta";
 import { HomeServices } from "@/components/home-services";
 import { ProcessSection } from "@/components/process-section";
-import { StudioTeaser } from "@/components/studio-teaser";
 
 export const metadata: Metadata = {
   alternates: {
@@ -20,7 +19,6 @@ export default function HomePage() {
       <Hero />
       <HomeServices />
       <FeaturedProjects />
-      <StudioTeaser />
       <AtelierSection teaser ctaHref="/sobre" ctaLabel="Sobre nós e o nosso espaço" />
       <ProcessSection />
       <FAQSection limit={4} />

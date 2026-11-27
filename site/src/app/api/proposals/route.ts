@@ -153,7 +153,6 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
 
   const firstName = data.name.split(/\s+/)[0] || data.name;
   const portfolioUrl = `${siteConfig.url}/projetos`;
-  const studioUrl = `${siteConfig.url}/estudio`;
   const clientSubject = cleanHeaderValue(
     `[X-Motion] Recebemos o teu pedido de orçamento (${reference})`,
   );
@@ -166,7 +165,6 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
     "A nossa equipa está a analisar o projeto e responderá para este e-mail nas próximas 48 horas úteis.",
     "",
     `Enquanto aguardas, podes explorar o nosso portfólio de projetos realizados: ${portfolioUrl}`,
-    `Ou experimentar o Estúdio de Cor: ${studioUrl}`,
     "",
     `Qualquer questão adicional, estamos disponíveis em ${siteConfig.phone} ou ${siteConfig.email}.`,
     "X-Motion · PPF & Car Wrap · Barcelos",
