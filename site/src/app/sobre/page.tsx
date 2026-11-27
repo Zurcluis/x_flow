@@ -54,18 +54,18 @@ const pillars = [
 const spacePhotos = [
   {
     src: "/images/space/baia-iluminacao.webp",
-    alt: "Baia de aplicação com iluminação dedicada e carrinho de ferramentas na X-Motion em Barcelos",
+    alt: "Baia de aplicação com elevador e iluminação LED dedicada nas instalações da X-Motion em Barcelos",
     label: "BAIA DE APLICAÇÃO · ILUMINAÇÃO DEDICADA",
   },
   {
     src: "/images/space/espaco-barcelos.webp",
-    alt: "Interior do espaço X-Motion em Barcelos com carros e mota em preparação",
+    alt: "Vista geral das instalações da X-Motion em Barcelos com várias viaturas em preparação",
     label: "INSTALAÇÕES · BARCELOS",
   },
   {
     src: "/images/space/aplicacao-detalhe.webp",
-    alt: "Aplicação técnica de vinil com espátula de precisão na X-Motion",
-    label: "DETALHE · ACABAMENTO CONTROLADO",
+    alt: "Técnico da X-Motion a aplicar película com precisão e desmontagem controlada",
+    label: "APLICAÇÃO · ACABAMENTO CONTROLADO",
   },
 ];
 
