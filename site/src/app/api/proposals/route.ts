@@ -151,6 +151,69 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
     attachments,
   });
 
+  const firstName = data.name.split(/\s+/)[0] || data.name;
+  const portfolioUrl = `${siteConfig.url}/projetos`;
+  const studioUrl = `${siteConfig.url}/estudio`;
+  const clientSubject = cleanHeaderValue(
+    `[X-Motion] Recebemos o teu pedido de orçamento (${reference})`,
+  );
+  const clientText = [
+    `Olá ${firstName},`,
+    "",
+    `Recebemos o teu pedido de orçamento para ${data.vehicle} (${data.service}).`,
+    `Referência: ${reference}`,
+    "",
+    "A nossa equipa está a analisar o projeto e responderá para este e-mail nas próximas 48 horas úteis.",
+    "",
+    `Enquanto aguardas, podes explorar o nosso portfólio de projetos realizados: ${portfolioUrl}`,
+    `Ou experimentar o Estúdio de Cor: ${studioUrl}`,
+    "",
+    `Qualquer questão adicional, estamos disponíveis em ${siteConfig.phone} ou ${siteConfig.email}.`,
+    "X-Motion · PPF & Car Wrap · Barcelos",
+  ].join("\n");
+
+  const clientHtml = `
+    <div style="background:#101211;color:#f2f2ee;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+      <div style="max-width:600px;margin:0 auto;border:1px solid #2a2e2a;background:#101211;padding:28px;">
+        <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#c5aa79;margin-bottom:10px;">X-MOTION · CONFIRMAÇÃO DE PEDIDO</div>
+        <h1 style="margin:0 0 14px;font-size:22px;font-weight:400;color:#f2f2ee;">Olá ${escapeHtml(firstName)}, recebemos o teu pedido.</h1>
+        <p style="margin:0 0 18px;color:#d6dad2;font-size:14px;line-height:1.65;">
+          O teu pedido de orçamento para <strong style="color:#f2f2ee;">${escapeHtml(data.vehicle)}</strong> (${escapeHtml(data.service)}) já está com a nossa equipa. Estamos a analisar todos os detalhes e vamos responder-te para este e-mail <strong style="color:#c5aa79;">nas próximas 48 horas úteis</strong>.
+        </p>
+        <div style="padding:14px 16px;background:#171a18;border-left:2px solid #c5aa79;margin-bottom:22px;">
+          <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#8c9485;margin-bottom:4px;">Referência do pedido</div>
+          <div style="font-size:15px;font-weight:600;color:#f2f2ee;">${escapeHtml(reference)}</div>
+        </div>
+        <p style="margin:0 0 18px;color:#d6dad2;font-size:14px;line-height:1.65;">
+          Enquanto aguardas a nossa resposta, dá uma vista de olhos no nosso portfólio de trabalhos realizados:
+        </p>
+        <div style="margin:0 0 24px;">
+          <a href="${escapeHtml(portfolioUrl)}" style="display:inline-block;padding:12px 20px;background:#c5aa79;color:#101211;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:0.04em;">Ver portfólio de projetos →</a>
+        </div>
+        <p style="margin:0;padding-top:18px;border-top:1px solid #262926;font-size:12px;color:#8c9485;line-height:1.6;">
+          X-Motion · PPF, Car Wrap &amp; Color PPF · Barcelos<br/>
+          ${escapeHtml(siteConfig.phone)} · ${escapeHtml(siteConfig.email)}
+        </p>
+      </div>
+    </div>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: `X-Motion <${user}>`,
+      to: cleanHeaderValue(data.email),
+      replyTo: to,
+      subject: clientSubject,
+      text: clientText,
+      html: clientHtml,
+    });
+  } catch (clientErr) {
+    console.warn(
+      "[proposals] falha ao enviar confirmação ao cliente:",
+      clientErr instanceof Error ? clientErr.message : "erro desconhecido",
+    );
+  }
+
   return { configured: true as const, sent: true as const };
 }
 
