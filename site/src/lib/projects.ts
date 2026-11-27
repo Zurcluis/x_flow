@@ -245,46 +245,6 @@ export const projects: Project[] = [
     ],
   },
   {
-    slug: "mercedes-cle300",
-    title: "Mercedes CLE 300",
-    subtitle: "Gloss Grey",
-    tag: "CAR WRAP",
-    image: "/images/projects/mercedes-cle300/cover-wide.webp",
-    width: 2400,
-    height: 800,
-    alt: "Mercedes CLE 300 em Gloss Grey no espaço X-Motion",
-    categories: ["Car Wrap", "Personalização"],
-    description:
-      "Coupé acabado em Gloss Grey no nosso espaço, com preparação técnica e atenção contínua às molduras, grelha e contornos da carroçaria.",
-    gallery: [
-      {
-        src: "/images/projects/mercedes-cle300/02.webp",
-        width: 1000,
-        height: 1250,
-        alt: "Frente do Mercedes CLE 300 no espaço X-Motion",
-      },
-      {
-        src: "/images/projects/mercedes-cle300/03.webp",
-        width: 1000,
-        height: 1250,
-        alt: "Vista lateral do Mercedes CLE 300",
-      },
-      {
-        src: "/images/projects/mercedes-cle300/04.webp",
-        width: 1000,
-        height: 1250,
-        alt: "Traseira do Mercedes CLE 300",
-      },
-      {
-        src: "/images/projects/mercedes-cle300/05.webp",
-        width: 1000,
-        height: 1250,
-        alt: "Detalhe da lateral do Mercedes CLE 300",
-      },
-    ],
-    wide: true,
-  },
-  {
     slug: "corvette-z06",
     title: "Chevrolet Corvette Z06",
     subtitle: "Azul vibrante · Color PPF",
