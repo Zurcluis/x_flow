@@ -4,22 +4,25 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUpRight,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
   Loader2,
   Mail,
   MapPin,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { InstagramIcon } from "@/components/brand-icons";
 import {
   coverageOptionsByService,
   proposalServices,
   serviceDescriptions,
   type ProposalErrors,
+  type ProposalPhoto,
   type ProposalService,
 } from "@/lib/proposal";
 import { siteConfig } from "@/lib/site-config";
@@ -32,6 +35,43 @@ function createIdempotencyKey() {
   }
 
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+const MAX_PHOTOS = 4;
+
+async function compressVehiclePhoto(file: File): Promise<ProposalPhoto> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Não foi possível ler a imagem selecionada."));
+      el.src = objectUrl;
+    });
+    const maxDim = 1400;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Não foi possível processar a imagem.");
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    if (dataUrl.length > 980_000) {
+      throw new Error("A imagem continua demasiado grande após compressão.");
+    }
+    return {
+      name: file.name || "viatura.jpg",
+      mimeType: "image/jpeg",
+      dataUrl,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 type BudgetFunnelProps = {
@@ -50,7 +90,7 @@ const stepsSummary = [
   {
     index: "02",
     title: "Orçamento claro",
-    text: "Enviamos valores estimados, o que está incluído e datas disponíveis até 24h úteis.",
+    text: "Enviamos valores estimados, o que está incluído e datas disponíveis até 48h úteis.",
   },
   {
     index: "03",
@@ -87,6 +127,8 @@ export function BudgetFunnel({
   const [reference, setReference] = useState("");
   const [submittedEmail, setSubmittedEmail] = useState("");
   const [submittedVehicle, setSubmittedVehicle] = useState("");
+  const [photos, setPhotos] = useState<ProposalPhoto[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
 
   function selectService(next: ProposalService) {
@@ -101,6 +143,41 @@ export function BudgetFunnel({
       delete next[field];
       return next;
     });
+  }
+
+  async function onPhotosSelected(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+
+    const remaining = MAX_PHOTOS - photos.length;
+    if (remaining <= 0) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        photos: `Pode anexar no máximo ${MAX_PHOTOS} fotografias.`,
+      }));
+      return;
+    }
+
+    clearFieldError("photos");
+    setPhotoBusy(true);
+    try {
+      const nextPhotos: ProposalPhoto[] = [];
+      for (const file of files.slice(0, remaining)) {
+        if (!file.type.startsWith("image/")) continue;
+        nextPhotos.push(await compressVehiclePhoto(file));
+      }
+      if (nextPhotos.length > 0) {
+        setPhotos((prev) => [...prev, ...nextPhotos].slice(0, MAX_PHOTOS));
+      }
+    } catch (err) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        photos: err instanceof Error ? err.message : "Não foi possível carregar a imagem.",
+      }));
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -130,6 +207,7 @@ export function BudgetFunnel({
           email: emailValue,
           phone: data.get("phone"),
           message: data.get("message"),
+          photos: photos.length > 0 ? photos : undefined,
           consent: data.get("consent") === "on",
           website: data.get("website"),
         }),
@@ -154,6 +232,7 @@ export function BudgetFunnel({
       }
 
       form.reset();
+      setPhotos([]);
       setReference(payload?.reference ?? "");
       setSubmittedEmail(emailValue);
       setSubmittedVehicle(vehicleValue);
@@ -204,11 +283,11 @@ export function BudgetFunnel({
         <div className="budget-header-copy">
           <p>
             Escolha o serviço e indique o modelo. Avaliamos o projeto e respondemos com valores e
-            disponibilidade em até 24h úteis — sem compromisso.
+            disponibilidade em até 48h úteis — sem compromisso.
           </p>
           <div className="budget-meta-strip">
             <span>
-              <Clock size={14} aria-hidden="true" /> Resposta até 24h úteis
+              <Clock size={14} aria-hidden="true" /> Resposta até 48h úteis
             </span>
             <span>
               <Mail size={14} aria-hidden="true" /> Resposta por e-mail
@@ -406,6 +485,57 @@ export function BudgetFunnel({
                   ) : null}
                 </label>
 
+                <div className="photo-upload-field">
+                  <div className="photo-upload-head">
+                    <span>
+                      Fotografias da viatura <span className="optional">opcional (até {MAX_PHOTOS})</span>
+                    </span>
+                  </div>
+                  <label className="photo-upload-box">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      multiple
+                      disabled={photoBusy || photos.length >= MAX_PHOTOS}
+                      onChange={onPhotosSelected}
+                      className="sr-only"
+                    />
+                    <Camera size={18} aria-hidden="true" />
+                    <span>
+                      {photoBusy
+                        ? "A preparar fotografias…"
+                        : photos.length >= MAX_PHOTOS
+                          ? `Limite de ${MAX_PHOTOS} fotografias atingido`
+                          : "Carregar fotografias da viatura"}
+                    </span>
+                  </label>
+                  {photos.length > 0 ? (
+                    <div className="photo-preview-grid">
+                      {photos.map((photo, index) => (
+                        <div key={`${photo.name}-${index}`} className="photo-preview-item">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={photo.dataUrl} alt={photo.name} />
+                          <button
+                            type="button"
+                            aria-label={`Remover ${photo.name}`}
+                            className="photo-remove-btn"
+                            onClick={() =>
+                              setPhotos((prev) => prev.filter((_, i) => i !== index))
+                            }
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {fieldErrors.photos ? (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.photos}
+                    </span>
+                  ) : null}
+                </div>
+
                 <label className="honeypot" aria-hidden="true">
                   Website
                   <input tabIndex={-1} autoComplete="off" name="website" />
@@ -495,7 +625,7 @@ export function BudgetFunnel({
               ) : null}
               <div>
                 <dt>Resposta</dt>
-                <dd>Até 24h úteis por e-mail</dd>
+                <dd>Até 48h úteis por e-mail</dd>
               </div>
               <div>
                 <dt>Espaço</dt>

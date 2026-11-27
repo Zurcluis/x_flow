@@ -10,7 +10,7 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_BODY = 20_000;
+const MAX_BODY = 4_200_000;
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 8;
 
@@ -80,6 +80,7 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
     `E-mail: ${data.email}`,
     data.phone ? `Telefone: ${data.phone}` : null,
     `Origem: ${originLabel}`,
+    data.photos?.length ? `Fotografias em anexo: ${data.photos.length}` : null,
     data.message ? `\nNotas do cliente:\n${data.message}` : null,
   ]
     .filter(Boolean)
@@ -129,6 +130,17 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
     </div>
   `;
 
+  const attachments = (data.photos ?? []).map((photo, index) => {
+    const base64 = photo.dataUrl.split(",")[1] ?? "";
+    const ext = photo.mimeType === "image/png" ? "png" : photo.mimeType === "image/webp" ? "webp" : "jpg";
+    const safeName = photo.name.replace(/[^A-Za-z0-9._-]/g, "_").replace(/\.\w+$/, "");
+    return {
+      filename: `${safeName || `viatura-${index + 1}`}.${ext}`,
+      content: Buffer.from(base64, "base64"),
+      contentType: photo.mimeType,
+    };
+  });
+
   await transporter.sendMail({
     from: `X-Motion <${user}>`,
     to,
@@ -136,6 +148,7 @@ async function sendGmailNotification(data: ProposalData, reference: string) {
     subject,
     text: textLines,
     html,
+    attachments,
   });
 
   return { configured: true as const, sent: true as const };

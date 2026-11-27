@@ -6,7 +6,7 @@ import { studioColors, studioFinishes, turboXColors, turboXFinishes } from "@/li
 export const metadata: Metadata = {
   title: "Pedir orçamento",
   description:
-    "Peça um orçamento para PPF, Color PPF, Car Wrap ou detalhes automóveis na X-Motion em Barcelos. Resposta em até 24h úteis.",
+    "Peça um orçamento para PPF, Color PPF, Car Wrap ou detalhes automóveis na X-Motion em Barcelos. Resposta em até 48h úteis.",
   alternates: {
     canonical: "/orcamento",
   },
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     url: "/orcamento",
     title: "Pedir orçamento | X-Motion",
     description:
-      "Peça um orçamento para PPF, Color PPF ou Car Wrap em Barcelos. Resposta clara por e-mail em até 24h úteis.",
+      "Peça um orçamento para PPF, Color PPF ou Car Wrap em Barcelos. Resposta clara por e-mail em até 48h úteis.",
   },
 };
 

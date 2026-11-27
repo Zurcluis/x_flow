@@ -147,6 +147,12 @@ export function resolveBudgetInitialParams(
   };
 }
 
+export type ProposalPhoto = {
+  name: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  dataUrl: string;
+};
+
 export type ProposalData = {
   service: ProposalService;
   vehicle: string;
@@ -156,6 +162,7 @@ export type ProposalData = {
   message?: string;
   coverage?: string;
   source?: string;
+  photos?: ProposalPhoto[];
   consent: boolean;
 };
 
@@ -184,6 +191,9 @@ export function buildEnrichedMessage(data: ProposalData): string | undefined {
   }
   if (data.message) {
     parts.push(data.message);
+  }
+  if (data.photos && data.photos.length > 0) {
+    parts.push(`Fotografias enviadas para o e-mail: ${data.photos.length}`);
   }
 
   const combined = parts.join("\n").trim();
@@ -247,6 +257,34 @@ export function validateProposal(input: unknown): ProposalValidation {
     errors.website = "Pedido inválido.";
   }
 
+  let validPhotos: ProposalPhoto[] | undefined;
+  if (input.photos !== undefined) {
+    if (!Array.isArray(input.photos) || input.photos.length > 4) {
+      errors.photos = "Pode enviar no máximo 4 fotografias.";
+    } else {
+      const collected: ProposalPhoto[] = [];
+      for (const item of input.photos) {
+        if (!isRecord(item)) {
+          errors.photos = "Formato de fotografia inválido.";
+          break;
+        }
+        const photoName = readString(item.name).slice(0, 80) || "viatura.jpg";
+        const mimeType = readString(item.mimeType);
+        const dataUrl = typeof item.dataUrl === "string" ? item.dataUrl.trim() : "";
+        if (
+          (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") ||
+          !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) ||
+          dataUrl.length > 1_000_000
+        ) {
+          errors.photos = "Cada fotografia tem de ser JPG, PNG ou WebP (máx. 750 KB após compressão).";
+          break;
+        }
+        collected.push({ name: photoName, mimeType, dataUrl });
+      }
+      if (collected.length > 0) validPhotos = collected;
+    }
+  }
+
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
@@ -262,6 +300,7 @@ export function validateProposal(input: unknown): ProposalValidation {
       message: message || undefined,
       coverage: coverage || undefined,
       source: source || undefined,
+      photos: validPhotos,
       consent,
     },
   };

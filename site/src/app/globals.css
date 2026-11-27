@@ -80,3 +80,13 @@
     justify-content: space-between;
   }
 }
+
+.photo-upload-field{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.photo-upload-head{font-size:13px;color:var(--paper)}
+.photo-upload-box{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 16px;border:1px dashed var(--line);background:var(--charcoal);color:var(--muted);font-size:13px;cursor:pointer;transition:border-color .15s,color .15s}
+.photo-upload-box:hover{border-color:var(--gold);color:var(--paper)}
+.photo-preview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:4px}
+.photo-preview-item{position:relative;aspect-ratio:4/3;overflow:hidden;border:1px solid var(--line);background:var(--charcoal)}
+.photo-preview-item img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-remove-btn{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:999px;border:1px solid var(--line);background:rgba(16,18,17,.85);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

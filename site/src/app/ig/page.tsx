@@ -6,7 +6,7 @@ import { studioColors, studioFinishes } from "@/lib/studio";
 export const metadata: Metadata = {
   title: "Pedir orçamento",
   description:
-    "Peça o seu orçamento de PPF, Color PPF ou Car Wrap na X-Motion em Barcelos. Resposta em até 24h úteis.",
+    "Peça o seu orçamento de PPF, Color PPF ou Car Wrap na X-Motion em Barcelos. Resposta em até 48h úteis.",
   robots: {
     index: false,
     follow: false,
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     url: "/ig",
     title: "Pedir orçamento | X-Motion",
     description:
-      "Escolha o serviço, indique o seu carro e receba o orçamento por e-mail em até 24h úteis.",
+      "Escolha o serviço, indique o seu carro e receba o orçamento por e-mail em até 48h úteis.",
   },
 };
 

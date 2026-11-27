@@ -208,7 +208,7 @@ export function ContactSection({
             <h3>Obrigado. Vamos analisar o que nos contou.</h3>
             <p>
               O envio não confirma uma marcação nem um preço. Responderemos para o seu e-mail até
-              24h úteis.
+              48h úteis.
             </p>
             {reference ? (
               <p className="form-note">

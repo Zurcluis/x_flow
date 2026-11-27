@@ -12,10 +12,10 @@ export const siteConfig = {
   maps: "https://maps.app.goo.gl/cZEHfTZ9kZrhxm5Q8",
   email: "xmotionwrap@gmail.com",
   emailHref: "mailto:xmotionwrap@gmail.com",
-  phone: "+351 934 644 142",
-  phoneHref: "tel:+351934644142",
+  phone: "+351 937 360 653",
+  phoneHref: "tel:+351937360653",
   whatsapp:
-    "https://wa.me/351934644142?text=Ol%C3%A1%20X-Motion%2C%20gostava%20de%20saber%20mais%20sobre%20os%20vossos%20servi%C3%A7os.",
+    "https://wa.me/351937360653?text=Ol%C3%A1%20X-Motion%2C%20gostava%20de%20saber%20mais%20sobre%20os%20vossos%20servi%C3%A7os.",
   address: {
     street: "R. Odete Hermenegildo 1286, Pavilhão 4 D",
     postalCode: "4750-841",
