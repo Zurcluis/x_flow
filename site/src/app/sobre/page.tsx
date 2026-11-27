@@ -54,18 +54,18 @@ const pillars = [
 const spacePhotos = [
   {
     src: "/images/space/baia-iluminacao.webp",
-    alt: "Baia de aplicação com elevador e iluminação LED dedicada nas instalações da X-Motion em Barcelos",
+    alt: "Baia de aplicação com elevador e iluminação LED dedicada com BMW M3 em preparação na X-Motion em Barcelos",
     label: "BAIA DE APLICAÇÃO · ILUMINAÇÃO DEDICADA",
   },
   {
     src: "/images/space/espaco-barcelos.webp",
-    alt: "Vista geral das instalações da X-Motion em Barcelos com várias viaturas em preparação",
+    alt: "Lamborghini Huracán no interior do espaço da X-Motion em Barcelos sob o néon da marca",
     label: "INSTALAÇÕES · BARCELOS",
   },
   {
     src: "/images/space/aplicacao-detalhe.webp",
-    alt: "Técnico da X-Motion a aplicar película com precisão e desmontagem controlada",
-    label: "APLICAÇÃO · ACABAMENTO CONTROLADO",
+    alt: "Equipa da X-Motion na preparação técnica de Porsche 911 GT3 antes da proteção",
+    label: "PREPARAÇÃO TÉCNICA · EQUIPA",
   },
 ];
 
