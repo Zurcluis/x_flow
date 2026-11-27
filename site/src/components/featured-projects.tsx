@@ -4,10 +4,10 @@ import Link from "next/link";
 import { projects, type Project } from "@/lib/projects";
 
 const featuredSlugs = [
-  "lamborghini-huracan",
+  "corvette-z06",
   "ferrari-458-speciale",
   "porsche-911-gt3",
-  "aston-martin-vantage-f1",
+  "ppf-opticas-mercedes",
   "bmw-m3",
   "barco-ppf",
 ];

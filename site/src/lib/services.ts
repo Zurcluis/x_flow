@@ -105,10 +105,10 @@ export const services: ServiceDetail[] = [
       "Âmbito e orçamento definidos após avaliação da viatura",
     ],
     image: {
-      src: "/images/projects/aston-martin-vantage-f1/cover.webp",
+      src: "/images/projects/ppf-opticas-mercedes/cover.webp",
       width: 1000,
-      height: 1105,
-      alt: "Aston Martin Vantage F1 com faixa, difusores em carbono e apontamentos em ácido lima na X-Motion em Barcelos",
+      height: 1038,
+      alt: "Aplicação de película PPF em óticas dianteiras no espaço X-Motion em Barcelos",
     },
     proposalService: "Detalhes e óticas",
     relatedCategories: ["Personalização", "Mota"],
