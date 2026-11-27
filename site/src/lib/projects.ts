@@ -1,4 +1,12 @@
-export const projectFilters = ["Todos", "PPF", "Car Wrap", "Personalização", "Mota", "Especiais"] as const;
+export const projectFilters = [
+  "Todos",
+  "PPF",
+  "Color PPF",
+  "Car Wrap",
+  "Personalização",
+  "Mota",
+  "Especiais",
+] as const;
 
 export type ProjectFilter = (typeof projectFilters)[number];
 export type ProjectCategory = Exclude<ProjectFilter, "Todos">;
@@ -205,49 +213,49 @@ export const projects: Project[] = [
   },
   {
     slug: "bmw-s1000rr",
-    title: "BMW S1000RR",
-    subtitle: "Carbono e azul",
-    tag: "MOTA",
+    title: "BMW M 1000 RR",
+    subtitle: "Carbono · Proteção PPF",
+    tag: "PPF · MOTA",
     image: "/images/projects/bmw-s1000rr/cover.webp",
     width: 1000,
     height: 1250,
-    alt: "BMW S1000RR com aplicações em carbono e azul, trabalho X-Motion",
-    categories: ["Personalização", "Mota"],
+    alt: "BMW M 1000 RR em carbono com proteção PPF, trabalho X-Motion",
+    categories: ["PPF", "Mota"],
     description:
-      "Aplicações e detalhes pensados para uma moto desportiva, com acabamento cuidado e uma leitura própria.",
+      "Aplicação de película de proteção de pintura (PPF) transparente sobre carenagens em carbono, preservando o brilho original e protegendo contra gravilha e desgaste.",
     gallery: [
       {
         src: "/images/projects/bmw-s1000rr/02.webp",
         width: 1000,
         height: 1250,
-        alt: "Vista lateral da BMW S1000RR",
+        alt: "Vista lateral da BMW M 1000 RR",
       },
       {
         src: "/images/projects/bmw-s1000rr/03.webp",
         width: 1000,
         height: 1250,
-        alt: "Detalhe da frente da BMW S1000RR",
+        alt: "Detalhe da frente e carenagem em carbono da BMW M 1000 RR",
       },
       {
         src: "/images/projects/bmw-s1000rr/04.webp",
         width: 1000,
         height: 1250,
-        alt: "Vista traseira da BMW S1000RR no espaço X-Motion",
+        alt: "Vista traseira da BMW M 1000 RR no espaço X-Motion",
       },
     ],
   },
   {
     slug: "mercedes-cle300",
     title: "Mercedes CLE 300",
-    subtitle: "Branco",
-    tag: "X-MOTION",
+    subtitle: "Gloss Grey",
+    tag: "CAR WRAP",
     image: "/images/projects/mercedes-cle300/cover-wide.webp",
     width: 2400,
     height: 800,
-    alt: "Mercedes CLE 300 branco no espaço X-Motion",
-    categories: ["Personalização"],
+    alt: "Mercedes CLE 300 em Gloss Grey no espaço X-Motion",
+    categories: ["Car Wrap", "Personalização"],
     description:
-      "Um coupé preparado no nosso espaço, com acabamento limpo e atenção aos detalhes que definem o conjunto.",
+      "Coupé acabado em Gloss Grey no nosso espaço, com preparação técnica e atenção contínua às molduras, grelha e contornos da carroçaria.",
     gallery: [
       {
         src: "/images/projects/mercedes-cle300/02.webp",
@@ -279,15 +287,15 @@ export const projects: Project[] = [
   {
     slug: "corvette-z06",
     title: "Chevrolet Corvette Z06",
-    subtitle: "Azul vibrante",
-    tag: "CAR WRAP",
+    subtitle: "Azul vibrante · Color PPF",
+    tag: "COLOR PPF",
     image: "/images/projects/corvette-z06/cover.webp",
     width: 1000,
     height: 1250,
-    alt: "Chevrolet Corvette Z06 em azul vibrante no espaço X-Motion",
-    categories: ["Car Wrap", "Personalização"],
+    alt: "Chevrolet Corvette Z06 em Color PPF azul vibrante no espaço X-Motion",
+    categories: ["Color PPF"],
     description:
-      "Do acabamento original a um azul vibrante aplicado no nosso espaço, respeitando as entradas de ar e cada vinco aerodinâmico do Corvette Z06.",
+      "Mudança do vermelho original para um azul vibrante em Color PPF no nosso espaço, combinando presença estética e proteção física da pintura em cada entrada de ar e vinco aerodinâmico do Corvette Z06.",
     gallery: [
       {
         src: "/images/projects/corvette-z06/02.webp",
@@ -324,7 +332,7 @@ export const projects: Project[] = [
     width: 1000,
     height: 1250,
     alt: "Porsche 911 GT3 em Midnight Navy Blue Color PPF no espaço X-Motion",
-    categories: ["PPF", "Car Wrap"],
+    categories: ["Color PPF"],
     description:
       "Mudança do branco original para Midnight Navy Blue com Color PPF, juntando presença estética e proteção da pintura original numa só aplicação.",
     gallery: [
@@ -441,7 +449,7 @@ export const projects: Project[] = [
     width: 1000,
     height: 1250,
     alt: "Aston Martin Vantage F1 com detalhes em carbono e ácido lima no espaço X-Motion",
-    categories: ["Personalização", "Car Wrap"],
+    categories: ["Personalização"],
     description:
       "Personalização sob medida com faixa central em preto mate, apontamentos em ácido lima no splitter, espelhos e difusor, e acabamento em carbono.",
     gallery: [
@@ -513,15 +521,15 @@ export const projects: Project[] = [
   {
     slug: "mercedes-600-sel-w140",
     title: "Mercedes 600 SEL W140 V12",
-    subtitle: "Clássico 1992",
-    tag: "CLÁSSICO",
+    subtitle: "Clássico 1992 · Color PPF Preto Brilhante",
+    tag: "COLOR PPF",
     image: "/images/projects/mercedes-600-sel-w140/cover.webp",
     width: 1000,
     height: 1250,
-    alt: "Mercedes 600 SEL W140 V12 de 1992 no espaço X-Motion",
-    categories: ["Personalização"],
+    alt: "Mercedes 600 SEL W140 V12 de 1992 em Color PPF preto brilhante no espaço X-Motion",
+    categories: ["Color PPF"],
     description:
-      "Preparação e cuidado estético em estúdio de um exemplar icónico de 1992, preservando a sobriedade original do preto brilhante e as jantes Monoblock.",
+      "Transformação do azul escuro original para preto brilhante em Color PPF num exemplar icónico de 1992, combinando proteção da pintura e acabamento em estúdio preservando as jantes Monoblock.",
     gallery: [
       {
         src: "/images/projects/mercedes-600-sel-w140/02.webp",
