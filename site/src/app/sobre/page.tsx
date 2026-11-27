@@ -53,14 +53,14 @@ const pillars = [
 
 const spacePhotos = [
   {
-    src: "/images/space/baia-iluminacao.webp",
-    alt: "Baia de aplicação com elevador e iluminação LED dedicada com BMW M3 em preparação na X-Motion em Barcelos",
-    label: "BAIA DE APLICAÇÃO · ILUMINAÇÃO DEDICADA",
-  },
-  {
     src: "/images/space/espaco-barcelos.webp",
     alt: "Lamborghini Huracán no interior do espaço da X-Motion em Barcelos sob o néon da marca",
-    label: "INSTALAÇÕES · BARCELOS",
+    label: "ESTÚDIO DE ENTREGA · BARCELOS",
+  },
+  {
+    src: "/images/space/estudio-gts.webp",
+    alt: "Mercedes-AMG GT S nas instalações da X-Motion em Barcelos com iluminação dedicada",
+    label: "BOXES DE INSTALAÇÃO · ILUMINAÇÃO DEDICADA",
   },
   {
     src: "/images/space/aplicacao-detalhe.webp",
@@ -116,7 +116,14 @@ export default function SobrePage() {
         </div>
       </PageIntro>
 
-      <AtelierSection showHeading={false} ctaHref="/servicos" ctaLabel="Explorar serviços" />
+      <AtelierSection
+        showHeading={false}
+        ctaHref="/servicos"
+        ctaLabel="Explorar serviços"
+        imageSrc="/images/space/boxes-instalacao.webp"
+        imageAlt="Boxes de instalação com elevador e iluminação LED dedicada na X-Motion em Barcelos"
+        imageLabel="BOXES DE INSTALAÇÃO · BARCELOS"
+      />
 
       <section className="about-space section-pad" aria-labelledby="space-gallery-heading">
         <div className="section-heading">

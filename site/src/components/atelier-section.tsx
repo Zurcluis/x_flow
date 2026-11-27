@@ -7,6 +7,9 @@ type AtelierSectionProps = {
   teaser?: boolean;
   ctaHref?: string;
   ctaLabel?: string;
+  imageSrc?: string;
+  imageAlt?: string;
+  imageLabel?: string;
 };
 
 export function AtelierSection({
@@ -14,19 +17,22 @@ export function AtelierSection({
   teaser = false,
   ctaHref = "#proposta",
   ctaLabel = "Vamos conhecer o seu carro",
+  imageSrc = "/images/atelier.webp",
+  imageAlt = "Mercedes CLE 300 no espaço da X-Motion, em Barcelos",
+  imageLabel = "O NOSSO ESPAÇO · BARCELOS",
 }: AtelierSectionProps = {}) {
   return (
     <section id="sobre" className="atelier light-section section-pad">
       <div className="atelier-visual">
         <Image
-          src="/images/atelier.webp"
-          alt="Mercedes CLE 300 no espaço da X-Motion, em Barcelos"
+          src={imageSrc}
+          alt={imageAlt}
           width={1000}
           height={1250}
           sizes="(max-width: 800px) 100vw, 50vw"
           style={{ objectFit: "cover" }}
         />
-        <span className="photo-label">O NOSSO ESPAÇO · BARCELOS</span>
+        <span className="photo-label">{imageLabel}</span>
       </div>
       <div className="atelier-copy">
         {showHeading ? (
