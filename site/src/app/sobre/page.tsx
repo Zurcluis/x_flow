@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { AtelierSection } from "@/components/atelier-section";
 import { ContactSection } from "@/components/contact-section";
@@ -47,6 +48,24 @@ const pillars = [
     title: "Entrega e manutenção explicada",
     description:
       "Inspeção final em conjunto junto à viatura e orientações práticas de lavagem e cuidados para prolongar o acabamento.",
+  },
+];
+
+const spacePhotos = [
+  {
+    src: "/images/space/baia-iluminacao.webp",
+    alt: "Baia de aplicação com iluminação dedicada e carrinho de ferramentas na X-Motion em Barcelos",
+    label: "BAIA DE APLICAÇÃO · ILUMINAÇÃO DEDICADA",
+  },
+  {
+    src: "/images/space/espaco-barcelos.webp",
+    alt: "Interior do espaço X-Motion em Barcelos com carros e mota em preparação",
+    label: "INSTALAÇÕES · BARCELOS",
+  },
+  {
+    src: "/images/space/aplicacao-detalhe.webp",
+    alt: "Aplicação técnica de vinil com espátula de precisão na X-Motion",
+    label: "DETALHE · ACABAMENTO CONTROLADO",
   },
 ];
 
@@ -98,6 +117,37 @@ export default function SobrePage() {
       </PageIntro>
 
       <AtelierSection showHeading={false} ctaHref="/servicos" ctaLabel="Explorar serviços" />
+
+      <section className="about-space section-pad" aria-labelledby="space-gallery-heading">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">DENTRO DO ESPAÇO</span>
+            <h2 id="space-gallery-heading">
+              Ambiente preparado.
+              <br />
+              <em>Para cada detalhe.</em>
+            </h2>
+          </div>
+          <p>
+            Iluminação técnica, zona limpa de preparação e ferramentas próprias para trabalhar
+            pintura, PPF e vinil com precisão.
+          </p>
+        </div>
+        <div className="about-space-grid">
+          {spacePhotos.map((photo) => (
+            <figure key={photo.src} className="about-space-card">
+              <Image
+                src={photo.src}
+                alt={photo.alt}
+                width={1200}
+                height={1500}
+                sizes="(max-width: 800px) 100vw, 33vw"
+              />
+              <figcaption className="photo-label">{photo.label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
 
       <section className="about-pillars section-pad" aria-labelledby="pillars-heading">
         <div className="section-heading">
