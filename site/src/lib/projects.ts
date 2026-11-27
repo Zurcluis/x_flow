@@ -491,6 +491,51 @@ export const projects: Project[] = [
     ],
   },
   {
+    slug: "bmw-m2-ppf-carbon",
+    title: "BMW M2",
+    subtitle: "Teto em PPF Carbon",
+    tag: "PPF CARBON",
+    image: "/images/projects/bmw-m2-ppf-carbon/cover.webp",
+    width: 1000,
+    height: 1147,
+    alt: "BMW M2 azul com teto em PPF Carbon concluído no espaço X-Motion",
+    categories: ["PPF", "Personalização"],
+    description:
+      "Aplicação de PPF Carbon no tejadilho do BMW M2, combinando textura de fibra de carbono com película de proteção de pintura, remate preciso nas calhas e contorno perfeito junto à antena.",
+    gallery: [
+      {
+        src: "/images/projects/bmw-m2-ppf-carbon/cover.webp",
+        width: 1000,
+        height: 1147,
+        alt: "Vista geral do BMW M2 azul com teto em PPF Carbon no espaço X-Motion",
+      },
+      {
+        src: "/images/projects/bmw-m2-ppf-carbon/02.webp",
+        width: 1000,
+        height: 1147,
+        alt: "Vista superior do tejadilho em PPF Carbon e antena no exterior",
+      },
+      {
+        src: "/images/projects/bmw-m2-ppf-carbon/03.webp",
+        width: 1000,
+        height: 1147,
+        alt: "Pormenor lateral da trama de PPF Carbon junto à calha do teto",
+      },
+      {
+        src: "/images/projects/bmw-m2-ppf-carbon/04.webp",
+        width: 1000,
+        height: 1147,
+        alt: "Detalhe ao ar livre da antena e acabamento em PPF Carbon no BMW M2",
+      },
+      {
+        src: "/images/projects/bmw-m2-ppf-carbon/05.webp",
+        width: 1000,
+        height: 1147,
+        alt: "Macro em estúdio do remate do PPF Carbon na base da antena do BMW M2",
+      },
+    ],
+  },
+  {
     slug: "mercedes-amg-gt63",
     title: "Mercedes-AMG GT 63 S Coupé",
     subtitle: "Azul ciano · Full PPF",
