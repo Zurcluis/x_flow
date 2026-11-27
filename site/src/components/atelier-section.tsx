@@ -17,9 +17,9 @@ export function AtelierSection({
   teaser = false,
   ctaHref = "#proposta",
   ctaLabel = "Vamos conhecer o seu carro",
-  imageSrc = "/images/atelier.webp",
-  imageAlt = "Mercedes CLE 300 no espaço da X-Motion, em Barcelos",
-  imageLabel = "O NOSSO ESPAÇO · BARCELOS",
+  imageSrc = "/images/space/boxes-instalacao.webp",
+  imageAlt = "Boxes de instalação com elevador e iluminação LED dedicada na X-Motion em Barcelos",
+  imageLabel = "BOXES DE INSTALAÇÃO · BARCELOS",
 }: AtelierSectionProps = {}) {
   return (
     <section id="sobre" className="atelier light-section section-pad">

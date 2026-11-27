@@ -116,14 +116,7 @@ export default function SobrePage() {
         </div>
       </PageIntro>
 
-      <AtelierSection
-        showHeading={false}
-        ctaHref="/servicos"
-        ctaLabel="Explorar serviços"
-        imageSrc="/images/space/boxes-instalacao.webp"
-        imageAlt="Boxes de instalação com elevador e iluminação LED dedicada na X-Motion em Barcelos"
-        imageLabel="BOXES DE INSTALAÇÃO · BARCELOS"
-      />
+      <AtelierSection showHeading={false} ctaHref="/servicos" ctaLabel="Explorar serviços" />
 
       <section className="about-space section-pad" aria-labelledby="space-gallery-heading">
         <div className="section-heading">
