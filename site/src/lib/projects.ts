@@ -460,7 +460,7 @@ export const projects: Project[] = [
     width: 1600,
     height: 1680,
     alt: "Aplicação de película PPF em óticas dianteiras de Mercedes-AMG na X-Motion",
-    categories: ["Personalização", "PPF"],
+    categories: ["Personalização"],
     description:
       "Proteção dedicada de óticas dianteiras em película PPF transparente de alta clareza ótica, prevenindo picadas de gravilha, amarelecimento UV e micro-riscos.",
     gallery: [
@@ -544,7 +544,7 @@ export const projects: Project[] = [
     width: 1600,
     height: 1792,
     alt: "BMW M2 azul com teto em PPF Carbon concluído no espaço X-Motion",
-    categories: ["PPF", "Personalização"],
+    categories: ["Personalização"],
     description:
       "Aplicação de PPF Carbon no tejadilho do BMW M2, combinando textura de fibra de carbono com película de proteção de pintura, remate preciso nas calhas e contorno perfeito junto à antena.",
     gallery: [
