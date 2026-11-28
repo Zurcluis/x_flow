@@ -147,6 +147,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
               alt={service.image.alt}
               width={service.image.width}
               height={service.image.height}
+              quality={90}
               sizes="(max-width: 800px) 100vw, 48vw"
               style={{ objectFit: "cover" }}
             />
@@ -200,6 +201,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                     alt={project.alt}
                     width={project.width}
                     height={project.height}
+                    quality={90}
                     sizes="(max-width: 560px) 100vw, (max-width: 800px) 50vw, 33vw"
                     style={{ objectFit: "cover" }}
                   />

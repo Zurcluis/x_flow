@@ -29,6 +29,7 @@ export function HomeServices() {
                 src={service.image.src}
                 alt={service.image.alt}
                 fill
+                quality={90}
                 sizes="(max-width: 560px) 100vw, (max-width: 800px) 50vw, 25vw"
                 style={{ objectFit: "cover" }}
               />

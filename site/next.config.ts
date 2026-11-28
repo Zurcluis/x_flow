@@ -32,7 +32,8 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   images: {
-    formats: ["image/avif", "image/webp"],
+    formats: ["image/webp"],
+    qualities: [75, 90, 95],
   },
   async redirects() {
     return [

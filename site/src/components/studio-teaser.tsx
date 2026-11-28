@@ -10,6 +10,7 @@ export function StudioTeaser() {
           src="/images/studio-0.webp"
           alt="Porsche demonstrativo no estúdio de cor X-Motion"
           fill
+          quality={90}
           sizes="(max-width: 800px) 100vw, 50vw"
           style={{ objectFit: "cover" }}
         />

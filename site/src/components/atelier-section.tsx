@@ -27,8 +27,9 @@ export function AtelierSection({
         <Image
           src={imageSrc}
           alt={imageAlt}
-          width={1000}
-          height={1250}
+          width={1080}
+          height={1202}
+          quality={90}
           sizes="(max-width: 800px) 100vw, 50vw"
           style={{ objectFit: "cover" }}
         />

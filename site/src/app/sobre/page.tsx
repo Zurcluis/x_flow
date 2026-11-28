@@ -139,8 +139,9 @@ export default function SobrePage() {
               <Image
                 src={photo.src}
                 alt={photo.alt}
-                width={1200}
-                height={1500}
+                width={1600}
+                height={1680}
+                quality={90}
                 sizes="(max-width: 800px) 100vw, 33vw"
               />
               <figcaption className="photo-label">{photo.label}</figcaption>

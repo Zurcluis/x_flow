@@ -94,7 +94,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
             src={project.image}
             alt={project.alt}
             fill
-            sizes="(max-width: 800px) 100vw, 46vw"
+            quality={90}
+            sizes="(max-width: 800px) 100vw, 48vw"
             style={{ objectFit: "cover" }}
             preload
           />
@@ -141,7 +142,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                   alt={image.alt}
                   width={image.width}
                   height={image.height}
-                  sizes="(max-width: 560px) 50vw, 42vw"
+                  quality={90}
+                  sizes="(max-width: 560px) 100vw, 48vw"
                   style={{ objectFit: "cover", width: "100%", height: "100%" }}
                 />
               </div>

@@ -131,6 +131,7 @@ export function ColorStudio({ showHeading = true }: ColorStudioProps) {
               src={activeView.src}
               alt={`Porsche demonstrativo, ${activeView.alt}, ${activeColor.name.toLowerCase()}`}
               fill
+              quality={90}
               sizes="(max-width: 800px) 100vw, 70vw"
               style={{ objectFit: "cover", filter: simulatedFilter }}
             />
@@ -148,6 +149,7 @@ export function ColorStudio({ showHeading = true }: ColorStudioProps) {
               alt=""
               aria-hidden="true"
               fill
+              quality={90}
               sizes="(max-width: 800px) 100vw, 70vw"
               style={{
                 objectFit: "cover",
@@ -192,6 +194,7 @@ export function ColorStudio({ showHeading = true }: ColorStudioProps) {
                   src={view.src}
                   alt={`Porsche demonstrativo, ${view.alt}, ${activeColor.name.toLowerCase()}`}
                   fill
+                  quality={90}
                   sizes="170px"
                   style={{ objectFit: "cover", filter: simulatedFilter }}
                 />

@@ -8,8 +8,8 @@ import { useEffect, useState } from "react";
 const slides = [
   {
     src: "/images/hero/lambo.webp",
-    width: 1600,
-    height: 1067,
+    width: 2200,
+    height: 1467,
     title: "Lamborghini Huracán",
     finish: "Preto profundo",
     alt: "Lamborghini Huracán em preto profundo, no espaço X-Motion",
@@ -17,8 +17,8 @@ const slides = [
   },
   {
     src: "/images/hero/ferrari.webp",
-    width: 1600,
-    height: 1067,
+    width: 2200,
+    height: 1467,
     title: "Ferrari 458 Speciale",
     finish: "Proteção PPF",
     alt: "Ferrari 458 Speciale com proteção PPF, no espaço X-Motion",
@@ -26,8 +26,8 @@ const slides = [
   },
   {
     src: "/images/hero/m3.webp",
-    width: 1600,
-    height: 1067,
+    width: 2200,
+    height: 1467,
     title: "BMW M3",
     finish: "Azul-violeta",
     alt: "BMW M3 em tom azul-violeta, trabalho X-Motion",
@@ -35,8 +35,8 @@ const slides = [
   },
   {
     src: "/images/hero/m4.webp",
-    width: 1600,
-    height: 1067,
+    width: 2200,
+    height: 1467,
     title: "BMW M4",
     finish: "Areia clara",
     alt: "BMW M4 em tom areia clara, no espaço X-Motion",
@@ -79,6 +79,7 @@ export function Hero() {
             src={slide.src}
             alt=""
             fill
+            quality={90}
             sizes="(max-width: 560px) 100vw, (max-width: 800px) 93vw, 75vw"
             className={slideIndex === index ? "active" : undefined}
             priority={slideIndex === initialIndex}

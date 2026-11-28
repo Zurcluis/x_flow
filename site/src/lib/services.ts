@@ -36,8 +36,8 @@ export const services: ServiceDetail[] = [
     ],
     image: {
       src: "/images/services/ppf-process.webp",
-      width: 1200,
-      height: 800,
+      width: 1800,
+      height: 1200,
       alt: "Aplicação de película PPF numa Ferrari 458 Speciale no espaço X-Motion em Barcelos",
     },
     proposalService: "PPF",
@@ -59,8 +59,8 @@ export const services: ServiceDetail[] = [
     ],
     image: {
       src: "/images/hero/lambo.webp",
-      width: 1600,
-      height: 1067,
+      width: 2200,
+      height: 1467,
       alt: "Lamborghini Huracán LP610 com Car Wrap preto acetinado no espaço X-Motion em Barcelos",
     },
     proposalService: "Car Wrap",
@@ -82,8 +82,8 @@ export const services: ServiceDetail[] = [
     ],
     image: {
       src: "/images/projects/corvette-z06/cover.webp",
-      width: 1000,
-      height: 1055,
+      width: 1600,
+      height: 1680,
       alt: "Chevrolet Corvette Z06 com Color PPF azul vibrante no espaço X-Motion em Barcelos",
     },
     proposalService: "Color PPF",
@@ -106,8 +106,8 @@ export const services: ServiceDetail[] = [
     ],
     image: {
       src: "/images/projects/ppf-opticas-mercedes/cover.webp",
-      width: 1000,
-      height: 1038,
+      width: 1600,
+      height: 1680,
       alt: "Aplicação de película PPF em óticas dianteiras no espaço X-Motion em Barcelos",
     },
     proposalService: "Detalhes e óticas",

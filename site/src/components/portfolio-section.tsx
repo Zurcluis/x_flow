@@ -116,6 +116,7 @@ export function PortfolioSection({
                 alt={project.alt}
                 width={project.width}
                 height={project.height}
+                quality={90}
                 sizes={
                   project.wide
                     ? "(max-width: 800px) 100vw, 90vw"

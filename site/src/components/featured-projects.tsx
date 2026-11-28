@@ -47,6 +47,7 @@ export function FeaturedProjects() {
                 alt={project.alt}
                 width={project.width}
                 height={project.height}
+                quality={90}
                 sizes="(max-width: 560px) 100vw, (max-width: 800px) 50vw, 33vw"
                 style={{ objectFit: "cover" }}
               />

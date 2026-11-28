@@ -81,6 +81,7 @@ export default function ServicosPage() {
                   alt={service.image.alt}
                   width={service.image.width}
                   height={service.image.height}
+                  quality={90}
                   sizes="(max-width: 800px) 100vw, 50vw"
                   style={{ objectFit: "cover" }}
                 />
