@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import {
   CalendarDays,
   CheckCircle2,
+  GalleryVerticalEnd,
   ListTodo,
   Loader2,
   Plus,
@@ -22,6 +23,7 @@ import { InstagramPostPreviewModal } from "@/components/xflow/marketing/Instagra
 import { InstagramSimulator } from "@/components/xflow/marketing/InstagramSimulator";
 import { MarketingPostModal } from "@/components/xflow/marketing/MarketingPostModal";
 import { MonthlyCalendar } from "@/components/xflow/marketing/MonthlyCalendar";
+import { StoriesPreviewSection } from "@/components/xflow/marketing/StoriesPreviewSection";
 import {
   SOCIAL_FORMAT_LABELS,
   SOCIAL_PILLAR_LABELS,
@@ -56,7 +58,8 @@ export function MarketingView({
   const [profile, setProfile] = useState(initialProfile);
   const [publishedPosts, setPublishedPosts] = useState(initialPublishedPosts);
   const [plannedPosts, setPlannedPosts] = useState(initialPlannedPosts);
-  const [activeTab, setActiveTab] = useState<"simulator" | "calendar" | "list">("simulator");
+  const [activeTab, setActiveTab] = useState<"simulator" | "stories" | "calendar" | "list">("simulator");
+  const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<SocialPostStatus | "all">("all");
   const [formatFilter, setFormatFilter] = useState<SocialFormat | "all">("all");
@@ -169,6 +172,11 @@ export function MarketingView({
     [plannedPosts]
   );
 
+  const storiesCount = useMemo(
+    () => plannedPosts.filter((p) => p.format === "story").length,
+    [plannedPosts]
+  );
+
   const filteredListPosts = useMemo(() => {
     return plannedPosts.filter((p) => {
       if (statusFilter !== "all" && p.status !== statusFilter) return false;
@@ -216,7 +224,7 @@ export function MarketingView({
               ) : (
                 <Sparkles className="h-3.5 w-3.5" />
               )}
-              Carregar Plano Dezembro (18)
+              Carregar Plano Dezembro (25)
             </button>
           ) : null}
 
@@ -276,6 +284,20 @@ export function MarketingView({
 
           <button
             type="button"
+            onClick={() => setActiveTab("stories")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
+              activeTab === "stories"
+                ? "bg-[#1f1b14] text-[#f7d46d] border border-[#d3a548]/40"
+                : "text-[#a9adae] hover:bg-white/[0.04] hover:text-[#f1ede5]"
+            )}
+          >
+            <GalleryVerticalEnd className="h-4 w-4" />
+            Stories ({storiesCount})
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab("calendar")}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
@@ -318,6 +340,17 @@ export function MarketingView({
           onPostsReordered={(reordered) => setPlannedPosts(reordered)}
           onSelectGridItem={(item) => setPreviewItem(item)}
           onCreatePost={() => openCreateModal()}
+        />
+      ) : activeTab === "stories" ? (
+        <StoriesPreviewSection
+          key={focusedStoryId ?? "stories-player"}
+          posts={plannedPosts}
+          username={profile.username}
+          avatarUrl={profile.profilePictureUrl}
+          initialStoryId={focusedStoryId}
+          onEditStory={openEditModal}
+          onMarkPublished={handleMarkPublished}
+          onCreateStory={() => openCreateModal()}
         />
       ) : activeTab === "calendar" ? (
         <MonthlyCalendar
@@ -463,12 +496,18 @@ export function MarketingView({
 
       {/* Modals */}
       <InstagramPostPreviewModal
+        key={previewItem?.key ?? "empty"}
         item={previewItem}
         username={profile.username}
         avatarUrl={profile.profilePictureUrl}
         onClose={() => setPreviewItem(null)}
         onEditPlanned={openEditModal}
         onMarkPublished={handleMarkPublished}
+        onOpenInStoriesPlayer={(storyPost) => {
+          setPreviewItem(null);
+          setFocusedStoryId(storyPost.id);
+          setActiveTab("stories");
+        }}
       />
 
       {editorOpen ? (

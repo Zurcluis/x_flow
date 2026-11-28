@@ -1,8 +1,10 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MarketingView } from "@/app/marketing/MarketingView";
 import { navSectionsForRole } from "@/components/xflow/Sidebar";
+import { buildDecember2026SeedPosts } from "@/domains/marketing/december-seed";
+import type { SocialPostRecord } from "@/domains/marketing/types";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/marketing",
@@ -84,7 +86,58 @@ describe("marketing RBAC and view", () => {
     expect(screen.getByText("Marketing e Simulador Instagram")).toBeInTheDocument();
     expect(screen.getByText("x_motion.wrap")).toBeInTheDocument();
     expect(screen.getByText(/2[\s.]?718/)).toBeInTheDocument();
-    expect(screen.getByText("Carregar Plano Dezembro (18)")).toBeInTheDocument();
+    expect(screen.getByText("Carregar Plano Dezembro (25)")).toBeInTheDocument();
+    expect(screen.getByText("Stories (0)")).toBeInTheDocument();
     expect(screen.getByText("Calendário Mensal")).toBeInTheDocument();
+  });
+
+  it("renders Stories preview section (9:16) and calendar Stories filter/thumbnails for December plan", () => {
+    const seededPosts: SocialPostRecord[] = buildDecember2026SeedPosts().map((item, idx) => ({
+      ...item,
+      id: `seed-${idx}`,
+      organizationId: "org1",
+      vehicleLabel: null,
+      createdAt: "2026-11-28T10:00:00Z",
+      updatedAt: "2026-11-28T10:00:00Z",
+    }));
+
+    render(
+      <MarketingView
+        initialProfile={{
+          id: "p1",
+          organizationId: "org1",
+          externalAccountId: "ig-acc-1",
+          username: "x_motion.wrap",
+          displayName: "X-Motion",
+          biography: "",
+          websiteUrl: "https://x-flow-b8rt.vercel.app/ig",
+          followersCount: 2718,
+          followsCount: 150,
+          mediaCount: 94,
+          profilePictureUrl: null,
+          simulatedName: "X-Motion | PPF & Car Wrap Barcelos",
+          simulatedBio: "PPF, Car Wrap e Color PPF em Barcelos.",
+          simulatedWebsite: "https://x-flow-b8rt.vercel.app/ig",
+          highlights: [],
+          lastSyncedAt: "2026-11-28T10:00:00Z",
+          lastError: null,
+        }}
+        initialPublishedPosts={[]}
+        initialPlannedPosts={seededPosts}
+        vehicles={[]}
+        aiEnabled={false}
+        autoSyncNeeded={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Stories \(14\)/i }));
+    expect(screen.getByText("Sequência de Stories (14)")).toBeInTheDocument();
+    expect(screen.getByText(/Com imagem 9:16 \(10\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vídeo por captar \(4\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Guias zona segura IG/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Calendário Mensal/i }));
+    expect(screen.getByText(/10 c\/ img/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Só Stories" })).toBeInTheDocument();
   });
 });

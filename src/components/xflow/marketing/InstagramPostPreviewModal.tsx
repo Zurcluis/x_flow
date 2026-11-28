@@ -34,6 +34,7 @@ interface InstagramPostPreviewModalProps {
   onClose: () => void;
   onEditPlanned: (post: SocialPostRecord) => void;
   onMarkPublished: (post: SocialPostRecord) => void;
+  onOpenInStoriesPlayer?: (post: SocialPostRecord) => void;
 }
 
 export function InstagramPostPreviewModal({
@@ -43,6 +44,7 @@ export function InstagramPostPreviewModal({
   onClose,
   onEditPlanned,
   onMarkPublished,
+  onOpenInStoriesPlayer,
 }: InstagramPostPreviewModalProps) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -50,6 +52,7 @@ export function InstagramPostPreviewModal({
   if (!item) return null;
 
   const isPlanned = item.kind === "planned";
+  const isStory = isPlanned && item.post.format === "story";
   const slides: Array<{ url: string; alt: string }> = isPlanned
     ? item.post.mediaItems.map((m) => ({ url: m.dataUrl, alt: m.alt || item.post.title }))
     : item.published.children.length > 0
@@ -106,10 +109,17 @@ export function InstagramPostPreviewModal({
           <X className="h-4 w-4" />
         </button>
 
-        {/* Left: 3:4 Media Preview */}
+        {/* Left: 3:4 or 9:16 Media Preview */}
         <div className="relative bg-[#050606] flex items-center justify-center min-h-[340px] md:min-h-[520px] border-b md:border-b-0 md:border-r border-white/[0.08]">
           {currentSlide ? (
-            <div className="relative w-full aspect-[3/4] max-h-[540px] overflow-hidden flex items-center justify-center bg-[#080a0b]">
+            <div
+              className={cn(
+                "relative overflow-hidden flex items-center justify-center bg-[#080a0b]",
+                isStory
+                  ? "w-full max-w-[340px] aspect-[9/16] max-h-[600px]"
+                  : "w-full aspect-[3/4] max-h-[540px]"
+              )}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={currentSlide.url}
@@ -313,6 +323,15 @@ export function InstagramPostPreviewModal({
                   <Pencil className="h-3.5 w-3.5" />
                   Editar peça
                 </button>
+                {isStory && onOpenInStoriesPlayer && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInStoriesPlayer(item.post)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/40 bg-purple-950/40 px-3 py-2 text-xs font-medium text-purple-200 hover:bg-purple-950/70 cursor-pointer"
+                  >
+                    Abrir no leitor de Stories
+                  </button>
+                )}
                 {item.post.status !== "published" && (
                   <button
                     type="button"
