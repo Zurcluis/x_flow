@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ContactSection } from "@/components/contact-section";
 import { PageIntro } from "@/components/page-intro";
 import { ProcessSection } from "@/components/process-section";
-import { services } from "@/lib/services";
+import { getWebsiteCms } from "@/lib/cms";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -42,7 +42,10 @@ const breadcrumb = {
   ],
 };
 
-export default function ServicosPage() {
+export default async function ServicosPage() {
+  const cms = await getWebsiteCms();
+  const visibleServices = cms.services.items.filter((service) => service.visible);
+
   return (
     <main id="conteudo">
       <PageIntro
@@ -69,7 +72,7 @@ export default function ServicosPage() {
       </PageIntro>
       <section className="services-index light-section section-pad" aria-label="Serviços X-Motion">
         <div className="services-index-grid">
-          {services.map((service) => (
+          {visibleServices.map((service) => (
             <Link
               key={service.id}
               href={`/servicos/${service.id}`}
@@ -92,7 +95,7 @@ export default function ServicosPage() {
                 <h2>{service.short}</h2>
                 <p>{service.description}</p>
                 <span className="service-index-link">
-                  Conhecer o serviço
+                  {cms.services.ctaLabel}
                   <ArrowUpRight size={18} aria-hidden="true" />
                 </span>
               </div>
@@ -100,8 +103,8 @@ export default function ServicosPage() {
           ))}
         </div>
       </section>
-      <ProcessSection eyebrow="COMO COMEÇA UM PROJETO" />
-      <ContactSection eyebrow="O SEU PRÓXIMO PROJETO" />
+      <ProcessSection config={cms.process} eyebrow="COMO COMEÇA UM PROJETO" />
+      <ContactSection contact={cms.contact} eyebrow="O SEU PRÓXIMO PROJETO" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

@@ -34,6 +34,11 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/webp"],
     qualities: [75, 90, 95],
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "127.0.0.1" },
+      { protocol: "http", hostname: "localhost" },
+    ],
   },
   async redirects() {
     return [

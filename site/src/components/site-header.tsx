@@ -6,9 +6,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FacebookIcon, InstagramIcon } from "@/components/brand-icons";
-import { navItems, proposalHref, siteConfig } from "@/lib/site-config";
+import { defaultWebsiteCmsDocument, type WebsiteContactConfig, type WebsiteFooterConfig } from "@/lib/cms";
+import { navItems, proposalHref } from "@/lib/site-config";
 
-export function SiteHeader() {
+type SiteHeaderProps = {
+  contact?: WebsiteContactConfig;
+  footer?: WebsiteFooterConfig;
+};
+
+export function SiteHeader({
+  contact = defaultWebsiteCmsDocument.contact,
+  footer = defaultWebsiteCmsDocument.footer,
+}: SiteHeaderProps) {
   const [openPath, setOpenPath] = useState<string | null>(null);
   const pathname = usePathname();
   const open = openPath === pathname;
@@ -63,7 +72,7 @@ export function SiteHeader() {
             priority
             className="brand-logo"
           />
-          <span className="brand-sub">PPF &amp; car wrap</span>
+          <span className="brand-sub">{footer.brandSub}</span>
         </Link>
         <nav aria-label="Navegação principal">
           {navItems.map((item) => (
@@ -112,7 +121,7 @@ export function SiteHeader() {
           </Link>
           <div className="mobile-menu-social">
             <a
-              href={siteConfig.instagram}
+              href={contact.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram da X-Motion"
@@ -121,7 +130,7 @@ export function SiteHeader() {
               <span>Instagram</span>
             </a>
             <a
-              href={siteConfig.facebook}
+              href={contact.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook da X-Motion"

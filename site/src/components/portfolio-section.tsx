@@ -6,12 +6,15 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { InstagramIcon } from "@/components/brand-icons";
 import {
+  defaultWebsiteCmsDocument,
+  type WebsiteProjectConfig,
+  type WebsiteProjectsSectionConfig,
+} from "@/lib/cms";
+import {
   projectFilters,
-  projects,
   type ProjectCategory,
   type ProjectFilter,
 } from "@/lib/projects";
-import { siteConfig } from "@/lib/site-config";
 
 const URL_CHANGE_EVENT = "xmotion:urlchange";
 
@@ -36,13 +39,20 @@ type PortfolioSectionProps = {
   showHeading?: boolean;
   showAllLink?: boolean;
   eagerFirst?: boolean;
+  projects?: WebsiteProjectConfig[];
+  section?: WebsiteProjectsSectionConfig;
+  instagramUrl?: string;
 };
 
 export function PortfolioSection({
   showHeading = true,
   showAllLink = true,
   eagerFirst = false,
+  projects: cmsProjects = defaultWebsiteCmsDocument.projects,
+  section = defaultWebsiteCmsDocument.projectsSection,
+  instagramUrl = defaultWebsiteCmsDocument.contact.instagramUrl,
 }: PortfolioSectionProps) {
+  const activeProjects = cmsProjects.filter((p) => p.visible);
   const search = useSyncExternalStore(
     subscribeToSearch,
     getSearchSnapshot,
@@ -67,25 +77,25 @@ export function PortfolioSection({
 
   const visibleProjects =
     filter === "Todos"
-      ? projects
-      : projects.filter((project) => project.categories.includes(filter as ProjectCategory));
+      ? activeProjects
+      : activeProjects.filter((project) => project.categories.includes(filter as ProjectCategory));
 
   return (
     <section id="projetos" className="portfolio section-pad">
       {showHeading ? (
         <div className="section-heading">
           <div>
-            <span className="eyebrow">02 / SELEÇÃO X-MOTION</span>
+            <span className="eyebrow">{section.eyebrow}</span>
             <h2>
-              O trabalho
+              {section.titleLine1}
               <br />
-              <em>fala por si.</em>
+              <em>{section.titleEmphasis}</em>
             </h2>
           </div>
           <p>
-            Cada projeto tem a sua expressão.
+            {section.descriptionLine1}
             <br />
-            Estas são algumas das nossas.
+            {section.descriptionLine2}
           </p>
         </div>
       ) : null}
@@ -140,13 +150,13 @@ export function PortfolioSection({
       </div>
       {showAllLink ? (
         <Link href="/projetos" className="button outline load-more">
-          Ver todos os projetos
+          {section.viewAllLabel}
           <Plus size={17} aria-hidden="true" />
         </Link>
       ) : null}
       <div className="portfolio-footer">
-        <span>Fotografias de trabalhos realizados no nosso espaço em Barcelos.</span>
-        <a href={siteConfig.instagram} target="_blank" rel="noopener noreferrer">
+        <span>{section.portfolioFooterNote}</span>
+        <a href={instagramUrl} target="_blank" rel="noopener noreferrer">
           Mais no Instagram <InstagramIcon size={17} />
         </a>
       </div>

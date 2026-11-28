@@ -14,13 +14,13 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
 import { VehiclePhotoUpload } from "@/components/vehicle-photo-upload";
+import { defaultWebsiteCmsDocument, type WebsiteContactConfig } from "@/lib/cms";
 import {
   proposalServices,
   type ProposalErrors,
   type ProposalPhoto,
   type ProposalService,
 } from "@/lib/proposal";
-import { siteConfig } from "@/lib/site-config";
 
 type FormState = "idle" | "submitting" | "success" | "error";
 
@@ -37,6 +37,7 @@ type ContactSectionProps = {
   defaultMessage?: string;
   eyebrow?: string;
   showHeading?: boolean;
+  contact?: WebsiteContactConfig;
 };
 
 const orderedFields: Array<keyof ProposalErrors> = [
@@ -53,9 +54,11 @@ const orderedFields: Array<keyof ProposalErrors> = [
 export function ContactSection({
   defaultService = "Preciso de aconselhamento",
   defaultMessage,
-  eyebrow = "07 / O SEU PRÓXIMO PROJETO",
+  eyebrow,
   showHeading = true,
+  contact = defaultWebsiteCmsDocument.contact,
 }: ContactSectionProps) {
+  const phoneHref = `tel:${contact.phone.replace(/[^\d+]/g, "")}`;
   const formRef = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<FormState>("idle");
   const [errorMessage, setErrorMessage] = useState("");
@@ -149,18 +152,18 @@ export function ContactSection({
       <div className="contact-copy">
         {showHeading ? (
           <>
-            <span className="eyebrow">{eyebrow}</span>
+            <span className="eyebrow">{eyebrow ?? contact.eyebrow}</span>
             <h2>
-              Começa
+              {contact.titleLine1}
               <br />
-              com o
+              {contact.titleLine2}
               <br />
-              <em>seu carro.</em>
+              <em>{contact.titleEmphasis}</em>
             </h2>
             <p>
-              Diga-nos o que tem em mente.
+              {contact.descriptionLine1}
               <br />
-              Nós ajudamos a dar-lhe forma.
+              {contact.descriptionLine2}
             </p>
           </>
         ) : null}
@@ -169,20 +172,20 @@ export function ContactSection({
           <span>
             X-Motion · O Nosso Espaço
             <br />
-            <strong>{siteConfig.address.street}</strong>
+            <strong>{contact.street}</strong>
             <br />
-            {siteConfig.address.postalCode} {siteConfig.address.locality}
+            {contact.postalCode} {contact.locality}
             <br />
-            {siteConfig.address.city}, Portugal
+            {contact.city}, Portugal
           </span>
         </div>
         <div className="contact-hours">
           <Clock size={19} aria-hidden="true" />
           <span>
-            {siteConfig.hours.map((item, index) => (
+            {contact.hours.map((item, index) => (
               <span key={item.days}>
                 <strong>{item.days}</strong> {item.time}
-                {index < siteConfig.hours.length - 1 ? <br /> : null}
+                {index < contact.hours.length - 1 ? <br /> : null}
               </span>
             ))}
           </span>
@@ -190,19 +193,19 @@ export function ContactSection({
         <div className="contact-direct">
           <a
             className="text-link"
-            href={siteConfig.whatsapp}
+            href={contact.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
             <WhatsAppIcon size={16} /> WhatsApp
             <ArrowUpRight size={15} aria-hidden="true" />
           </a>
-          <a className="text-link" href={siteConfig.phoneHref}>
-            <Phone size={16} aria-hidden="true" /> {siteConfig.phone}
+          <a className="text-link" href={phoneHref}>
+            <Phone size={16} aria-hidden="true" /> {contact.phone}
           </a>
           <a
             className="text-link"
-            href={siteConfig.instagram}
+            href={contact.instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -211,7 +214,7 @@ export function ContactSection({
           </a>
           <a
             className="text-link"
-            href={siteConfig.facebook}
+            href={contact.facebookUrl}
             target="_blank"
             rel="noopener noreferrer"
           >

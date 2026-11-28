@@ -74,6 +74,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: "Mensagens", href: "/inbox", icon: MessageSquare },
       { label: "Marketing", href: "/marketing", icon: Megaphone },
+      { label: "Gestor do Site", href: "/website", icon: Globe },
       { label: "Clientes", href: "/customers", icon: Users },
       { label: "Viaturas", href: "/vehicles", icon: Car },
       { label: "Orçamentos", href: "/quotes", icon: FileText },
@@ -103,7 +104,7 @@ export const NAV_SECTIONS: NavSection[] = [
 
 const FINANCIAL_HREFS = new Set(["/finance", "/reports", "/quotes", "/quotes/calculator"]);
 const ADMIN_HREFS = new Set(["/settings"]);
-const MANAGEMENT_HREFS = new Set(["/b2b", "/inbox", "/marketing"]);
+const MANAGEMENT_HREFS = new Set(["/b2b", "/inbox", "/marketing", "/website"]);
 
 export function navSectionsForRole(role?: string, hiddenHrefs?: string[] | Set<string>): NavSection[] {
   const hideFinancials = role !== "admin" && role !== "workshop_manager";

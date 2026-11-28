@@ -1,66 +1,76 @@
 import { ArrowUpRight, Clock, MapPin, Phone } from "lucide-react";
 import Link from "next/link";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
-import { siteConfig } from "@/lib/site-config";
+import { defaultWebsiteCmsDocument, type WebsiteContactConfig } from "@/lib/cms";
 
-export function HomeContactCta() {
+type HomeContactCtaProps = {
+  contact?: WebsiteContactConfig;
+};
+
+export function HomeContactCta({
+  contact = defaultWebsiteCmsDocument.contact,
+}: HomeContactCtaProps) {
+  if (!contact.enabled) return null;
+
+  const phoneHref = `tel:${contact.phone.replace(/[^\d+]/g, "")}`;
+
   return (
     <section id="contacto" className="home-contact section-pad">
       <div className="home-contact-copy">
-        <span className="eyebrow">O SEU PRÓXIMO PROJETO</span>
+        <span className="eyebrow">{contact.eyebrow}</span>
         <h2>
-          Começa
+          {contact.titleLine1}
           <br />
-          com o
+          {contact.titleLine2}
           <br />
-          <em>seu carro.</em>
+          <em>{contact.titleEmphasis}</em>
         </h2>
         <p>
-          Diga-nos o que tem em mente.
+          {contact.descriptionLine1}
           <br />
-          Nós ajudamos a dar-lhe forma.
+          {contact.descriptionLine2}
         </p>
         <div className="home-contact-actions">
           <Link href="/orcamento" className="button gold">
-            Pedir orçamento
+            {contact.primaryCtaLabel}
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
           <a
-            href={siteConfig.whatsapp}
+            href={contact.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="button outline whatsapp-button"
           >
             <WhatsAppIcon size={18} />
-            Falar no WhatsApp
+            {contact.whatsappCtaLabel}
           </a>
         </div>
       </div>
       <div className="home-contact-details">
         <span className="eyebrow">CONTACTOS</span>
-        <a className="text-link" href={siteConfig.phoneHref}>
+        <a className="text-link" href={phoneHref}>
           <Phone size={16} aria-hidden="true" />
-          {siteConfig.phone}
+          {contact.phone}
         </a>
         <a
           className="text-link"
-          href={siteConfig.maps}
+          href={contact.mapsUrl}
           target="_blank"
           rel="noopener noreferrer"
         >
           <MapPin size={16} aria-hidden="true" />
-          {siteConfig.address.street}, {siteConfig.address.postalCode} {siteConfig.address.city}
+          {contact.street}, {contact.postalCode} {contact.city}
         </a>
         <div className="home-contact-hours">
           <Clock size={16} aria-hidden="true" />
           <span>
-            {siteConfig.hours.map((item) => `${item.days}, ${item.time}`).join(" · ")}
+            {contact.hours.map((item) => `${item.days}, ${item.time}`).join(" · ")}
           </span>
         </div>
         <div className="contact-direct" style={{ marginTop: 12 }}>
           <a
             className="text-link"
-            href={siteConfig.whatsapp}
+            href={contact.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -69,7 +79,7 @@ export function HomeContactCta() {
           </a>
           <a
             className="text-link"
-            href={siteConfig.instagram}
+            href={contact.instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -78,7 +88,7 @@ export function HomeContactCta() {
           </a>
           <a
             className="text-link"
-            href={siteConfig.facebook}
+            href={contact.facebookUrl}
             target="_blank"
             rel="noopener noreferrer"
           >

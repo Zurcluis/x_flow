@@ -7,8 +7,8 @@ import { ContactSection } from "@/components/contact-section";
 import { FAQSection } from "@/components/faq-section";
 import { PageIntro } from "@/components/page-intro";
 import { ProcessSection } from "@/components/process-section";
-import { projects } from "@/lib/projects";
-import { getService, services } from "@/lib/services";
+import { getWebsiteCms } from "@/lib/cms";
+import { services } from "@/lib/services";
 import { siteConfig } from "@/lib/site-config";
 
 type ServicePageProps = {
@@ -21,21 +21,22 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: ServicePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const service = getService(slug);
+  const cms = await getWebsiteCms();
+  const service = cms.services.items.find((item) => item.id === slug);
 
   if (!service) {
     return { title: "Serviço não encontrado" };
   }
 
   return {
-    title: `${service.name} em Barcelos`,
+    title: `${service.name} em ${cms.contact.city}`,
     description: service.seoDescription,
     alternates: {
       canonical: `/servicos/${service.id}`,
     },
     openGraph: {
       url: `/servicos/${service.id}`,
-      title: `${service.name} | X-Motion`,
+      title: `${service.name} | ${cms.general.siteName}`,
       description: service.seoDescription,
       images: [
         {
@@ -51,12 +52,15 @@ export async function generateMetadata({ params }: ServicePageProps): Promise<Me
 
 export default async function ServicePage({ params }: ServicePageProps) {
   const { slug } = await params;
-  const service = getService(slug);
+  const cms = await getWebsiteCms();
+  const service = cms.services.items.find((item) => item.id === slug);
 
-  if (!service) notFound();
+  if (!service || !service.visible) notFound();
 
-  const relatedProjects = projects.filter((project) =>
-    project.categories.some((category) => service.relatedCategories.includes(category)),
+  const relatedProjects = cms.projects.filter(
+    (project) =>
+      project.visible &&
+      project.categories.some((category) => service.relatedCategories.includes(category)),
   );
 
   const structuredData = {
@@ -64,26 +68,26 @@ export default async function ServicePage({ params }: ServicePageProps) {
     "@graph": [
       {
         "@type": "Service",
-        name: `${service.name} em Barcelos`,
+        name: `${service.name} em ${cms.contact.city}`,
         serviceType: service.name,
         description: service.description,
         url: `${siteConfig.url}/servicos/${service.id}`,
         provider: {
           "@type": "AutoBodyShop",
-          name: siteConfig.name,
+          name: cms.general.siteName,
           url: siteConfig.url,
-          email: siteConfig.email,
-          telephone: siteConfig.phone,
+          email: cms.contact.email,
+          telephone: cms.contact.phone,
           address: {
             "@type": "PostalAddress",
-            streetAddress: siteConfig.address.street,
-            postalCode: siteConfig.address.postalCode,
-            addressLocality: siteConfig.address.city,
+            streetAddress: cms.contact.street,
+            postalCode: cms.contact.postalCode,
+            addressLocality: cms.contact.city,
             addressRegion: siteConfig.address.region,
             addressCountry: siteConfig.address.country,
           },
         },
-        areaServed: siteConfig.serviceAreas.map((city) => ({
+        areaServed: cms.contact.serviceAreas.map((city) => ({
           "@type": "City",
           name: city,
         })),
@@ -222,9 +226,10 @@ export default async function ServicePage({ params }: ServicePageProps) {
         )}
       </section>
 
-      <ProcessSection eyebrow="COMO TRABALHAMOS" />
-      <FAQSection eyebrow="ANTES DE DECIDIR" />
+      <ProcessSection config={cms.process} eyebrow="COMO TRABALHAMOS" />
+      <FAQSection config={cms.faq} eyebrow="ANTES DE DECIDIR" />
       <ContactSection
+        contact={cms.contact}
         eyebrow="O SEU PRÓXIMO PROJETO"
         defaultService={service.proposalService}
         defaultMessage={`Tenho interesse em ${service.name}. Gostaria de avaliar o meu carro.`}

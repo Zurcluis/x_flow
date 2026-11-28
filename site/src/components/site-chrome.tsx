@@ -5,8 +5,23 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsAppFloat } from "@/components/whatsapp-float";
+import {
+  defaultWebsiteCmsDocument,
+  type WebsiteContactConfig,
+  type WebsiteFooterConfig,
+} from "@/lib/cms";
 
-export function SiteChrome({ children }: { children: ReactNode }) {
+type SiteChromeProps = {
+  children: ReactNode;
+  contact?: WebsiteContactConfig;
+  footer?: WebsiteFooterConfig;
+};
+
+export function SiteChrome({
+  children,
+  contact = defaultWebsiteCmsDocument.contact,
+  footer = defaultWebsiteCmsDocument.footer,
+}: SiteChromeProps) {
   const pathname = usePathname();
   const isFocusedInstagramRoute = pathname === "/ig" || pathname.startsWith("/ig/");
 
@@ -19,10 +34,10 @@ export function SiteChrome({ children }: { children: ReactNode }) {
       <a className="skip-link" href="#conteudo">
         Saltar para o conteúdo
       </a>
-      <SiteHeader />
+      <SiteHeader contact={contact} footer={footer} />
       {children}
-      <SiteFooter />
-      <WhatsAppFloat />
+      <SiteFooter contact={contact} footer={footer} />
+      <WhatsAppFloat whatsappUrl={contact.whatsappUrl} />
     </>
   );
 }

@@ -2,9 +2,24 @@ import { MapPin, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
-import { navItems, siteConfig } from "@/lib/site-config";
+import {
+  defaultWebsiteCmsDocument,
+  type WebsiteContactConfig,
+  type WebsiteFooterConfig,
+} from "@/lib/cms";
+import { navItems } from "@/lib/site-config";
 
-export function SiteFooter() {
+type SiteFooterProps = {
+  contact?: WebsiteContactConfig;
+  footer?: WebsiteFooterConfig;
+};
+
+export function SiteFooter({
+  contact = defaultWebsiteCmsDocument.contact,
+  footer = defaultWebsiteCmsDocument.footer,
+}: SiteFooterProps) {
+  const phoneHref = `tel:${contact.phone.replace(/[^\d+]/g, "")}`;
+
   return (
     <footer className="site-footer">
       <div className="footer-top">
@@ -16,12 +31,12 @@ export function SiteFooter() {
             height={362}
             className="brand-logo"
           />
-          <span className="brand-sub">PPF &amp; car wrap</span>
+          <span className="brand-sub">{footer.brandSub}</span>
         </Link>
-        <span>Proteção. Personalização. Precisão.</span>
+        <span>{footer.tagline}</span>
         <div className="footer-social">
           <a
-            href={siteConfig.whatsapp}
+            href={contact.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="WhatsApp da X-Motion"
@@ -29,7 +44,7 @@ export function SiteFooter() {
             <WhatsAppIcon size={20} />
           </a>
           <a
-            href={siteConfig.instagram}
+            href={contact.instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Instagram da X-Motion"
@@ -37,7 +52,7 @@ export function SiteFooter() {
             <InstagramIcon size={20} />
           </a>
           <a
-            href={siteConfig.facebook}
+            href={contact.facebookUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Facebook da X-Motion"
@@ -47,13 +62,13 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="footer-contact">
-        <a href={siteConfig.maps} target="_blank" rel="noopener noreferrer">
+        <a href={contact.mapsUrl} target="_blank" rel="noopener noreferrer">
           <MapPin size={16} aria-hidden="true" />
-          {siteConfig.address.street}, {siteConfig.address.postalCode} {siteConfig.address.city}
+          {contact.street}, {contact.postalCode} {contact.city}
         </a>
-        <a href={siteConfig.phoneHref}>
+        <a href={phoneHref}>
           <Phone size={16} aria-hidden="true" />
-          {siteConfig.phone}
+          {contact.phone}
         </a>
       </div>
       <nav className="footer-nav" aria-label="Navegação do rodapé">
@@ -65,7 +80,9 @@ export function SiteFooter() {
         <Link href="/privacidade">Privacidade</Link>
       </nav>
       <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} X-Motion · Barcelos</span>
+        <span>
+          © {new Date().getFullYear()} {footer.copyrightLocation}
+        </span>
         <div>
           <Link href="/">Voltar ao início ↑</Link>
         </div>

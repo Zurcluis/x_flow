@@ -1,9 +1,18 @@
 import { ArrowUpRight } from "lucide-react";
+import { defaultWebsiteCmsDocument } from "@/lib/cms";
 import { siteConfig } from "@/lib/site-config";
 
 const mapSrc = `https://www.google.com/maps?q=${siteConfig.geo.latitude},${siteConfig.geo.longitude}&z=16&hl=pt-PT&output=embed`;
 
-export function ContactMapSection() {
+type ContactMapSectionProps = {
+  mapsUrl?: string;
+  city?: string;
+};
+
+export function ContactMapSection({
+  mapsUrl = defaultWebsiteCmsDocument.contact.mapsUrl,
+  city = defaultWebsiteCmsDocument.contact.city,
+}: ContactMapSectionProps = {}) {
   return (
     <section
       id="mapa"
@@ -15,12 +24,12 @@ export function ContactMapSection() {
         <h2 id="contact-map-title">
           O nosso espaço em
           <br />
-          <em>Barcelos.</em>
+          <em>{city}.</em>
         </h2>
         <p>Se preferir, abra a localização diretamente no Google Maps.</p>
         <a
           className="button gold"
-          href={siteConfig.maps}
+          href={mapsUrl}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -32,7 +41,7 @@ export function ContactMapSection() {
         <iframe
           className="map-iframe"
           src={mapSrc}
-          title="Mapa do espaço X-Motion em Barcelos"
+          title={`Mapa do espaço X-Motion em ${city}`}
           loading="lazy"
           allowFullScreen
           referrerPolicy="no-referrer-when-downgrade"

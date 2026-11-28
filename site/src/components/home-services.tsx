@@ -1,28 +1,36 @@
 import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { services } from "@/lib/services";
+import { defaultWebsiteCmsDocument, type WebsiteServicesSectionConfig } from "@/lib/cms";
 
-export function HomeServices() {
+type HomeServicesProps = {
+  config?: WebsiteServicesSectionConfig;
+};
+
+export function HomeServices({ config = defaultWebsiteCmsDocument.services }: HomeServicesProps) {
+  if (!config.enabled) return null;
+
+  const visibleServices = config.items.filter((service) => service.visible);
+
   return (
     <section id="servicos" className="home-services light-section section-pad">
       <div className="section-heading">
         <div>
-          <span className="eyebrow">01 / O QUE PRETENDE FAZER?</span>
+          <span className="eyebrow">{config.eyebrow}</span>
           <h2>
-            Preservar a pintura.
+            {config.titleLine1}
             <br />
-            <span>Mudar a presença.</span>
+            <span>{config.titleLine2}</span>
           </h2>
         </div>
         <p>
-          Começamos pelo que procura.
+          {config.descriptionLine1}
           <br />
-          Encontramos a solução para o seu carro.
+          {config.descriptionLine2}
         </p>
       </div>
       <div className="home-services-grid">
-        {services.map((service) => (
+        {visibleServices.map((service) => (
           <Link key={service.id} href={`/servicos/${service.id}`} className="home-service-card">
             <div className="home-service-image">
               <Image
@@ -41,7 +49,7 @@ export function HomeServices() {
               <h3>{service.short}</h3>
               <p>{service.description}</p>
               <span className="home-service-link">
-                Ver serviço
+                {config.ctaLabel}
                 <ArrowUpRight size={17} aria-hidden="true" />
               </span>
             </div>
@@ -49,7 +57,7 @@ export function HomeServices() {
         ))}
       </div>
       <Link href="/servicos" className="button outline load-more">
-        Ver todos os serviços
+        {config.viewAllLabel}
         <ArrowUpRight size={17} aria-hidden="true" />
       </Link>
     </section>

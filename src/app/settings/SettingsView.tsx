@@ -46,6 +46,7 @@ const ALL_SIDEBAR_ITEMS: Array<{ href: string; label: string; section: string }>
   { href: "/tools", label: "Ferramentas", section: "Operação" },
   { href: "/inbox", label: "Mensagens", section: "Negócio" },
   { href: "/marketing", label: "Marketing", section: "Negócio" },
+  { href: "/website", label: "Gestor do Site", section: "Negócio" },
   { href: "/customers", label: "Clientes", section: "Negócio" },
   { href: "/vehicles", label: "Viaturas / Itens", section: "Negócio" },
   { href: "/quotes", label: "Orçamentos", section: "Negócio" },

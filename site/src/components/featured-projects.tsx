@@ -1,41 +1,46 @@
 import { ArrowUpRight, Plus } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { projects, type Project } from "@/lib/projects";
+import {
+  defaultWebsiteCmsDocument,
+  type WebsiteProjectConfig,
+  type WebsiteProjectsSectionConfig,
+} from "@/lib/cms";
 
-const featuredSlugs = [
-  "corvette-z06",
-  "ferrari-458-speciale",
-  "porsche-911-gt3",
-  "ppf-opticas-mercedes",
-  "bmw-m3",
-  "barco-ppf",
-];
+type FeaturedProjectsProps = {
+  section?: WebsiteProjectsSectionConfig;
+  projects?: WebsiteProjectConfig[];
+};
 
-const featuredProjects = featuredSlugs
-  .map((slug) => projects.find((project) => project.slug === slug))
-  .filter((project): project is Project => project !== undefined);
+export function FeaturedProjects({
+  section = defaultWebsiteCmsDocument.projectsSection,
+  projects = defaultWebsiteCmsDocument.projects,
+}: FeaturedProjectsProps) {
+  if (!section.enabled) return null;
 
-export function FeaturedProjects() {
+  const visibleProjects = projects.filter((p) => p.visible);
+  const featured = visibleProjects.filter((p) => p.featured);
+  const list = (featured.length > 0 ? featured : visibleProjects.slice(0, 6)).slice(0, 9);
+
   return (
     <section id="projetos" className="portfolio section-pad">
       <div className="section-heading">
         <div>
-          <span className="eyebrow">02 / SELEÇÃO X-MOTION</span>
+          <span className="eyebrow">{section.eyebrow}</span>
           <h2>
-            O trabalho
+            {section.titleLine1}
             <br />
-            <em>fala por si.</em>
+            <em>{section.titleEmphasis}</em>
           </h2>
         </div>
         <p>
-          Cada projeto tem a sua expressão.
+          {section.descriptionLine1}
           <br />
-          Estas são algumas das nossas.
+          {section.descriptionLine2}
         </p>
       </div>
       <div className="project-grid">
-        {featuredProjects.map((project) => (
+        {list.map((project) => (
           <Link
             key={project.slug}
             href={`/projetos/${project.slug}`}
@@ -64,7 +69,7 @@ export function FeaturedProjects() {
         ))}
       </div>
       <Link href="/projetos" className="button outline load-more">
-        Ver todos os projetos
+        {section.viewAllLabel}
         <Plus size={17} aria-hidden="true" />
       </Link>
     </section>

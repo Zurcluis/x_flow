@@ -7,6 +7,7 @@ import { ContactSection } from "@/components/contact-section";
 import { FAQSection } from "@/components/faq-section";
 import { PageIntro } from "@/components/page-intro";
 import { ProcessSection } from "@/components/process-section";
+import { getWebsiteCms } from "@/lib/cms";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -23,51 +24,6 @@ export const metadata: Metadata = {
       "Conheça a X-Motion em Barcelos: o nosso espaço, método técnico e acompanhamento para proteção e personalização automóvel.",
   },
 };
-
-const pillars = [
-  {
-    index: "01",
-    title: "Preparação antes da película",
-    description:
-      "Lavagem técnica, descontaminação e inspeção cuidada da pintura sob iluminação dedicada antes de aplicar qualquer filme ou vinil.",
-  },
-  {
-    index: "02",
-    title: "Contornos e desmontagem controlada",
-    description:
-      "Quando tecnicamente indicado, desmontamos apenas o necessário para ocultar bordas e preservar borrachas, clips e encaixes de origem.",
-  },
-  {
-    index: "03",
-    title: "Recomendação transparente",
-    description:
-      "Explicamos claramente quando compensa PPF transparente de 200 microns, Color PPF ou Car Wrap em função do uso real e do seu objetivo.",
-  },
-  {
-    index: "04",
-    title: "Entrega e manutenção explicada",
-    description:
-      "Inspeção final em conjunto junto à viatura e orientações práticas de lavagem e cuidados para prolongar o acabamento.",
-  },
-];
-
-const spacePhotos = [
-  {
-    src: "/images/space/espaco-barcelos.webp",
-    alt: "Lamborghini Huracán no interior do espaço da X-Motion em Barcelos sob o néon da marca",
-    label: "ESTÚDIO DE ENTREGA · BARCELOS",
-  },
-  {
-    src: "/images/space/estudio-gts.webp",
-    alt: "Mercedes-AMG GT S nas instalações da X-Motion em Barcelos com iluminação dedicada",
-    label: "BOXES DE INSTALAÇÃO · ILUMINAÇÃO DEDICADA",
-  },
-  {
-    src: "/images/space/aplicacao-detalhe.webp",
-    alt: "Equipa da X-Motion na preparação técnica de Porsche 911 GT3 antes da proteção",
-    label: "PREPARAÇÃO TÉCNICA · EQUIPA",
-  },
-];
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -88,21 +44,24 @@ const structuredData = {
   ],
 };
 
-export default function SobrePage() {
+export default async function SobrePage() {
+  const cms = await getWebsiteCms();
+  const { atelier } = cms;
+
   return (
     <main id="conteudo">
       <PageIntro
-        eyebrow="SOBRE NÓS · BARCELOS"
+        eyebrow={atelier.aboutEyebrow}
         title={
           <>
-            A diferença
+            {atelier.titleLine1}
             <br />
-            está no
+            {atelier.titleLine2}
             <br />
-            <em>cuidado.</em>
+            <em>{atelier.titleEmphasis}</em>
           </>
         }
-        description="Proteção e personalização automóvel em Barcelos, com espaço dedicado, critério técnico na escolha dos materiais e transparência em cada etapa."
+        description={atelier.aboutDescription}
       >
         <div className="page-intro-actions">
           <a href="#proposta" className="button gold">
@@ -116,31 +75,33 @@ export default function SobrePage() {
         </div>
       </PageIntro>
 
-      <AtelierSection showHeading={false} ctaHref="/servicos" ctaLabel="Explorar serviços" />
+      <AtelierSection
+        config={atelier}
+        showHeading={false}
+        ctaHref="/servicos"
+        ctaLabel="Explorar serviços"
+      />
 
       <section className="about-space section-pad" aria-labelledby="space-gallery-heading">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">DENTRO DO ESPAÇO</span>
+            <span className="eyebrow">{atelier.spaceEyebrow}</span>
             <h2 id="space-gallery-heading">
-              Ambiente preparado.
+              {atelier.spaceHeadingLine1}
               <br />
-              <em>Para cada detalhe.</em>
+              <em>{atelier.spaceHeadingEmphasis}</em>
             </h2>
           </div>
-          <p>
-            Iluminação técnica, zona limpa de preparação e ferramentas próprias para trabalhar
-            pintura, PPF e vinil com precisão.
-          </p>
+          <p>{atelier.spaceDescription}</p>
         </div>
         <div className="about-space-grid">
-          {spacePhotos.map((photo) => (
-            <figure key={photo.src} className="about-space-card">
+          {atelier.spacePhotos.map((photo) => (
+            <figure key={`${photo.src}-${photo.label}`} className="about-space-card">
               <Image
                 src={photo.src}
                 alt={photo.alt}
-                width={1600}
-                height={1680}
+                width={photo.width || 1600}
+                height={photo.height || 1680}
                 quality={90}
                 sizes="(max-width: 800px) 100vw, 33vw"
               />
@@ -153,11 +114,11 @@ export default function SobrePage() {
       <section className="about-pillars section-pad" aria-labelledby="pillars-heading">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">O QUE NOS DISTINGUE</span>
+            <span className="eyebrow">{atelier.pillarsEyebrow}</span>
             <h2 id="pillars-heading">
-              Critério técnico.
+              {atelier.pillarsHeadingLine1}
               <br />
-              <em>Sem atalhos.</em>
+              <em>{atelier.pillarsHeadingEmphasis}</em>
             </h2>
           </div>
           <p>
@@ -166,7 +127,7 @@ export default function SobrePage() {
           </p>
         </div>
         <div className="about-pillars-grid">
-          {pillars.map((item) => (
+          {atelier.pillars.map((item) => (
             <article key={item.index} className="about-pillar">
               <span className="process-index">{item.index}</span>
               <h3>{item.title}</h3>
@@ -176,9 +137,9 @@ export default function SobrePage() {
         </div>
       </section>
 
-      <ProcessSection eyebrow="DO PRIMEIRO CONTACTO À ENTREGA" />
-      <FAQSection limit={4} eyebrow="DÚVIDAS FREQUENTES" />
-      <ContactSection eyebrow="O SEU PRÓXIMO PROJETO" />
+      <ProcessSection config={cms.process} eyebrow="DO PRIMEIRO CONTACTO À ENTREGA" />
+      <FAQSection config={cms.faq} limit={cms.faq.homeLimit} eyebrow="DÚVIDAS FREQUENTES" />
+      <ContactSection contact={cms.contact} eyebrow="O SEU PRÓXIMO PROJETO" />
 
       <script
         type="application/ld+json"

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageIntro } from "@/components/page-intro";
 import { PortfolioSection } from "@/components/portfolio-section";
+import { getWebsiteCms } from "@/lib/cms";
 
 export const metadata: Metadata = {
   title: "Projetos",
@@ -17,21 +18,29 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ProjetosPage() {
+export default async function ProjetosPage() {
+  const cms = await getWebsiteCms();
+
   return (
     <main id="conteudo">
       <PageIntro
-        eyebrow="02 / SELEÇÃO X-MOTION"
+        eyebrow={cms.projectsSection.eyebrow}
         title={
           <>
-            O trabalho
+            {cms.projectsSection.titleLine1}
             <br />
-            <em>fala por si.</em>
+            <em>{cms.projectsSection.titleEmphasis}</em>
           </>
         }
-        description="Cada projeto tem a sua expressão. Estas são algumas das nossas."
+        description={`${cms.projectsSection.descriptionLine1} ${cms.projectsSection.descriptionLine2}`}
       />
-      <PortfolioSection showHeading={false} showAllLink={false} />
+      <PortfolioSection
+        showHeading={false}
+        showAllLink={false}
+        projects={cms.projects}
+        section={cms.projectsSection}
+        instagramUrl={cms.contact.instagramUrl}
+      />
     </main>
   );
 }

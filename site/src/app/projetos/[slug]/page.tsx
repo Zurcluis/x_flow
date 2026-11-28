@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContactSection } from "@/components/contact-section";
-import { getNextProject, getProject, projects } from "@/lib/projects";
+import { getWebsiteCms, type WebsiteProjectConfig } from "@/lib/cms";
+import { projects } from "@/lib/projects";
 import type { ProposalService } from "@/lib/proposal";
 import { siteConfig } from "@/lib/site-config";
 
@@ -12,10 +13,12 @@ type ProjectPageProps = {
   params: Promise<{ slug: string }>;
 };
 
-function proposalServiceFor(project: (typeof projects)[number]): ProposalService {
+function proposalServiceFor(project: WebsiteProjectConfig): ProposalService {
   if (project.categories.includes("PPF")) return "PPF";
+  if (project.categories.includes("Color PPF")) return "Color PPF";
   if (project.categories.includes("Car Wrap")) return "Car Wrap";
   if (project.categories.includes("Mota")) return "Mota";
+  if (project.categories.includes("Personalização")) return "Detalhes e óticas";
   return "Preciso de aconselhamento";
 }
 
@@ -25,7 +28,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: ProjectPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const project = getProject(slug);
+  const cms = await getWebsiteCms();
+  const project = cms.projects.find((item) => item.slug === slug && item.visible);
 
   if (!project) {
     return { title: "Projeto não encontrado" };
@@ -33,14 +37,14 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
   return {
     title: `${project.title} — ${project.subtitle}`,
-    description: `${project.description} Trabalho realizado no espaço X-Motion em Barcelos, Portugal.`,
+    description: `${project.description} Trabalho realizado no espaço X-Motion em ${cms.contact.city}, Portugal.`,
     alternates: {
       canonical: `/projetos/${project.slug}`,
     },
     openGraph: {
       url: `/projetos/${project.slug}`,
-      title: `${project.title} — ${project.subtitle} | X-Motion`,
-      description: `${project.description} Trabalho realizado no espaço X-Motion em Barcelos, Portugal.`,
+      title: `${project.title} — ${project.subtitle} | ${cms.general.siteName}`,
+      description: `${project.description} Trabalho realizado no espaço X-Motion em ${cms.contact.city}, Portugal.`,
       images: [
         {
           url: project.image,
@@ -55,11 +59,14 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
 export default async function ProjectPage({ params }: ProjectPageProps) {
   const { slug } = await params;
-  const project = getProject(slug);
+  const cms = await getWebsiteCms();
+  const visibleProjects = cms.projects.filter((item) => item.visible);
+  const projectIndex = visibleProjects.findIndex((item) => item.slug === slug);
 
-  if (!project) notFound();
+  if (projectIndex === -1) notFound();
 
-  const nextProject = getNextProject(project.slug);
+  const project = visibleProjects[projectIndex];
+  const nextProject = visibleProjects[(projectIndex + 1) % visibleProjects.length];
 
   const structuredData = {
     "@context": "https://schema.org",
@@ -152,6 +159,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         </div>
       </section>
       <ContactSection
+        contact={cms.contact}
         eyebrow="O SEU PRÓXIMO PROJETO"
         defaultService={proposalServiceFor(project)}
         defaultMessage={`Inspiração: ${project.title} — ${project.subtitle}.`}

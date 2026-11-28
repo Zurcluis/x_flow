@@ -4,7 +4,7 @@ import { WhatsAppIcon } from "@/components/brand-icons";
 import { ContactMapSection } from "@/components/contact-map-section";
 import { ContactSection } from "@/components/contact-section";
 import { PageIntro } from "@/components/page-intro";
-import { siteConfig } from "@/lib/site-config";
+import { getWebsiteCms } from "@/lib/cms";
 import { studioColors, studioFinishes } from "@/lib/studio";
 
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ type ContactosPageProps = {
 };
 
 export default async function ContactosPage({ searchParams }: ContactosPageProps) {
-  const params = await searchParams;
+  const [params, cms] = await Promise.all([searchParams, getWebsiteCms()]);
   const colorName = typeof params.cor === "string" ? params.cor : undefined;
   const finishName = typeof params.acabamento === "string" ? params.acabamento : undefined;
   const color = studioColors.find((item) => item.name === colorName);
@@ -58,25 +58,25 @@ export default async function ContactosPage({ searchParams }: ContactosPageProps
       >
         <div className="page-intro-actions">
           <a href="#proposta" className="button gold">
-            Pedir orçamento
+            {cms.contact.primaryCtaLabel}
             <ArrowUpRight size={18} aria-hidden="true" />
           </a>
           <a
-            href={siteConfig.whatsapp}
+            href={cms.contact.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="button outline whatsapp-button"
           >
             <WhatsAppIcon size={18} />
-            Falar no WhatsApp
+            {cms.contact.whatsappCtaLabel}
           </a>
           <a href="#mapa" className="text-link">
             <MapPin size={17} aria-hidden="true" /> Ver no mapa
           </a>
         </div>
       </PageIntro>
-      <ContactSection showHeading={false} defaultMessage={defaultMessage} />
-      <ContactMapSection />
+      <ContactSection contact={cms.contact} showHeading={false} defaultMessage={defaultMessage} />
+      <ContactMapSection mapsUrl={cms.contact.mapsUrl} city={cms.contact.city} />
     </main>
   );
 }

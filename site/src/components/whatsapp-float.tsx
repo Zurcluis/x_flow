@@ -1,10 +1,16 @@
 import { WhatsAppIcon } from "@/components/brand-icons";
-import { siteConfig } from "@/lib/site-config";
+import { defaultWebsiteCmsDocument } from "@/lib/cms";
 
-export function WhatsAppFloat() {
+type WhatsAppFloatProps = {
+  whatsappUrl?: string;
+};
+
+export function WhatsAppFloat({
+  whatsappUrl = defaultWebsiteCmsDocument.contact.whatsappUrl,
+}: WhatsAppFloatProps) {
   return (
     <a
-      href={siteConfig.whatsapp}
+      href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
       className="whatsapp-float"

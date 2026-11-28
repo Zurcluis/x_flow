@@ -1,8 +1,10 @@
 import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { defaultWebsiteCmsDocument, type WebsiteAtelierConfig } from "@/lib/cms";
 
 type AtelierSectionProps = {
+  config?: WebsiteAtelierConfig;
   showHeading?: boolean;
   teaser?: boolean;
   ctaHref?: string;
@@ -13,61 +15,61 @@ type AtelierSectionProps = {
 };
 
 export function AtelierSection({
+  config = defaultWebsiteCmsDocument.atelier,
   showHeading = true,
   teaser = false,
   ctaHref = "#proposta",
-  ctaLabel = "Vamos conhecer o seu carro",
-  imageSrc = "/images/space/boxes-instalacao.webp",
-  imageAlt = "Boxes de instalação com elevador e iluminação LED dedicada na X-Motion em Barcelos",
-  imageLabel = "BOXES DE INSTALAÇÃO · BARCELOS",
+  ctaLabel,
+  imageSrc,
+  imageAlt,
+  imageLabel,
 }: AtelierSectionProps = {}) {
+  if (teaser && !config.enabled) return null;
+
+  const resolvedSrc = imageSrc ?? config.mainImage.src;
+  const resolvedAlt = imageAlt ?? config.mainImage.alt;
+  const resolvedLabel = imageLabel ?? config.mainImage.label;
+  const resolvedCta = ctaLabel ?? config.ctaLabel;
+
   return (
     <section id="sobre" className="atelier light-section section-pad">
       <div className="atelier-visual">
         <Image
-          src={imageSrc}
-          alt={imageAlt}
-          width={1080}
-          height={1202}
+          src={resolvedSrc}
+          alt={resolvedAlt}
+          width={config.mainImage.width || 1080}
+          height={config.mainImage.height || 1202}
           quality={90}
           sizes="(max-width: 800px) 100vw, 50vw"
           style={{ objectFit: "cover" }}
         />
-        <span className="photo-label">{imageLabel}</span>
+        <span className="photo-label">{resolvedLabel}</span>
       </div>
       <div className="atelier-copy">
         {showHeading ? (
           <>
-            <span className="eyebrow">04 / SOBRE NÓS</span>
+            <span className="eyebrow">{config.eyebrow}</span>
             <h2>
-              A diferença
+              {config.titleLine1}
               <br />
-              está no
+              {config.titleLine2}
               <br />
-              <em>cuidado.</em>
+              <em>{config.titleEmphasis}</em>
             </h2>
           </>
         ) : (
           <span className="eyebrow">O NOSSO ESPAÇO</span>
         )}
-        <p>
-          Um bom resultado começa antes da aplicação: na escolha do material, na preparação limpa da
-          pintura e na atenção que damos a cada contorno.
-        </p>
-        {teaser ? null : (
-          <p>
-            No nosso espaço em Barcelos, cada projeto começa por avaliar a viatura consigo e definir
-            a cobertura, o acabamento e o prazo adequados ao uso real do carro.
-          </p>
-        )}
+        <p>{config.paragraph1}</p>
+        {teaser ? null : <p>{config.paragraph2}</p>}
         {ctaHref.startsWith("/") ? (
           <Link href={ctaHref} className="text-link">
-            {ctaLabel}
+            {resolvedCta}
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
         ) : (
           <a href={ctaHref} className="text-link">
-            {ctaLabel}
+            {resolvedCta}
             <ArrowUpRight size={18} aria-hidden="true" />
           </a>
         )}

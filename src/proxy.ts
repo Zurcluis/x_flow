@@ -19,6 +19,8 @@ function isPublicPath(pathname: string): boolean {
     pathname === "/login" ||
     pathname === "/api/health" ||
     pathname === "/api/proposals" ||
+    pathname === "/api/site/content" ||
+    pathname.startsWith("/api/site/assets/") ||
     pathname === "/api/cron/inbox-sync"
   ) {
     return true;

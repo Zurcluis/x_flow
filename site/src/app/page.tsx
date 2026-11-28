@@ -6,6 +6,7 @@ import { Hero } from "@/components/hero";
 import { HomeContactCta } from "@/components/home-contact-cta";
 import { HomeServices } from "@/components/home-services";
 import { ProcessSection } from "@/components/process-section";
+import { getWebsiteCms } from "@/lib/cms";
 
 export const metadata: Metadata = {
   alternates: {
@@ -13,16 +14,23 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  const cms = await getWebsiteCms();
+
   return (
     <main id="conteudo">
-      <Hero />
-      <HomeServices />
-      <FeaturedProjects />
-      <AtelierSection teaser ctaHref="/sobre" ctaLabel="Sobre nós e o nosso espaço" />
-      <ProcessSection />
-      <FAQSection limit={4} />
-      <HomeContactCta />
+      <Hero config={cms.hero} />
+      <HomeServices config={cms.services} />
+      <FeaturedProjects section={cms.projectsSection} projects={cms.projects} />
+      <AtelierSection
+        config={cms.atelier}
+        teaser
+        ctaHref="/sobre"
+        ctaLabel={cms.atelier.ctaLabel}
+      />
+      <ProcessSection config={cms.process} />
+      <FAQSection config={cms.faq} limit={cms.faq.homeLimit} />
+      <HomeContactCta contact={cms.contact} />
     </main>
   );
 }

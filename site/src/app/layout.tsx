@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { SiteChrome } from "@/components/site-chrome";
+import { getWebsiteCms } from "@/lib/cms";
 import { siteConfig } from "@/lib/site-config";
 import "./globals.css";
 import "./site.css";
@@ -21,42 +22,47 @@ function getMetadataBase() {
   }
 }
 
-export const metadata: Metadata = {
-  metadataBase: getMetadataBase(),
-  title: {
-    default: siteConfig.title,
-    template: `%s | ${siteConfig.name}`,
-  },
-  description: siteConfig.description,
-  applicationName: siteConfig.name,
-  category: "automotive",
-  openGraph: {
-    type: "website",
-    locale: "pt_PT",
-    url: "/",
-    siteName: siteConfig.name,
-    title: siteConfig.title,
-    description: siteConfig.description,
-    images: [
-      {
-        url: "/images/og-xmotion.webp",
-        width: 1200,
-        height: 630,
-        alt: "BMW M3 em tom azul-violeta, trabalho X-Motion",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: siteConfig.title,
-    description: siteConfig.description,
-    images: ["/images/og-xmotion.webp"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const cms = await getWebsiteCms();
+  const { general } = cms;
+
+  return {
+    metadataBase: getMetadataBase(),
+    title: {
+      default: general.seoTitle,
+      template: `%s | ${general.siteName}`,
+    },
+    description: general.seoDescription,
+    applicationName: general.siteName,
+    category: "automotive",
+    openGraph: {
+      type: "website",
+      locale: "pt_PT",
+      url: "/",
+      siteName: general.siteName,
+      title: general.seoTitle,
+      description: general.seoDescription,
+      images: [
+        {
+          url: "/images/og-xmotion.webp",
+          width: 1200,
+          height: 630,
+          alt: "BMW M3 em tom azul-violeta, trabalho X-Motion",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: general.seoTitle,
+      description: general.seoDescription,
+      images: ["/images/og-xmotion.webp"],
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#101211",
@@ -145,15 +151,40 @@ const structuredData = {
   sameAs: [siteConfig.instagram, siteConfig.facebook],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const cms = await getWebsiteCms();
+  const dynamicStructuredData = {
+    ...structuredData,
+    name: cms.general.siteName,
+    description: cms.general.seoDescription,
+    email: cms.contact.email,
+    telephone: cms.contact.phone,
+    areaServed: cms.contact.serviceAreas.map((city) => ({
+      "@type": "City",
+      name: city,
+    })),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: cms.contact.street,
+      postalCode: cms.contact.postalCode,
+      addressLocality: cms.contact.city,
+      addressRegion: siteConfig.address.region,
+      addressCountry: siteConfig.address.country,
+    },
+    hasMap: cms.contact.mapsUrl,
+    sameAs: [cms.contact.instagramUrl, cms.contact.facebookUrl],
+  };
+
   return (
     <html lang="pt-PT" className={plusJakartaSans.variable}>
       <body>
-        <SiteChrome>{children}</SiteChrome>
+        <SiteChrome contact={cms.contact} footer={cms.footer}>
+          {children}
+        </SiteChrome>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+            __html: JSON.stringify(dynamicStructuredData).replace(/</g, "\\u003c"),
           }}
         />
       </body>

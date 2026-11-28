@@ -395,6 +395,18 @@ if (hasQuotesGuard.rowCount === 0) {
   console.log("20260828000035 já aplicada.");
 }
 
+// 000036 — Website CMS (website_cms_configs + website_cms_assets com RLS)
+if (!(await hasTable("website_cms_configs")) || !(await hasTable("website_cms_assets"))) {
+  const migration36 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000036_website_cms.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration36);
+  console.log("OK: 20260828000036");
+} else {
+  console.log("20260828000036 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

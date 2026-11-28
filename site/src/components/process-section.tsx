@@ -1,53 +1,35 @@
-const steps = [
-  {
-    index: "01",
-    title: "Conversar",
-    description:
-      "O carro, o uso e a sua ideia. Percebemos o que procura e avaliamos as opções.",
-  },
-  {
-    index: "02",
-    title: "Definir",
-    description:
-      "Material, cobertura, preparação, valor e prazo. Um orçamento com as condições do projeto.",
-  },
-  {
-    index: "03",
-    title: "Aplicar",
-    description:
-      "Preparação e aplicação com atenção aos contornos, às zonas de acabamento e aos detalhes.",
-  },
-  {
-    index: "04",
-    title: "Entregar",
-    description: "Inspeção final e explicação dos cuidados para manter o resultado.",
-  },
-];
+import { defaultWebsiteCmsDocument, type WebsiteProcessConfig } from "@/lib/cms";
 
 type ProcessSectionProps = {
+  config?: WebsiteProcessConfig;
   eyebrow?: string;
 };
 
-export function ProcessSection({ eyebrow = "05 / DO PRIMEIRO CONTACTO À ENTREGA" }: ProcessSectionProps = {}) {
+export function ProcessSection({
+  config = defaultWebsiteCmsDocument.process,
+  eyebrow,
+}: ProcessSectionProps = {}) {
+  if (!config.enabled) return null;
+
   return (
     <section className="process section-pad">
       <div className="section-heading">
         <div>
-          <span className="eyebrow">{eyebrow}</span>
+          <span className="eyebrow">{eyebrow ?? config.eyebrow}</span>
           <h2>
-            Um projeto.
+            {config.titleLine1}
             <br />
-            <em>Cada etapa conta.</em>
+            <em>{config.titleEmphasis}</em>
           </h2>
         </div>
         <p>
-          Saiba o que esperar
+          {config.descriptionLine1}
           <br />
-          ao entregar-nos o seu carro.
+          {config.descriptionLine2}
         </p>
       </div>
       <div className="process-grid">
-        {steps.map((step) => (
+        {config.steps.map((step) => (
           <div className="process-item" key={step.index}>
             <span className="process-index">{step.index}</span>
             <h3>{step.title}</h3>

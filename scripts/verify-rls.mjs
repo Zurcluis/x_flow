@@ -88,6 +88,18 @@ console.log(
   foreignSocialProfiles.rows[0].n,
   "(devia ser 0 — RLS isolou)"
 );
+const foreignCmsConfigs = await client.query("SELECT count(*)::int AS n FROM website_cms_configs");
+console.log(
+  "6h. SELECT website_cms_configs com GUC de outra org:",
+  foreignCmsConfigs.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignCmsAssets = await client.query("SELECT count(*)::int AS n FROM website_cms_assets");
+console.log(
+  "6i. SELECT website_cms_assets com GUC de outra org:",
+  foreignCmsAssets.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
 await client.query(
   "SELECT set_config('app.current_organization_id', $1, false)",
   [org.rows[0].org_id]
@@ -119,6 +131,10 @@ const deniedInboxThreads = await client.query("SELECT count(*)::int AS n FROM in
 console.log("10c. SELECT inbox_threads SEM GUC org:", deniedInboxThreads.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 const deniedSocialPosts = await client.query("SELECT count(*)::int AS n FROM social_posts");
 console.log("10d. SELECT social_posts SEM GUC org:", deniedSocialPosts.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedCmsConfigs = await client.query("SELECT count(*)::int AS n FROM website_cms_configs");
+console.log("10e. SELECT website_cms_configs SEM GUC org:", deniedCmsConfigs.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedCmsAssets = await client.query("SELECT count(*)::int AS n FROM website_cms_assets");
+console.log("10f. SELECT website_cms_assets SEM GUC org:", deniedCmsAssets.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 
 await client.end();
 console.log("\nRLS verificada com a role xflow_app.");
