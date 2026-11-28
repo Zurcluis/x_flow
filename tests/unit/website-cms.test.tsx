@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WebsiteAdminView } from "@/app/website/WebsiteAdminView";
 import { navSectionsForRole } from "@/components/xflow/Sidebar";
@@ -10,6 +10,7 @@ import {
   validateAndNormalizeCmsDocument,
   WebsiteCmsValidationError,
 } from "@/domains/website-cms/validation";
+import { buildDeterministicProjectCopy } from "@/server/website-cms/ai";
 import { resolveAssetUrlsForOrigin } from "@/server/website-cms/repository";
 
 vi.mock("next/navigation", () => ({
@@ -22,6 +23,18 @@ vi.mock("@/app/actions/website-cms", () => ({
   resetWebsiteCmsAction: vi.fn(),
   uploadWebsiteCmsAssetAction: vi.fn(),
   deleteWebsiteCmsAssetAction: vi.fn(),
+  generateWebsiteProjectCopyAction: vi.fn(async ({ vehicle, finishOrColor }: { vehicle: string; finishOrColor?: string }) => ({
+    ok: true,
+    copy: {
+      title: vehicle,
+      subtitle: finishOrColor || "Proteção PPF",
+      tag: "PPF",
+      slug: sanitizeSlug(vehicle),
+      alt: `${vehicle} no espaço X-Motion em Barcelos`,
+      description: `Proteção aplicada no ${vehicle} com preparação rigorosa no espaço X-Motion em Barcelos.`,
+      source: "gemini" as const,
+    },
+  })),
 }));
 
 describe("website CMS domain, RBAC and admin view", () => {
@@ -91,7 +104,22 @@ describe("website CMS domain, RBAC and admin view", () => {
     );
   });
 
-  it("renders WebsiteAdminView tabs and allows switching to Projetos", () => {
+  it("builds X-Motion deterministic fallback copy without atelier or emojis and keeps unique slugs", () => {
+    const copy = buildDeterministicProjectCopy({
+      vehicle: "Porsche 911 GT3 RS",
+      finishOrColor: "Verde mate",
+      categories: ["Color PPF"],
+      existingSlugs: ["porsche-911-gt3-rs-verde-mate"],
+    });
+
+    expect(copy.title).toBe("Porsche 911 GT3 RS");
+    expect(copy.tag).toBe("COLOR PPF");
+    expect(copy.slug).toBe("porsche-911-gt3-rs-verde-mate-2");
+    expect(copy.description.toLowerCase()).not.toContain("atelier");
+    expect(copy.description).toContain("Porsche 911 GT3 RS");
+  });
+
+  it("renders WebsiteAdminView tabs and creates a new project with AI-generated copy", async () => {
     render(
       <WebsiteAdminView
         initialEnvelope={{
@@ -108,6 +136,20 @@ describe("website CMS domain, RBAC and admin view", () => {
     expect(screen.getByRole("button", { name: /Guardar e Publicar/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^Projetos/i }));
-    expect(screen.getByRole("button", { name: /Novo projeto/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Novo projeto/i }));
+
+    fireEvent.change(screen.getByPlaceholderText(/Porsche 911 GT3 RS/i), {
+      target: { value: "Audi RS6 Avant" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Verde mate/i), {
+      target: { value: "Preto acetinado · Full PPF" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Criar projeto com copy IA/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Copy gerada com IA para "Audi RS6 Avant"/i)).toBeTruthy();
+    });
+    expect(screen.getByText("/projetos/audi-rs6-avant")).toBeTruthy();
   });
 });

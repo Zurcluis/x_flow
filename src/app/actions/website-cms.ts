@@ -2,10 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { WebsiteCmsValidationError } from "@/domains/website-cms/validation";
-import type { WebsiteCmsAssetSummary, WebsiteCmsEnvelope } from "@/domains/website-cms/types";
+import {
+  WEBSITE_PROJECT_CATEGORIES,
+  type WebsiteCmsAssetSummary,
+  type WebsiteCmsEnvelope,
+  type WebsiteProjectCategory,
+} from "@/domains/website-cms/types";
 import { MANAGEMENT_ROLES } from "@/lib/roles";
 import { publicSiteUrl } from "@/lib/site-link";
+import { consumeAiRateLimit } from "@/server/ai/rate-limit";
 import { requireRole } from "@/server/auth";
+import {
+  generateWebsiteProjectCopy,
+  type GeneratedWebsiteProjectCopy,
+} from "@/server/website-cms/ai";
 import {
   createWebsiteCmsAsset,
   deleteWebsiteCmsAsset,
@@ -123,6 +133,48 @@ export async function deleteWebsiteCmsAssetAction(
     return {
       ok: false,
       error: formatError(error, "Não foi possível eliminar a imagem."),
+    };
+  }
+}
+
+export async function generateWebsiteProjectCopyAction(input: {
+  vehicle: string;
+  finishOrColor?: string;
+  categories: WebsiteProjectCategory[];
+  notes?: string;
+  existingSlugs?: string[];
+}): Promise<
+  { ok: true; copy: GeneratedWebsiteProjectCopy } | { ok: false; error: string }
+> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+    const rate = consumeAiRateLimit(`website-cms-copy:${auth.profileId}`, 20, 60_000);
+    if (!rate.ok) {
+      return { ok: false, error: "Demasiados pedidos à IA. Aguarda uns segundos e tenta novamente." };
+    }
+
+    const vehicle = typeof input.vehicle === "string" ? input.vehicle.trim() : "";
+    if (vehicle.length < 2) {
+      return { ok: false, error: "Indica primeiro o modelo da viatura ou nome do trabalho." };
+    }
+
+    const validCategories = Array.isArray(input.categories)
+      ? input.categories.filter((c) => WEBSITE_PROJECT_CATEGORIES.includes(c))
+      : [];
+
+    const copy = await generateWebsiteProjectCopy({
+      vehicle,
+      finishOrColor: input.finishOrColor,
+      categories: validCategories.length > 0 ? validCategories : ["PPF"],
+      notes: input.notes,
+      existingSlugs: Array.isArray(input.existingSlugs) ? input.existingSlugs : [],
+    });
+
+    return { ok: true, copy };
+  } catch (error) {
+    return {
+      ok: false,
+      error: formatError(error, "Não foi possível gerar a copy do projeto."),
     };
   }
 }

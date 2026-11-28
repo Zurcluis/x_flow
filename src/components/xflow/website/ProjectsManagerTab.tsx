@@ -1,16 +1,21 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useTransition } from "react";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Eye,
   EyeOff,
+  Loader2,
   Plus,
   Search,
+  Sparkles,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
+import { generateWebsiteProjectCopyAction } from "@/app/actions/website-cms";
 import { sanitizeSlug } from "@/domains/website-cms/validation";
 import {
   WEBSITE_PROJECT_CATEGORIES,
@@ -44,6 +49,22 @@ export function ProjectsManagerTab({
   const [catFilter, setCatFilter] = useState<WebsiteProjectCategory | "Todos">("Todos");
   const [selectedSlug, setSelectedSlug] = useState<string>(projects[0]?.slug ?? "");
 
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draftVehicle, setDraftVehicle] = useState("");
+  const [draftFinish, setDraftFinish] = useState("");
+  const [draftNotes, setDraftNotes] = useState("");
+  const [draftCategories, setDraftCategories] = useState<WebsiteProjectCategory[]>(["PPF"]);
+  const [draftFeatured, setDraftFeatured] = useState(false);
+  const [draftImage, setDraftImage] = useState(() => ({
+    src: assets[0]?.url || "/images/projects/corvette-z06/cover.webp",
+    width: 1600,
+    height: 1680,
+    alt: "Fotografia de trabalho realizado na X-Motion",
+  }));
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [isGenerating, startGenerating] = useTransition();
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return projects.filter((p) => {
@@ -76,37 +97,116 @@ export function ProjectsManagerTab({
     onProjectsChange(copy);
   }
 
-  function addProject() {
-    const num = projects.length + 1;
-    const slug = `novo-projeto-${Date.now().toString(36)}`;
-    const defaultImg = assets[0]?.url || "/images/projects/corvette-z06/cover.webp";
-    const created: WebsiteProjectConfig = {
-      slug,
-      title: `Novo Projeto ${num}`,
-      subtitle: "Acabamento · Serviço",
-      tag: "PPF",
-      image: defaultImg,
+  function openNewProjectComposer() {
+    setAiError(null);
+    setAiNote(null);
+    setDraftVehicle("");
+    setDraftFinish("");
+    setDraftNotes("");
+    setDraftCategories(["PPF"]);
+    setDraftFeatured(false);
+    setDraftImage({
+      src: assets[0]?.url || "/images/projects/corvette-z06/cover.webp",
       width: 1600,
       height: 1680,
       alt: "Fotografia de trabalho realizado na X-Motion",
-      categories: ["PPF"],
-      description:
-        "Descrição técnica do trabalho realizado no espaço X-Motion em Barcelos.",
-      gallery: [
-        {
-          src: defaultImg,
-          width: 1600,
-          height: 1680,
-          alt: "Vista principal do projeto",
-        },
-      ],
-      featured: false,
-      visible: true,
-    };
-    onProjectsChange([created, ...projects]);
-    setSelectedSlug(slug);
-    setCatFilter("Todos");
-    setSearch("");
+    });
+    setCreateOpen(true);
+  }
+
+  function handleCreateProjectWithAi(event: React.FormEvent) {
+    event.preventDefault();
+    setAiError(null);
+    setAiNote(null);
+
+    if (draftVehicle.trim().length < 2) {
+      setAiError("Indica o modelo da viatura ou nome do trabalho (ex.: Porsche 911 GT3).");
+      return;
+    }
+
+    startGenerating(async () => {
+      const res = await generateWebsiteProjectCopyAction({
+        vehicle: draftVehicle.trim(),
+        finishOrColor: draftFinish.trim() || undefined,
+        categories: draftCategories,
+        notes: draftNotes.trim() || undefined,
+        existingSlugs: projects.map((p) => p.slug),
+      });
+
+      if (!res.ok) {
+        setAiError(res.error);
+        return;
+      }
+
+      const { copy } = res;
+      const created: WebsiteProjectConfig = {
+        slug: copy.slug,
+        title: copy.title,
+        subtitle: copy.subtitle,
+        tag: copy.tag,
+        image: draftImage.src,
+        width: draftImage.width,
+        height: draftImage.height,
+        alt: copy.alt,
+        categories: draftCategories,
+        description: copy.description,
+        gallery: [
+          {
+            src: draftImage.src,
+            width: draftImage.width,
+            height: draftImage.height,
+            alt: copy.alt,
+          },
+        ],
+        featured: draftFeatured,
+        visible: true,
+      };
+
+      onProjectsChange([created, ...projects]);
+      setSelectedSlug(created.slug);
+      setCatFilter("Todos");
+      setSearch("");
+      setCreateOpen(false);
+      setAiNote(
+        copy.source === "gemini"
+          ? `Copy gerada com IA para "${created.title}". Revê e clica em "Guardar e Publicar".`
+          : `Copy editorial criada para "${created.title}". Podes ajustar antes de publicar.`
+      );
+    });
+  }
+
+  function handleRegenerateActiveProjectCopy() {
+    if (!activeProject) return;
+    setAiError(null);
+    setAiNote(null);
+
+    startGenerating(async () => {
+      const res = await generateWebsiteProjectCopyAction({
+        vehicle: activeProject.title,
+        finishOrColor: activeProject.subtitle,
+        categories: activeProject.categories,
+        existingSlugs: projects.filter((p) => p.slug !== activeProject.slug).map((p) => p.slug),
+      });
+
+      if (!res.ok) {
+        setAiError(res.error);
+        return;
+      }
+
+      const { copy } = res;
+      updateProject(activeProject.slug, {
+        title: copy.title,
+        subtitle: copy.subtitle,
+        tag: copy.tag,
+        alt: copy.alt,
+        description: copy.description,
+      });
+      setAiNote(
+        copy.source === "gemini"
+          ? `Copy atualizada com IA para "${copy.title}".`
+          : `Copy editorial atualizada para "${copy.title}".`
+      );
+    });
   }
 
   function deleteProject(slug: string) {
@@ -208,7 +308,7 @@ export function ProjectsManagerTab({
             </span>
             <button
               type="button"
-              onClick={addProject}
+              onClick={openNewProjectComposer}
               className="inline-flex items-center gap-1 rounded-md bg-[#d3a548] px-2.5 py-1.5 text-xs font-semibold text-[#0b0d0e] hover:bg-[#e1b960]"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -309,39 +409,227 @@ export function ProjectsManagerTab({
           </div>
         </div>
 
-        {/* Editor do projeto selecionado */}
-        {activeProject ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[#121518] p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <h4 className="text-base font-semibold text-[#f1ede5]">{activeProject.title}</h4>
-                <p className="text-xs text-[#8a9092]">/projetos/{activeProject.slug}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => moveProject(activeProject.slug, -1)}
-                  className="inline-flex items-center gap-1 rounded border border-white/10 px-2.5 py-1 text-xs text-[#d8dad6] hover:bg-white/5"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" /> Subir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveProject(activeProject.slug, 1)}
-                  className="inline-flex items-center gap-1 rounded border border-white/10 px-2.5 py-1 text-xs text-[#d8dad6] hover:bg-white/5"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" /> Descer
-                </button>
-                <button
-                  type="button"
-                  disabled={projects.length <= 1}
-                  onClick={() => deleteProject(activeProject.slug)}
-                  className="inline-flex items-center gap-1 rounded border border-red-500/30 px-2.5 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-40"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Eliminar
-                </button>
-              </div>
+        {/* Painel de criação assistida por IA ou Editor do projeto selecionado */}
+        <div className="space-y-4">
+          {aiError ? (
+            <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-xs text-red-200">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+              <span>{aiError}</span>
             </div>
+          ) : null}
+
+          {aiNote ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#d3a548]/35 bg-[#1f1b14] px-3.5 py-2.5 text-xs text-[#f7d46d]">
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                {aiNote}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAiNote(null)}
+                className="text-[#a9adae] hover:text-white"
+                aria-label="Fechar aviso"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+
+          {createOpen ? (
+            <form
+              onSubmit={handleCreateProjectWithAi}
+              className="rounded-xl border border-[#d3a548]/40 bg-[#121518] p-5 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#d3a548]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Novo Projeto · Copy Automática
+                  </span>
+                  <h4 className="mt-1 text-base font-semibold text-[#f1ede5]">
+                    Indica os dados essenciais — eu crio a copy completa do projeto
+                  </h4>
+                  <p className="text-xs text-[#8a9092]">
+                    Gero título, subtítulo, etiqueta, URL, texto alternativo da foto e descrição editorial no estilo X-Motion.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded border border-white/10 p-1.5 text-[#a9adae] hover:bg-white/5 hover:text-white"
+                  aria-label="Cancelar novo projeto"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] text-[#8a9092] mb-1">
+                    Viatura / Nome do trabalho *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={draftVehicle}
+                    onChange={(e) => setDraftVehicle(e.target.value)}
+                    placeholder="Ex.: Porsche 911 GT3 RS, BMW M3 Touring..."
+                    className="w-full rounded border border-white/10 bg-[#090b0c] px-3 py-2 text-xs text-[#f1ede5]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#8a9092] mb-1">
+                    Cor / Acabamento / Zona aplicada
+                  </label>
+                  <input
+                    type="text"
+                    value={draftFinish}
+                    onChange={(e) => setDraftFinish(e.target.value)}
+                    placeholder="Ex.: Verde mate · Full PPF, Chrome Delete preto brilho..."
+                    className="w-full rounded border border-white/10 bg-[#090b0c] px-3 py-2 text-xs text-[#f1ede5]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-[11px] text-[#8a9092]">
+                  Categorias e Secções onde vai aparecer
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {WEBSITE_PROJECT_CATEGORIES.map((cat) => {
+                    const checked = draftCategories.includes(cat);
+                    return (
+                      <label
+                        key={cat}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs cursor-pointer ${
+                          checked
+                            ? "border-[#d3a548] bg-[#1f1b14] text-[#f7d46d]"
+                            : "border-white/10 bg-[#090b0c] text-[#a9adae]"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked
+                              ? draftCategories.filter((c) => c !== cat)
+                              : [...draftCategories, cat];
+                            if (next.length > 0) setDraftCategories(next);
+                          }}
+                          className="accent-[#d3a548]"
+                        />
+                        {cat}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#8a9092] mb-1">
+                  Notas para a copy <span className="text-[#5f6567]">(opcional)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={draftNotes}
+                  onChange={(e) => setDraftNotes(e.target.value)}
+                  placeholder="Ex.: Aplicação integral com proteção das óticas e consola interior."
+                  className="w-full rounded border border-white/10 bg-[#090b0c] px-3 py-2 text-xs text-[#f1ede5]"
+                />
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#d8dad6] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftFeatured}
+                  onChange={(e) => setDraftFeatured(e.target.checked)}
+                  className="accent-[#d3a548]"
+                />
+                Colocar já em destaque na página inicial (Seleção X-Motion)
+              </label>
+
+              <WebsiteImageField
+                compact
+                label="Fotografia de Capa (opcional agora — podes carregar depois)"
+                src={draftImage.src}
+                alt={draftImage.alt}
+                width={draftImage.width}
+                height={draftImage.height}
+                assets={assets}
+                siteBaseUrl={siteBaseUrl}
+                onAssetUploaded={onAssetUploaded}
+                onChange={setDraftImage}
+              />
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded-md border border-white/10 px-3.5 py-2 text-xs text-[#a9adae] hover:bg-white/5"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isGenerating}
+                  className="inline-flex items-center gap-2 rounded-md bg-[#d3a548] px-4 py-2 text-xs font-semibold text-[#0b0d0e] hover:bg-[#e1b960] disabled:opacity-60"
+                >
+                  {isGenerating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {isGenerating ? "A escrever copy…" : "Criar projeto com copy IA"}
+                </button>
+              </div>
+            </form>
+          ) : null}
+
+          {activeProject ? (
+            <div className="rounded-xl border border-white/[0.08] bg-[#121518] p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                <div>
+                  <h4 className="text-base font-semibold text-[#f1ede5]">{activeProject.title}</h4>
+                  <p className="text-xs text-[#8a9092]">/projetos/{activeProject.slug}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={handleRegenerateActiveProjectCopy}
+                    className="inline-flex items-center gap-1.5 rounded border border-[#d3a548]/40 bg-[#1f1b14] px-2.5 py-1 text-xs font-medium text-[#f7d46d] hover:bg-[#2a2419] disabled:opacity-50"
+                  >
+                    {isGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    Gerar copy com IA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveProject(activeProject.slug, -1)}
+                    className="inline-flex items-center gap-1 rounded border border-white/10 px-2.5 py-1 text-xs text-[#d8dad6] hover:bg-white/5"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" /> Subir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveProject(activeProject.slug, 1)}
+                    className="inline-flex items-center gap-1 rounded border border-white/10 px-2.5 py-1 text-xs text-[#d8dad6] hover:bg-white/5"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" /> Descer
+                  </button>
+                  <button
+                    type="button"
+                    disabled={projects.length <= 1}
+                    onClick={() => deleteProject(activeProject.slug)}
+                    className="inline-flex items-center gap-1 rounded border border-red-500/30 px-2.5 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                  </button>
+                </div>
+              </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -561,7 +849,8 @@ export function ProjectsManagerTab({
               </div>
             </div>
           </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </div>
   );
