@@ -1,14 +1,18 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildPackageLines,
   buildQuickCalculatorPrefill,
+  calculatePackageTrackComparison,
   calculateQuickQuote,
   createQuickLineFromPreset,
   decodeQuickCalculatorPrefill,
   encodeQuickCalculatorPrefill,
   EXCEL_DEFAULT_FIXED_HOURLY_COST,
+  formatGoodBetterBestWhatsAppText,
   formatQuickQuoteSummaryText,
+  XMOTION_PACKAGE_TEMPLATES,
 } from "@/domains/pricing/quick-calculator";
 import { navSectionsForRole } from "@/components/xflow/Sidebar";
 import { QuickCalculatorView } from "@/app/quotes/calculator/QuickCalculatorView";
@@ -127,6 +131,63 @@ describe("Quick Calculator domain engine", () => {
     expect(text).toContain("Estimativa X-Motion");
     expect(text).toContain("Full PPF");
   });
+
+  it("calculates Good/Better/Best package tiers deterministically for PPF and Wrap tracks", () => {
+    expect(XMOTION_PACKAGE_TEMPLATES).toHaveLength(6);
+
+    const ppfComparison = calculatePackageTrackComparison("ppf", {
+      fixedHourlyCost: 34.44,
+      vatRate: 23,
+      discountRate: 0,
+      defaultWasteRate: 0,
+    });
+
+    expect(ppfComparison.map((item) => item.template.tier)).toEqual(["best", "better", "good"]);
+    expect(ppfComparison[0].result.finalPriceBeforeVat).toBe(2046.82);
+    expect(ppfComparison[0].result.finalPriceWithVat).toBe(2517.59);
+    expect(ppfComparison[1].result.finalPriceBeforeVat).toBe(925.47);
+    expect(ppfComparison[1].result.finalPriceWithVat).toBe(1138.33);
+    expect(ppfComparison[2].result.finalPriceBeforeVat).toBe(320.69);
+    expect(ppfComparison[2].result.finalPriceWithVat).toBe(394.45);
+
+    const wrapComparison = calculatePackageTrackComparison("wrap", {
+      fixedHourlyCost: 34.44,
+      vatRate: 23,
+      discountRate: 0,
+      defaultWasteRate: 0,
+    });
+
+    expect(wrapComparison.map((item) => item.template.tier)).toEqual(["best", "better", "good"]);
+    expect(wrapComparison[0].result.finalPriceBeforeVat).toBe(2429.96);
+    expect(wrapComparison[1].result.finalPriceBeforeVat).toBe(2009.64);
+    expect(wrapComparison[2].result.finalPriceBeforeVat).toBe(410);
+    expect(wrapComparison[2].result.finalPriceWithVat).toBe(504.3);
+
+    const whatsappText = formatGoodBetterBestWhatsAppText({
+      track: "ppf",
+      tiers: ppfComparison,
+      clientName: "Diogo",
+      vehicleLabel: "BMW M3",
+    });
+
+    expect(whatsappText).toContain("Diogo");
+    expect(whatsappText).toContain("BMW M3");
+    expect(whatsappText).toContain("1. PPF Integral X-Motion");
+    expect(whatsappText).toContain("2. PPF Pack Frontal Completo");
+    expect(whatsappText).toContain("3. PPF Zonas de Desgaste");
+    expect(whatsappText).toContain("Passaporte Digital");
+    expect(whatsappText).not.toMatch(/atelier/i);
+  });
+
+  it("builds editable calculator lines for the Good Wrap/Details package using Chrome Delete items", () => {
+    const goodWrap = XMOTION_PACKAGE_TEMPLATES.find(
+      (item) => item.track === "wrap" && item.tier === "good"
+    );
+    expect(goodWrap).toBeDefined();
+    const lines = buildPackageLines(goodWrap!, { defaultWasteRate: 5 });
+    expect(lines).toHaveLength(6);
+    expect(lines.every((line) => line.hours === 0)).toBe(true);
+  });
 });
 
 describe("Quick Calculator RBAC & Mobile Navigation", () => {
@@ -185,5 +246,56 @@ describe("Quick Calculator RBAC & Mobile Navigation", () => {
 
     expect(screen.getByText(/2 serviços/)).toBeInTheDocument();
     expect(screen.getByLabelText("Remover serviço 2")).toBeInTheDocument();
+  });
+
+  it("switches Good/Better/Best package tracks, loads a package in 1 click, and copies 3-tier WhatsApp proposal", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(
+      <QuickCalculatorView
+        initialFixedHourlyCost={34.44}
+        policyHourlyCost={null}
+        initialVatRate={23}
+        defaultWasteRate={0}
+        stockMaterials={[]}
+      />
+    );
+
+    expect(screen.getByText("PPF Integral X-Motion")).toBeInTheDocument();
+    expect(screen.getByText("PPF Pack Frontal Completo")).toBeInTheDocument();
+    expect(screen.getByText("PPF Zonas de Desgaste")).toBeInTheDocument();
+
+    const betterBtn = screen.getByRole("button", { name: /PPF Pack Frontal Completo/i });
+    fireEvent.click(betterBtn);
+    expect(betterBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Mão de obra (horas)")).toHaveValue("12");
+
+    fireEvent.change(screen.getByLabelText("Cliente (WhatsApp)"), {
+      target: { value: "André" },
+    });
+    fireEvent.change(screen.getByLabelText("Viatura / Modelo (WhatsApp)"), {
+      target: { value: "Tesla Model 3" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Copiar WhatsApp \(3 Pacotes\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Proposta 3 Pacotes copiada")).toBeInTheDocument();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copiedText = writeText.mock.calls[0][0] as string;
+    expect(copiedText).toContain("André");
+    expect(copiedText).toContain("Tesla Model 3");
+    expect(copiedText).toContain("1. PPF Integral X-Motion");
+    expect(copiedText).toContain("2. PPF Pack Frontal Completo");
+    expect(copiedText).toContain("3. PPF Zonas de Desgaste");
+
+    fireEvent.click(screen.getByRole("button", { name: /Linha B · Cor & Presença/i }));
+    expect(screen.getByText("Color PPF Integral")).toBeInTheDocument();
+    expect(screen.getByText("Car Wrap Integral")).toBeInTheDocument();
+    expect(screen.getByText("Pack Presença & Detalhes")).toBeInTheDocument();
   });
 });

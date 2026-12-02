@@ -158,6 +158,14 @@ export interface TransactionCategory {
     | "other";
   isRecurring: boolean;
   vatDefaultRate: number;
+  active?: boolean;
+}
+
+export interface TransactionCategoryInput {
+  name: string;
+  kind: TransactionCategory["kind"];
+  isRecurring: boolean;
+  vatDefaultRate?: number;
 }
 
 export interface BankAccount {
@@ -167,7 +175,23 @@ export interface BankAccount {
   bic?: string;
   kind: "bank" | "cash" | "mbway";
   initialBalance: number;
+  currentBalance?: number;
   active: boolean;
+}
+
+export interface BankAccountCreateInput {
+  name: string;
+  kind: "bank" | "cash" | "mbway";
+  iban?: string;
+  bic?: string;
+  initialBalance?: number;
+}
+
+export interface BankAccountUpdateInput {
+  name: string;
+  kind: "bank" | "cash" | "mbway";
+  iban?: string | null;
+  bic?: string | null;
 }
 
 export interface RecurringRule {
@@ -175,6 +199,8 @@ export interface RecurringRule {
   name: string;
   categoryId?: string;
   categoryName?: string;
+  bankAccountId?: string;
+  bankAccountName?: string;
   type: "income" | "expense";
   amount: number;
   vatRate: number;
@@ -186,6 +212,20 @@ export interface RecurringRule {
   notes?: string;
 }
 
+export const SERVICE_CATEGORY_OPTIONS = [
+  "PPF",
+  "Car Wrap",
+  "Chrome Delete",
+  "Detailing & Polimento",
+  "Proteção Cerâmica",
+  "Película Solar / Vidros",
+  "Higienização Interior",
+  "Comunicação Visual",
+  "Outro Serviço",
+] as const;
+
+export const MOVEMENTS_PAGE_SIZE = 200;
+
 export interface Transaction {
   id: string;
   type: TransactionType;
@@ -195,6 +235,15 @@ export interface Transaction {
   categoryName?: string;
   bankAccountId?: string;
   bankAccountName?: string;
+  transferToAccountId?: string;
+  transferToAccountName?: string;
+  customerId?: string;
+  customerName?: string;
+  vehicleId?: string;
+  vehicleLabel?: string;
+  appointmentId?: string;
+  serviceCategory?: string;
+  jobTitle?: string;
   description?: string;
   paymentMethod: string;
   reference?: string;
@@ -202,8 +251,12 @@ export interface Transaction {
   sourceType: TransactionSourceType;
   sourceId?: string;
   sourceLabel?: string;
+  reversalOfId?: string;
+  isReversed?: boolean;
   recurringRuleId?: string;
   periodKey?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface TreasurySummary {
@@ -211,24 +264,62 @@ export interface TreasurySummary {
   monthIncome: number;
   monthExpense: number;
   monthNet: number;
+  monthBilledNet: number;
   recurringMonthlyTotal: number;
   recurringMonthlyExpense: number;
-  pendingInvoiceTotal: number;
-  pendingInvoiceCount: number;
-  overdueInvoiceTotal: number;
-  overdueInvoiceCount: number;
+  recurringMonthlyExpenseNet: number;
+}
+
+export interface TreasuryAnalytics {
+  monthlySeries: Array<{
+    monthKey: string;
+    label: string;
+    income: number;
+    expense: number;
+  }>;
+  expenseByCategory: Array<{
+    categoryName: string;
+    total: number;
+  }>;
+  quarterVat: {
+    quarterLabel: string;
+    outputVat: number;
+    deductibleVat: number;
+    netVat: number;
+  };
+  pendingRecurringCount: number;
+  pendingRecurringTotal: number;
+  remainingFixedCostsThisMonth: number;
 }
 
 export interface TransactionCreateInput {
-  type: Exclude<TransactionType, "transfer">;
+  type: TransactionType;
   occurredAt: string;
   amount: number;
   categoryId?: string;
   bankAccountId?: string;
+  transferToAccountId?: string;
+  customerId?: string;
+  vehicleId?: string;
+  appointmentId?: string;
+  serviceCategory?: string;
+  jobTitle?: string;
   description?: string;
   paymentMethod?: string;
   reference?: string;
   vatAmount?: number;
+}
+
+export interface TransactionMetadataUpdateInput {
+  description?: string | null;
+  categoryId?: string | null;
+  reference?: string | null;
+  customerId?: string | null;
+  vehicleId?: string | null;
+  appointmentId?: string | null;
+  serviceCategory?: string | null;
+  jobTitle?: string | null;
+  paymentMethod?: string;
 }
 
 export interface RecurringRuleCreateInput {
@@ -236,10 +327,25 @@ export interface RecurringRuleCreateInput {
   type: "income" | "expense";
   amount: number;
   categoryId?: string;
+  bankAccountId?: string;
   vatRate?: number;
   frequency?: "monthly" | "quarterly" | "yearly";
   dayOfMonth?: number;
+  endsAt?: string;
   notes?: string;
+}
+
+export interface RecurringRuleUpdateInput {
+  name?: string;
+  type?: "income" | "expense";
+  amount?: number;
+  categoryId?: string | null;
+  bankAccountId?: string | null;
+  vatRate?: number;
+  frequency?: "monthly" | "quarterly" | "yearly";
+  dayOfMonth?: number;
+  endsAt?: string | null;
+  notes?: string | null;
 }
 
 export interface InvoicePaymentInput {

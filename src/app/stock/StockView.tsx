@@ -10,11 +10,13 @@ import {
   MapPin,
   MessageSquare,
   PackageCheck,
+  Pencil,
   Plus,
   Ruler,
   Scissors,
   Search,
   ShoppingCart,
+  Trash2,
   X,
 } from "lucide-react";
 import { MaterialCard } from "@/components/xflow/stock/MaterialCard";
@@ -34,9 +36,11 @@ import { isCriticalStock, resolveStockStatus } from "@/domains/materials/stock";
 import { formatCurrency } from "@/lib/formatting";
 import {
   addMaterialBatchAction,
+  cancelPurchaseOrderAction,
   createMaterialRemnantAction,
   createOrUpdateMaterialAction,
   createPurchaseOrderAction,
+  deleteMaterialAction,
   markPurchaseOrderSentAction,
   receivePurchaseOrderAction,
   registerMaterialCutAction,
@@ -47,6 +51,7 @@ interface StockViewProps {
   initialMaterials: Material[];
   initialRemnants?: MaterialRemnant[];
   initialPurchaseOrders?: PurchaseOrder[];
+  canManage: boolean;
 }
 
 type MainTab = "rolls" | "remnants" | "orders";
@@ -87,6 +92,7 @@ export function StockView({
   initialMaterials,
   initialRemnants = [],
   initialPurchaseOrders = [],
+  canManage,
 }: StockViewProps) {
   const router = useRouter();
   const [materials, setMaterials] = useState<Material[]>(initialMaterials);
@@ -129,6 +135,9 @@ export function StockView({
   const [materialModalMode, setMaterialModalMode] = useState<"new_material" | "add_roll">(
     "new_material"
   );
+  const [editingMaterialId, setEditingMaterialId] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null);
   const [rollTargetMaterialId, setRollTargetMaterialId] = useState<string>(
     initialMaterials[0]?.id ?? ""
   );
@@ -222,6 +231,7 @@ export function StockView({
 
   const openAddRollModal = (material?: Material) => {
     const target = material ?? materials[0];
+    setEditingMaterialId(null);
     setMaterialModalMode(material ? "add_roll" : "new_material");
     if (target) {
       setRollTargetMaterialId(target.id);
@@ -231,6 +241,29 @@ export function StockView({
         costPerMeter: String(target.costPerMeter),
       }));
     }
+    setShowMaterialModal(true);
+  };
+
+  const openEditMaterialModal = (material: Material) => {
+    setEditingMaterialId(material.id);
+    setMaterialModalMode("new_material");
+    setNewMatForm({
+      brand: material.brand,
+      name: material.name,
+      type: material.type,
+      finish: material.finish,
+      thicknessMicrons: material.thicknessMicrons
+        ? String(material.thicknessMicrons)
+        : "",
+      rollWidthMeters: String(material.rollWidthMeters),
+      costPerMeter: String(material.costPerMeter),
+      pricePerMeter: String(material.pricePerMeter),
+      minimumStockAlertMeters: String(material.minimumStockAlertMeters),
+      unit: material.unit,
+      supplierName: material.supplierName ?? "",
+      initialBatchNumber: "",
+      initialMeters: "",
+    });
     setShowMaterialModal(true);
   };
 
@@ -306,7 +339,9 @@ export function StockView({
           message: `Entrada de rolo (${meters} m) registada em stock.`,
         });
       } else {
+        const editingId = editingMaterialId;
         const result = await createOrUpdateMaterialAction({
+          id: editingId ?? undefined,
           brand: newMatForm.brand,
           name: newMatForm.name,
           type: newMatForm.type,
@@ -318,22 +353,62 @@ export function StockView({
           minimumStockAlertMeters: Number(newMatForm.minimumStockAlertMeters) || 15,
           unit: newMatForm.unit,
           supplierName: newMatForm.supplierName || undefined,
-          initialBatchNumber: newMatForm.initialBatchNumber || undefined,
-          initialMeters: Number(newMatForm.initialMeters) || 0,
+          initialBatchNumber: editingId
+            ? undefined
+            : newMatForm.initialBatchNumber || undefined,
+          initialMeters: editingId ? undefined : Number(newMatForm.initialMeters) || 0,
         });
         if (!result.ok) {
           setFeedback({
             tone: "error",
-            message: result.error || "Não foi possível criar o material.",
+            message:
+              result.error ||
+              (editingId
+                ? "Não foi possível atualizar o material."
+                : "Não foi possível criar o material."),
           });
           return;
         }
-        setFeedback({
-          tone: "success",
-          message: "Novo material e stock inicial registados com sucesso.",
-        });
+        if (editingId) {
+          const minimumStockAlertMeters =
+            Number(newMatForm.minimumStockAlertMeters) || 15;
+          setMaterials((prev) =>
+            prev.map((m) => {
+              if (m.id !== editingId) return m;
+              return {
+                ...m,
+                brand: newMatForm.brand,
+                name: newMatForm.name,
+                type: newMatForm.type,
+                finish: newMatForm.finish,
+                thicknessMicrons: Number(newMatForm.thicknessMicrons) || undefined,
+                rollWidthMeters:
+                  Number(newMatForm.rollWidthMeters) || m.rollWidthMeters,
+                costPerMeter: Number(newMatForm.costPerMeter) || 0,
+                pricePerMeter: Number(newMatForm.pricePerMeter) || 0,
+                minimumStockAlertMeters,
+                unit: newMatForm.unit,
+                supplierName: newMatForm.supplierName || undefined,
+                status: resolveStockStatus(
+                  m.currentStockMeters,
+                  minimumStockAlertMeters
+                ),
+              };
+            })
+          );
+          setFeedback({
+            tone: "success",
+            message: "Material atualizado com sucesso.",
+          });
+        } else {
+          setFeedback({
+            tone: "success",
+            message: "Novo material e stock inicial registados com sucesso.",
+          });
+        }
       }
       setShowMaterialModal(false);
+      setEditingMaterialId(null);
       router.refresh();
     } finally {
       setPending(false);
@@ -451,6 +526,57 @@ export function StockView({
       setFeedback({
         tone: "success",
         message: "Retalho marcado como utilizado.",
+      });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleDeleteMaterial = async (materialId: string) => {
+    if (pending) return;
+    setPending(true);
+    setFeedback(null);
+    try {
+      const result = await deleteMaterialAction(materialId);
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error || "Não foi possível eliminar o material.",
+        });
+        return;
+      }
+      setMaterials((prev) => prev.filter((m) => m.id !== materialId));
+      setDeleteConfirmId(null);
+      setFeedback({ tone: "success", message: "Material eliminado." });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleCancelOrder = async (order: PurchaseOrder) => {
+    if (pending) return;
+    setPending(true);
+    setFeedback(null);
+    try {
+      const result = await cancelPurchaseOrderAction(order.id);
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error || "Não foi possível cancelar a encomenda.",
+        });
+        return;
+      }
+      setPurchaseOrders((prev) =>
+        prev.map((po) =>
+          po.id === order.id ? { ...po, status: "cancelled" } : po
+        )
+      );
+      setCancelConfirmId(null);
+      setFeedback({
+        tone: "success",
+        message: `Encomenda ${order.orderNumber} cancelada.`,
       });
       router.refresh();
     } finally {
@@ -785,13 +911,67 @@ export function StockView({
           {filteredMaterials.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredMaterials.map((material) => (
-                <MaterialCard
-                  key={material.id}
-                  material={material}
-                  onAddRoll={(mat) => openAddRollModal(mat)}
-                  onRegisterCut={(mat) => openCutModal(mat)}
-                  onOrderSupplier={(mat) => openOrderModal(mat)}
-                />
+                <div key={material.id} className="flex flex-col gap-2">
+                  <MaterialCard
+                    material={material}
+                    onAddRoll={(mat) => openAddRollModal(mat)}
+                    onRegisterCut={(mat) => openCutModal(mat)}
+                    onOrderSupplier={(mat) => openOrderModal(mat)}
+                  />
+                  {canManage && (
+                    <div className="flex items-center justify-end gap-2">
+                      {deleteConfirmId === material.id ? (
+                        <>
+                          <span className="text-[11px] text-[#f8a19b]">
+                            Eliminar material?
+                          </span>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => handleDeleteMaterial(material.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Eliminar</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setDeleteConfirmId(null)}
+                          >
+                            Voltar
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditMaterialModal(material)}
+                            title="Editar material"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-[#d3a548]" />
+                            <span>Editar</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setDeleteConfirmId(material.id)}
+                            title="Eliminar material"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Eliminar</span>
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           ) : (
@@ -955,6 +1135,7 @@ export function StockView({
               {purchaseOrders.map((order) => {
                 const isReceived = order.status === "received";
                 const isSent = order.status === "sent";
+                const isCancelled = order.status === "cancelled";
                 return (
                   <div
                     key={order.id}
@@ -974,14 +1155,18 @@ export function StockView({
                               ? "success"
                               : isSent
                                 ? "in_progress"
-                                : "outline"
+                                : isCancelled
+                                  ? "danger"
+                                  : "outline"
                           }
                         >
                           {isReceived
                             ? "Recebida em Stock"
                             : isSent
                               ? `Enviada (${order.sentVia === "whatsapp" ? "WhatsApp" : "Email"})`
-                              : "Rascunho"}
+                              : isCancelled
+                                ? "Cancelada"
+                                : "Rascunho"}
                         </Badge>
                       </div>
 
@@ -1055,6 +1240,45 @@ export function StockView({
                           <span>Receber Rolo em Stock</span>
                         </Button>
                       )}
+
+                      {canManage &&
+                        (order.status === "draft" || order.status === "sent") &&
+                        (cancelConfirmId === order.id ? (
+                          <>
+                            <span className="text-[11px] text-[#f8a19b]">
+                              Cancelar encomenda?
+                            </span>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={pending}
+                              onClick={() => handleCancelOrder(order)}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              <span>Confirmar</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={pending}
+                              onClick={() => setCancelConfirmId(null)}
+                            >
+                              Voltar
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setCancelConfirmId(order.id)}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Cancelar</span>
+                          </Button>
+                        ))}
                     </div>
                   </div>
                 );
@@ -1081,41 +1305,52 @@ export function StockView({
           <div className="w-full max-w-lg rounded-xl bg-[#101314] border border-white/15 p-6 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <h2 className="text-base font-bold text-[#f1ede5]">
-                Novo Material / Entrada de Rolo
+                {editingMaterialId ? "Editar Material" : "Novo Material / Entrada de Rolo"}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowMaterialModal(false)}
+                onClick={() => {
+                  setShowMaterialModal(false);
+                  setEditingMaterialId(null);
+                }}
                 className="text-[#8a9092] hover:text-[#f1ede5] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex gap-2 mt-4">
-              <button
-                type="button"
-                onClick={() => setMaterialModalMode("add_roll")}
-                className={`flex-1 py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                  materialModalMode === "add_roll"
-                    ? "bg-[#1f1b14] text-[#f7d46d] border-[#d3a548]/40"
-                    : "bg-[#15191a] text-[#a9adae] border-white/10"
-                }`}
-              >
-                Adicionar Rolo a Material Existente
-              </button>
-              <button
-                type="button"
-                onClick={() => setMaterialModalMode("new_material")}
-                className={`flex-1 py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                  materialModalMode === "new_material"
-                    ? "bg-[#1f1b14] text-[#f7d46d] border-[#d3a548]/40"
-                    : "bg-[#15191a] text-[#a9adae] border-white/10"
-                }`}
-              >
-                Criar Nova Referência de Material
-              </button>
-            </div>
+            {!editingMaterialId && (
+              <div className="flex gap-2 mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaterialModalMode("add_roll");
+                    setEditingMaterialId(null);
+                  }}
+                  className={`flex-1 py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                    materialModalMode === "add_roll"
+                      ? "bg-[#1f1b14] text-[#f7d46d] border-[#d3a548]/40"
+                      : "bg-[#15191a] text-[#a9adae] border-white/10"
+                  }`}
+                >
+                  Adicionar Rolo a Material Existente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaterialModalMode("new_material");
+                    setEditingMaterialId(null);
+                  }}
+                  className={`flex-1 py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                    materialModalMode === "new_material"
+                      ? "bg-[#1f1b14] text-[#f7d46d] border-[#d3a548]/40"
+                      : "bg-[#15191a] text-[#a9adae] border-white/10"
+                  }`}
+                >
+                  Criar Nova Referência de Material
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleSaveMaterialOrRoll} className="flex flex-col gap-3 mt-4 text-xs">
               {materialModalMode === "add_roll" ? (
@@ -1318,36 +1553,41 @@ export function StockView({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#a9adae]">Lote Inicial (opcional)</span>
-                      <input
-                        type="text"
-                        value={newMatForm.initialBatchNumber}
-                        onChange={(e) =>
-                          setNewMatForm({
-                            ...newMatForm,
-                            initialBatchNumber: e.target.value,
-                          })
-                        }
-                        placeholder="Ex: LOTE-2026-01"
-                        className="h-9 px-3 rounded-md bg-[#0c0f10] border border-white/10 text-[#f1ede5]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#a9adae]">Metros Iniciais</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        value={newMatForm.initialMeters}
-                        onChange={(e) =>
-                          setNewMatForm({ ...newMatForm, initialMeters: e.target.value })
-                        }
-                        className="h-9 px-3 rounded-md bg-[#0c0f10] border border-white/10 text-[#f1ede5]"
-                      />
-                    </label>
-                  </div>
+                  {!editingMaterialId && (
+                    <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#a9adae]">Lote Inicial (opcional)</span>
+                        <input
+                          type="text"
+                          value={newMatForm.initialBatchNumber}
+                          onChange={(e) =>
+                            setNewMatForm({
+                              ...newMatForm,
+                              initialBatchNumber: e.target.value,
+                            })
+                          }
+                          placeholder="Ex: LOTE-2026-01"
+                          className="h-9 px-3 rounded-md bg-[#0c0f10] border border-white/10 text-[#f1ede5]"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#a9adae]">Metros Iniciais</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={newMatForm.initialMeters}
+                          onChange={(e) =>
+                            setNewMatForm({
+                              ...newMatForm,
+                              initialMeters: e.target.value,
+                            })
+                          }
+                          className="h-9 px-3 rounded-md bg-[#0c0f10] border border-white/10 text-[#f1ede5]"
+                        />
+                      </label>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -1356,12 +1596,15 @@ export function StockView({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setShowMaterialModal(false)}
+                  onClick={() => {
+                    setShowMaterialModal(false);
+                    setEditingMaterialId(null);
+                  }}
                 >
                   Cancelar
                 </Button>
                 <Button type="submit" variant="primary" size="sm" disabled={pending}>
-                  Guardar em Stock
+                  {editingMaterialId ? "Guardar Alterações" : "Guardar em Stock"}
                 </Button>
               </div>
             </form>

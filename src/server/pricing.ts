@@ -148,6 +148,7 @@ export interface SupplierRecord {
   phone: string | null;
   email: string | null;
   notes: string | null;
+  active?: boolean;
 }
 
 function mapSupplier(row: Row): SupplierRecord {
@@ -157,6 +158,7 @@ function mapSupplier(row: Row): SupplierRecord {
     phone: (row.phone as string) ?? null,
     email: (row.email as string) ?? null,
     notes: (row.notes as string) ?? null,
+    active: Boolean(row.active),
   };
 }
 
@@ -216,7 +218,7 @@ export async function loadPricingContext(
         [organizationId]
       ),
       db.query<Row>(
-        `SELECT id, name, phone, email, notes FROM suppliers WHERE organization_id = $1 ORDER BY name`,
+        `SELECT id, name, phone, email, notes, active FROM suppliers WHERE organization_id = $1 ORDER BY name`,
         [organizationId]
       ),
     ]);
@@ -517,6 +519,24 @@ export async function saveSupplier(
   return String(rows[0].id);
 }
 
+export async function setSupplierActive(
+  organizationId: string,
+  supplierId: string,
+  active: boolean
+): Promise<void> {
+  if (!isUuid(supplierId)) {
+    throw new Error("Fornecedor não encontrado.");
+  }
+  const { rowCount } = await getDb().query(
+    `UPDATE suppliers SET active = $3, updated_at = NOW()
+     WHERE id = $1 AND organization_id = $2`,
+    [supplierId, organizationId, active]
+  );
+  if (!rowCount) {
+    throw new Error("Fornecedor não encontrado.");
+  }
+}
+
 export interface SupplierServiceInput {
   id?: string;
   supplierId: string;
@@ -751,6 +771,23 @@ export async function publishFormulaVersion(
     throw e;
   } finally {
     client.release();
+  }
+}
+
+export async function archiveFormula(
+  organizationId: string,
+  formulaId: string
+): Promise<void> {
+  if (!isUuid(formulaId)) {
+    throw new Error("Fórmula não encontrada.");
+  }
+  const { rowCount } = await getDb().query(
+    `UPDATE pricing_formulas SET is_archived = TRUE
+     WHERE id = $1 AND organization_id = $2`,
+    [formulaId, organizationId]
+  );
+  if (!rowCount) {
+    throw new Error("Fórmula não encontrada.");
   }
 }
 

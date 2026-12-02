@@ -1,6 +1,15 @@
-import { getDb } from "@/lib/db";
+import { getDb, waitForBootstrap } from "@/lib/db";
 import type { PoolClient } from "pg";
-import { Appointment, AppointmentStatus, WorkshopBay } from "@/domains/calendar/types";
+import {
+  Appointment,
+  AppointmentStatus,
+  CalendarRemindersConfig,
+  CalendarTransparency,
+  CalendarVisibility,
+  ExternalCalendarSyncStatus,
+  WorkshopBay,
+} from "@/domains/calendar/types";
+import { normalizeAttendeeEmails } from "@/domains/calendar/google-sync";
 import {
   addCivilDays,
   civilDateFromKey,
@@ -33,6 +42,7 @@ async function withCalendarLock<T>(
 ): Promise<T> {
   const client = await getDb().connect();
   try {
+    await waitForBootstrap(client);
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
       organizationId,
@@ -42,7 +52,7 @@ async function withCalendarLock<T>(
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
+    await client.query("ROLLBACK").catch(() => { });
     throw error;
   } finally {
     client.release();
@@ -115,19 +125,63 @@ function mapAppointment(r: Row): Appointment {
     estimatedHours: Number(r.estimated_hours ?? 0),
     status: r.status as AppointmentStatus,
     notes: (r.notes as string) ?? undefined,
+    location: (r.location as string) ?? undefined,
+    colorId: (r.color_id as string) ?? undefined,
+    recurrenceRule: (r.recurrence_rule as string) ?? undefined,
+    attendees: Array.isArray(r.attendees) ? (r.attendees as string[]) : undefined,
+    reminders:
+      r.reminders && typeof r.reminders === "object"
+        ? (r.reminders as CalendarRemindersConfig)
+        : undefined,
+    transparency: (r.transparency as CalendarTransparency) ?? "opaque",
+    visibility: (r.visibility as CalendarVisibility) ?? "default",
+    meetLink: (r.meet_link as string) ?? undefined,
+    createMeetRoom: Boolean(r.create_meet_room),
+    googleSync: r.gcal_external_event_id
+      ? {
+        calendarId: String(r.gcal_calendar_id ?? "primary"),
+        externalEventId: String(r.gcal_external_event_id),
+        htmlLink: r.gcal_html_link ? String(r.gcal_html_link) : undefined,
+        syncStatus: (r.gcal_sync_status as ExternalCalendarSyncStatus) ?? "synced",
+        lastError: r.gcal_last_error ? String(r.gcal_last_error) : undefined,
+        lastSyncedAt: r.gcal_last_synced_at ? iso(r.gcal_last_synced_at) : undefined,
+      }
+      : undefined,
   };
 }
 
 const APPOINTMENT_SELECT = `
   SELECT a.*, v.plate_display, v.make || ' ' || v.model AS vehicle_model,
          c.name AS customer_name, b.name AS bay_name, p.name AS technician_name,
-         q.quote_number
+         q.quote_number,
+         l.calendar_id AS gcal_calendar_id,
+         l.external_event_id AS gcal_external_event_id,
+         l.html_link AS gcal_html_link,
+         l.sync_status AS gcal_sync_status,
+         l.last_error AS gcal_last_error,
+         l.last_synced_at AS gcal_last_synced_at
   FROM appointments a
   JOIN vehicles v ON v.id = a.vehicle_id
   JOIN customers c ON c.id = a.customer_id
   JOIN bays b ON b.id = a.bay_id
   LEFT JOIN profiles p ON p.id = a.technician_id
-  LEFT JOIN quotes q ON q.id = a.quote_id`;
+  LEFT JOIN quotes q ON q.id = a.quote_id
+  LEFT JOIN external_calendar_links l ON l.appointment_id = a.id AND l.organization_id = a.organization_id`;
+
+export async function getAppointmentById(
+  organizationId: string,
+  appointmentId: string
+): Promise<Appointment | null> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(appointmentId, "Marcação");
+  const { rows } = await getDb().query<Row>(
+    `${APPOINTMENT_SELECT}
+     WHERE a.id = $1 AND a.organization_id = $2
+     LIMIT 1`,
+    [appointmentId, organizationId]
+  );
+  return rows[0] ? mapAppointment(rows[0]) : null;
+}
 
 export async function listAppointmentsBetween(
   organizationId: string,
@@ -166,6 +220,14 @@ export interface AppointmentInput {
   estimatedHours: number;
   status?: AppointmentStatus;
   notes?: string;
+  location?: string | null;
+  colorId?: string | null;
+  recurrenceRule?: string | null;
+  attendees?: string[];
+  reminders?: CalendarRemindersConfig | null;
+  transparency?: CalendarTransparency;
+  visibility?: CalendarVisibility;
+  createMeetRoom?: boolean;
 }
 
 export interface ConflictInfo {
@@ -245,8 +307,8 @@ function assertValidAppointmentInput(input: AppointmentInput): void {
   if (!Number.isFinite(input.estimatedHours) || input.estimatedHours <= 0) {
     throw new Error("A duração tem de ser superior a zero.");
   }
-  if (input.estimatedHours > 24 * 7) {
-    throw new Error("A duração não pode exceder 7 dias.");
+  if (input.estimatedHours > 24 * 30) {
+    throw new Error("A duração não pode exceder 30 dias.");
   }
   if (input.status && !APPOINTMENT_STATUSES.includes(input.status)) {
     throw new Error("Estado da marcação inválido.");
@@ -342,11 +404,13 @@ export async function createAppointment(
       const conflicts = await queryAppointmentConflicts(client, organizationId, input);
       if (conflicts.length > 0) throw new AppointmentConflictError(conflicts);
     }
+    const attendees = normalizeAttendeeEmails(input.attendees);
     const { rows } = await client.query<Row>(
       `INSERT INTO appointments
         (organization_id, quote_id, vehicle_id, customer_id, bay_id, technician_id,
-         start_time, end_time, estimated_hours, status, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+         start_time, end_time, estimated_hours, status, notes,
+         location, color_id, recurrence_rule, attendees, reminders, transparency, visibility, create_meet_room)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18,$19) RETURNING id`,
       [
         organizationId,
         input.quoteId ?? null,
@@ -359,6 +423,14 @@ export async function createAppointment(
         input.estimatedHours,
         input.status ?? "scheduled",
         input.notes ?? null,
+        input.location?.trim() || null,
+        input.colorId?.trim() || null,
+        input.recurrenceRule?.trim() || null,
+        JSON.stringify(attendees),
+        input.reminders ? JSON.stringify(input.reminders) : null,
+        input.transparency ?? "opaque",
+        input.visibility ?? "default",
+        Boolean(input.createMeetRoom),
       ]
     );
     return selectAppointment(client, String(rows[0].id));
@@ -394,11 +466,15 @@ export async function updateAppointment(
       );
       if (conflicts.length > 0) throw new AppointmentConflictError(conflicts);
     }
+    const attendees = normalizeAttendeeEmails(input.attendees);
     const { rows } = await client.query<Row>(
       `UPDATE appointments SET
          vehicle_id = $3, customer_id = $4, bay_id = $5, technician_id = $6,
          quote_id = $7, start_time = $8, end_time = $9, estimated_hours = $10,
-         status = $11, notes = $12, updated_at = NOW()
+         status = $11, notes = $12,
+         location = $13, color_id = $14, recurrence_rule = $15, attendees = $16::jsonb,
+         reminders = $17::jsonb, transparency = $18, visibility = $19, create_meet_room = $20,
+         updated_at = NOW()
        WHERE id = $1 AND organization_id = $2 RETURNING id`,
       [
         appointmentId,
@@ -413,6 +489,14 @@ export async function updateAppointment(
         input.estimatedHours,
         input.status ?? "scheduled",
         input.notes ?? null,
+        input.location?.trim() || null,
+        input.colorId?.trim() || null,
+        input.recurrenceRule?.trim() || null,
+        JSON.stringify(attendees),
+        input.reminders ? JSON.stringify(input.reminders) : null,
+        input.transparency ?? "opaque",
+        input.visibility ?? "default",
+        Boolean(input.createMeetRoom),
       ]
     );
     if (rows.length === 0) throw new Error("Marcação não encontrada.");
@@ -476,12 +560,13 @@ export async function moveAppointment(
     );
     if (conflicts.length > 0) throw new AppointmentConflictError(conflicts);
 
+    const nextHours = Math.round(Math.max(0.5, durationMs / 3600000) * 100) / 100;
     const { rows: updated } = await client.query<Row>(
       `UPDATE appointments SET
-         start_time = $3, end_time = $4,
+         start_time = $3, end_time = $4, estimated_hours = $6,
          bay_id = COALESCE($5, bay_id), updated_at = NOW()
        WHERE id = $1 AND organization_id = $2 RETURNING id`,
-      [appointmentId, organizationId, iso(newStart), iso(newEnd), bayId ?? null]
+      [appointmentId, organizationId, iso(newStart), iso(newEnd), bayId ?? null, nextHours]
     );
     if (updated.length === 0) throw new Error("Marcação não encontrada.");
     return selectAppointment(client, appointmentId);
@@ -623,7 +708,7 @@ export async function assignVehicleToBay(
   vehicleId: string,
   bayId: string,
   date: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; appointmentId?: string }> {
   const dayStart = workshopIsoFromWallTime(date, "00:00");
   const nextDayKey = civilDateKey(addCivilDays(civilDateFromKey(date), 1));
   const dayEnd = workshopIsoFromWallTime(nextDayKey, "00:00");
@@ -682,7 +767,7 @@ export async function assignVehicleToBay(
         `UPDATE appointments SET bay_id = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2`,
         [String(current.id), organizationId, bayId]
       );
-      return { ok: true };
+      return { ok: true, appointmentId: String(current.id) };
     }
 
     const conflicts = await queryAppointmentConflicts(client, organizationId, {
@@ -699,13 +784,14 @@ export async function assignVehicleToBay(
       return { ok: false, error: "A baia já tem outra marcação entre as 09:00 e as 13:00." };
     }
 
-    await client.query(
+    const { rows: inserted } = await client.query<Row>(
       `INSERT INTO appointments
         (organization_id, vehicle_id, customer_id, bay_id, start_time, end_time, estimated_hours, status, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'scheduled','Atribuída via mapa da oficina')`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'scheduled','Atribuída via mapa da oficina')
+       RETURNING id`,
       [organizationId, vehicleId, customerId, bayId, slotStart, slotEnd, 4]
     );
-    return { ok: true };
+    return { ok: true, appointmentId: String(inserted[0].id) };
   });
 }
 

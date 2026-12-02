@@ -16,6 +16,9 @@ import {
   Phone,
   ArrowRight,
   CheckCircle2,
+  Pencil,
+  RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +30,8 @@ import {
 import {
   createCustomerAction,
   convertWebsiteLeadAction,
+  archiveCustomerAction,
+  updateCustomerAction,
 } from "@/app/actions/customers";
 import { Customer, CustomerDraft } from "@/domains/crm/types";
 import type { WebsiteLeadItem } from "@/server/website-leads";
@@ -44,6 +49,7 @@ interface CustomersViewProps {
   initialCustomers: Customer[];
   initialWebsiteLeads?: WebsiteLeadItem[];
   showFinancials: boolean;
+  canManage: boolean;
 }
 
 type CustomersTab =
@@ -58,6 +64,7 @@ export function CustomersView({
   initialCustomers,
   initialWebsiteLeads = [],
   showFinancials,
+  canManage,
 }: CustomersViewProps) {
   const router = useRouter();
   const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
@@ -68,6 +75,8 @@ export function CustomersView({
   const [activeTab, setActiveTab] = useState<CustomersTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
     null
   );
@@ -170,12 +179,120 @@ export function CustomersView({
     }
   };
 
+  const handleArchive = async (customer: Customer) => {
+    if (pendingActionId) return;
+    setPendingActionId(customer.id);
+    setFeedback(null);
+    try {
+      const result = await archiveCustomerAction(customer.id);
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error ?? "Não foi possível arquivar o cliente.",
+        });
+        return;
+      }
+      setConfirmArchiveId(null);
+      setFeedback({ tone: "success", message: "Cliente arquivado." });
+      router.refresh();
+    } finally {
+      setPendingActionId(null);
+    }
+  };
+
+  const handleRestore = async (customer: Customer) => {
+    if (pendingActionId) return;
+    setPendingActionId(customer.id);
+    setFeedback(null);
+    try {
+      const result = await updateCustomerAction(customer.id, { status: "active" });
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error ?? "Não foi possível restaurar o cliente.",
+        });
+        return;
+      }
+      setFeedback({ tone: "success", message: "Cliente restaurado." });
+      router.refresh();
+    } finally {
+      setPendingActionId(null);
+    }
+  };
+
   const activeCustomers = customers.filter((c) => c.status !== "archived");
   const individualCount = activeCustomers.filter((c) => c.type === "individual").length;
   const businessCount = activeCustomers.filter((c) => c.type === "business").length;
   const leadCount = activeCustomers.filter((c) => c.status === "lead").length;
   const archivedCount = customers.filter((c) => c.status === "archived").length;
   const newWebsiteLeadsCount = websiteLeads.filter((l) => l.status === "new").length;
+
+  const renderCustomerActions = (customer: Customer) => {
+    const isArchived = customer.status === "archived";
+    const isPending = pendingActionId === customer.id;
+
+    return (
+      <>
+        <Link
+          href={`/customers/${customer.id}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#a9adae] hover:text-[#f1ede5] transition-colors"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+          <span>Editar</span>
+        </Link>
+
+        {canManage && isArchived && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isPending}
+            onClick={() => handleRestore(customer)}
+            className="h-7 px-2 text-xs text-[#d3a548] hover:text-[#f7d46d]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{isPending ? "A restaurar..." : "Restaurar"}</span>
+          </Button>
+        )}
+
+        {canManage &&
+          !isArchived &&
+          (confirmArchiveId === customer.id ? (
+            <span className="flex items-center gap-1.5">
+              <span className="text-[11px] text-[#f8a19b]">Arquivar?</span>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={isPending}
+                onClick={() => handleArchive(customer)}
+                className="h-7 px-2 text-xs"
+              >
+                {isPending ? "A arquivar..." : "Confirmar"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isPending}
+                onClick={() => setConfirmArchiveId(null)}
+                className="h-7 px-2 text-xs"
+              >
+                Cancelar
+              </Button>
+            </span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={isPending}
+              onClick={() => setConfirmArchiveId(customer.id)}
+              className="h-7 px-2 text-xs text-[#a9adae] hover:text-[#f05a50]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Arquivar</span>
+            </Button>
+          ))}
+      </>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -434,6 +551,7 @@ export function CustomersView({
               key={customer.id}
               customer={customer}
               showFinancials={showFinancials}
+              actions={renderCustomerActions(customer)}
             />
           ))}
         </div>

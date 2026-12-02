@@ -21,7 +21,9 @@ function isPublicPath(pathname: string): boolean {
     pathname === "/api/proposals" ||
     pathname === "/api/site/content" ||
     pathname.startsWith("/api/site/assets/") ||
-    pathname === "/api/cron/inbox-sync"
+    pathname === "/api/cron/inbox-sync" ||
+    pathname === "/api/cron/calendar-sync" ||
+    pathname === "/api/webhooks/google-calendar"
   ) {
     return true;
   }

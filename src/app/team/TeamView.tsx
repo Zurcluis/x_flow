@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { Award, Pencil, TrendingUp, UserPlus, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Award, Pencil, Trash2, TrendingUp, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TeamMemberFormModal } from "@/components/xflow/team/TeamMemberFormModal";
-import { setTeamMemberStatusAction } from "@/app/actions/team";
+import {
+  deleteTeamMemberAction,
+  setTeamMemberStatusAction,
+} from "@/app/actions/team";
 
 import type { TeamMember } from "@/lib/demo-data/tools-team-data";
 
@@ -23,11 +27,17 @@ export function TeamView({
   initialTeam: TeamMember[];
   canManage: boolean;
 }) {
+  const router = useRouter();
   const [team, setTeam] = useState<TeamMember[]>(initialTeam);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
+  const [deletingMemberId, setDeletingMemberId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<
+    { kind: "status" | "error"; message: string } | null
+  >(null);
 
   const handleSaveMember = (member: TeamMember) => {
     setTeam((prev) => {
@@ -55,6 +65,24 @@ export function TeamView({
       setStatusError(result.error ?? "Não foi possível atualizar o estado.");
     }
     setUpdatingStatusId(null);
+  };
+
+  const handleDeleteMember = async (member: TeamMember) => {
+    setDeletingMemberId(member.id);
+    setFeedback(null);
+    const result = await deleteTeamMemberAction(member.id);
+    if (result.ok) {
+      setTeam((prev) => prev.filter((m) => m.id !== member.id));
+      setConfirmDeleteMemberId(null);
+      setFeedback({ kind: "status", message: "Colaborador eliminado." });
+      router.refresh();
+    } else {
+      setFeedback({
+        kind: "error",
+        message: result.error ?? "Não foi possível eliminar o colaborador.",
+      });
+    }
+    setDeletingMemberId(null);
   };
 
   const availableCount = team.filter((member) => member.status === "disponivel").length;
@@ -96,6 +124,17 @@ export function TeamView({
       {statusError && (
         <p role="alert" className="text-xs font-semibold text-[#f05a50]">
           {statusError}
+        </p>
+      )}
+
+      {feedback && (
+        <p
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={`text-xs font-semibold ${
+            feedback.kind === "error" ? "text-[#f05a50]" : "text-[#68a46b]"
+          }`}
+        >
+          {feedback.message}
         </p>
       )}
 
@@ -255,39 +294,83 @@ export function TeamView({
                 </div>
 
                 {canManage && (
-                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/[0.06]">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-semibold text-[#a9adae]">
-                        Estado:
-                      </span>
-                      <select
-                        value={member.status}
-                        disabled={updatingStatusId === member.id}
-                        onChange={(e) =>
-                          handleStatusChange(
-                            member.id,
-                            e.target.value as TeamMember["status"]
-                          )
-                        }
-                        aria-label={`Estado operacional de ${member.name}`}
-                        className="h-8 px-2.5 rounded-sm bg-[#15191a] border border-white/[0.08] text-xs text-[#f1ede5] cursor-pointer"
-                      >
-                        <option value="disponivel">Disponível</option>
-                        <option value="em_trabalho">Em Tarefa</option>
-                        <option value="ausente">Ausente</option>
-                      </select>
+                  <div className="flex flex-col gap-2 pt-3 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-[#a9adae]">
+                          Estado:
+                        </span>
+                        <select
+                          value={member.status}
+                          disabled={updatingStatusId === member.id}
+                          onChange={(e) =>
+                            handleStatusChange(
+                              member.id,
+                              e.target.value as TeamMember["status"]
+                            )
+                          }
+                          aria-label={`Estado operacional de ${member.name}`}
+                          className="h-8 px-2.5 rounded-sm bg-[#15191a] border border-white/[0.08] text-xs text-[#f1ede5] cursor-pointer"
+                        >
+                          <option value="disponivel">Disponível</option>
+                          <option value="em_trabalho">Em Tarefa</option>
+                          <option value="ausente">Ausente</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setEditingMember(member);
+                            setIsModalOpen(true);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Editar</span>
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={deletingMemberId === member.id}
+                          onClick={() => setConfirmDeleteMemberId(member.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Eliminar</span>
+                        </Button>
+                      </div>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditingMember(member);
-                        setIsModalOpen(true);
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span>Editar</span>
-                    </Button>
+
+                    {confirmDeleteMemberId === member.id && (
+                      <div className="flex flex-col gap-2 rounded-md bg-[#2b1616] border border-[#f05a50]/30 p-3">
+                        <span className="text-xs font-semibold text-[#f05a50]">
+                          Eliminar colaborador? As ausências associadas também serão removidas.
+                        </span>
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingMemberId === member.id}
+                            onClick={() => setConfirmDeleteMemberId(null)}
+                          >
+                            <span>Cancelar</span>
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={deletingMemberId === member.id}
+                            onClick={() => handleDeleteMember(member)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>
+                              {deletingMemberId === member.id
+                                ? "A eliminar..."
+                                : "Confirmar eliminação"}
+                            </span>
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

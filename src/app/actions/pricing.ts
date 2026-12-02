@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { assertFinancialAccess, requireAuth } from "@/server/auth";
 import {
   archiveExpenseItem,
+  archiveFormula,
   createExpenseItemVersion,
   createPolicyVersion,
   getExpenseItems,
@@ -11,6 +12,7 @@ import {
   saveKit,
   saveSupplier,
   saveSupplierService,
+  setSupplierActive,
   todayIso,
 } from "@/server/pricing";
 import { validatePolicy } from "@/domains/pricing/engine";
@@ -333,6 +335,30 @@ export async function saveSupplierAction(
   }
 }
 
+export async function setSupplierActiveAction(
+  supplierId: string,
+  active: boolean
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const auth = await requireAuth();
+  try {
+    assertFinancialAccess(auth);
+    if (!supplierId) {
+      return { ok: false, error: "Fornecedor não indicado." };
+    }
+    if (!isUuid(supplierId)) {
+      return { ok: false, error: "Fornecedor não encontrado." };
+    }
+    await setSupplierActive(auth.organizationId, supplierId, active);
+    revalidatePath("/settings/pricing");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: safeErrorMessage(e, "Erro ao atualizar o fornecedor."),
+    };
+  }
+}
+
 export interface SaveSupplierServiceInput {
   id?: string;
   supplierId: string;
@@ -432,6 +458,29 @@ export async function publishFormulaAction(
     return {
       ok: false,
       error: safeErrorMessage(e, "Erro ao publicar a fórmula."),
+    };
+  }
+}
+
+export async function archiveFormulaAction(
+  formulaId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const auth = await requireAuth();
+  try {
+    assertFinancialAccess(auth);
+    if (!formulaId) {
+      return { ok: false, error: "Fórmula não indicada." };
+    }
+    if (!isUuid(formulaId)) {
+      return { ok: false, error: "Fórmula não encontrada." };
+    }
+    await archiveFormula(auth.organizationId, formulaId);
+    revalidatePath("/settings/pricing");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: safeErrorMessage(e, "Erro ao arquivar a fórmula."),
     };
   }
 }

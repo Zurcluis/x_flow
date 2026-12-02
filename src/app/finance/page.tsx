@@ -4,8 +4,9 @@ import { FINANCIAL_ROLES } from "@/lib/roles";
 import { listInvoices } from "@/server/finance";
 import {
   ensureDefaultCategories,
-  generateDueRecurring,
+  getTreasuryAnalytics,
   getTreasurySummary,
+  listBankAccounts,
   listRecurringRules,
   listTransactions,
 } from "@/server/treasury";
@@ -16,19 +17,24 @@ export default async function FinancePage() {
   const auth = await requireRole(FINANCIAL_ROLES);
   const organizationId = auth.organizationId;
   await ensureDefaultCategories(organizationId);
-  const generated = await generateDueRecurring(organizationId);
-  const summary = await getTreasurySummary(organizationId);
-  const transactions = await listTransactions(organizationId, {});
-  const recurring = await listRecurringRules(organizationId);
-  const invoices = await listInvoices(organizationId);
+
+  const [summary, analytics, accounts, transactions, recurring, invoices] = await Promise.all([
+    getTreasurySummary(organizationId),
+    getTreasuryAnalytics(organizationId),
+    listBankAccounts(organizationId),
+    listTransactions(organizationId, { limit: 8 }),
+    listRecurringRules(organizationId),
+    listInvoices(organizationId),
+  ]);
 
   return (
     <FinanceView
       summary={summary}
-      recentTransactions={transactions.slice(0, 10)}
+      analytics={analytics}
+      accounts={accounts}
+      recentTransactions={transactions}
       recurring={recurring}
       invoices={invoices}
-      generatedCount={generated}
     />
   );
 }

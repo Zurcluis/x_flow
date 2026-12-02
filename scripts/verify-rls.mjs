@@ -100,6 +100,24 @@ console.log(
   foreignCmsAssets.rows[0].n,
   "(devia ser 0 — RLS isolou)"
 );
+const foreignCalAccounts = await client.query("SELECT count(*)::int AS n FROM calendar_sync_accounts");
+console.log(
+  "6j. SELECT calendar_sync_accounts com GUC de outra org:",
+  foreignCalAccounts.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignCalLinks = await client.query("SELECT count(*)::int AS n FROM external_calendar_links");
+console.log(
+  "6k. SELECT external_calendar_links com GUC de outra org:",
+  foreignCalLinks.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignCalEvents = await client.query("SELECT count(*)::int AS n FROM external_calendar_events");
+console.log(
+  "6l. SELECT external_calendar_events com GUC de outra org:",
+  foreignCalEvents.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
 await client.query(
   "SELECT set_config('app.current_organization_id', $1, false)",
   [org.rows[0].org_id]
@@ -135,6 +153,12 @@ const deniedCmsConfigs = await client.query("SELECT count(*)::int AS n FROM webs
 console.log("10e. SELECT website_cms_configs SEM GUC org:", deniedCmsConfigs.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 const deniedCmsAssets = await client.query("SELECT count(*)::int AS n FROM website_cms_assets");
 console.log("10f. SELECT website_cms_assets SEM GUC org:", deniedCmsAssets.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedCalAccounts = await client.query("SELECT count(*)::int AS n FROM calendar_sync_accounts");
+console.log("10g. SELECT calendar_sync_accounts SEM GUC org:", deniedCalAccounts.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedCalLinks = await client.query("SELECT count(*)::int AS n FROM external_calendar_links");
+console.log("10h. SELECT external_calendar_links SEM GUC org:", deniedCalLinks.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedCalEvents = await client.query("SELECT count(*)::int AS n FROM external_calendar_events");
+console.log("10i. SELECT external_calendar_events SEM GUC org:", deniedCalEvents.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 
 await client.end();
 console.log("\nRLS verificada com a role xflow_app.");

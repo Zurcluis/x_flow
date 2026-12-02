@@ -7,6 +7,7 @@ Build one approved phase at a time.
 UI copy is pt-PT; code and database identifiers are English.
 Vehicle is the domain center.
 Use the thin canonical X-FLOW by X-Motion logo.
+All images added to the public website (`site/public/images/`) must be clean, without any logo watermark overlay.
 Roof photo is mandatory in check-in.
 Time Book keeps actual panel/stage times separate from estimates and shows sample count/confidence.
 Use deterministic code for finance, stock and conflicts.

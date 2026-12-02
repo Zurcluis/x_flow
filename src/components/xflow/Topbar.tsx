@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Camera,
@@ -16,11 +17,14 @@ import {
   Sliders,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CommandPaletteModal } from "@/components/xflow/search/CommandPaletteModal";
-import { initialDashboardData } from "@/lib/demo-data/dashboard-data";
 import { logoutAction } from "@/app/actions/auth";
 import type { OrganizationRole } from "@/server/auth";
 import { cn } from "@/lib/utils";
+
+const CommandPaletteModal = dynamic(
+  () => import("@/components/xflow/search/CommandPaletteModal").then((m) => m.CommandPaletteModal),
+  { ssr: false }
+);
 
 export interface ShellUser {
   name: string;
@@ -51,7 +55,7 @@ interface TopbarProps {
 }
 
 export function Topbar({
-  unreadCount = initialDashboardData.user.unreadNotifications,
+  unreadCount = 0,
   user = null,
   assistantOpen = false,
   onOpenAssistant,
@@ -253,7 +257,7 @@ export function Topbar({
       </header>
 
       {/* Global Command Palette Modal */}
-      <CommandPaletteModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen && <CommandPaletteModal isOpen onClose={() => setSearchOpen(false)} />}
     </>
   );
 }

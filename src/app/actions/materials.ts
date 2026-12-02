@@ -1,14 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireRole } from "@/server/auth";
+import { assertManagementAccess, requireAuth, requireRole } from "@/server/auth";
 import { canSeeFinancials, MANAGEMENT_ROLES, SCHEDULING_ROLES } from "@/lib/roles";
 import {
   addMaterialBatch,
+  cancelPurchaseOrder,
   createMaterialRemnant,
   createOrUpdateMaterial,
   CreateOrUpdateMaterialInput,
   createPurchaseOrder,
+  deleteMaterial,
   listMaterials,
   markPurchaseOrderSent,
   receivePurchaseOrder,
@@ -39,6 +41,40 @@ export async function createOrUpdateMaterialAction(
     revalidatePath("/production");
   }
   return result;
+}
+
+export async function deleteMaterialAction(
+  materialId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const auth = await requireAuth();
+  assertManagementAccess(auth);
+  try {
+    await deleteMaterial(auth.organizationId, materialId);
+    revalidatePath("/stock");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao eliminar material.",
+    };
+  }
+}
+
+export async function cancelPurchaseOrderAction(
+  orderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const auth = await requireAuth();
+  assertManagementAccess(auth);
+  try {
+    await cancelPurchaseOrder(auth.organizationId, orderId);
+    revalidatePath("/stock");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao cancelar encomenda.",
+    };
+  }
 }
 
 export async function addMaterialBatchAction(input: {

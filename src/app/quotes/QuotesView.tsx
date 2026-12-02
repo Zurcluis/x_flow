@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   Plus,
@@ -11,9 +12,12 @@ import {
   TrendingUp,
   AlertTriangle,
   Calculator,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { buttonStyles } from "@/components/ui/button";
 import { QuoteCard } from "@/components/xflow/quotes/QuoteCard";
+import { deleteQuoteAction } from "@/app/actions/quotes";
 import { Quote } from "@/domains/quotes/types";
 import { formatCurrency } from "@/lib/formatting";
 
@@ -30,10 +34,16 @@ export function QuotesView({
   waitingOverFourDays,
   canUseCalculator = false,
 }: QuotesViewProps) {
-  const [quotes] = useState<Quote[]>(initialQuotes);
+  const router = useRouter();
+  const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
   const [activeTab, setActiveTab] = useState<"all" | "pending" | "approved" | "draft">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [confirmDeleteQuoteId, setConfirmDeleteQuoteId] = useState<string | null>(null);
+  const [deletingQuoteId, setDeletingQuoteId] = useState<string | null>(null);
+  const [deleteFeedback, setDeleteFeedback] = useState<
+    { type: "success" | "error"; message: string } | null
+  >(null);
   const appOrigin = useSyncExternalStore(
     subscribeToOrigin,
     () => window.location.origin,
@@ -45,6 +55,25 @@ export function QuotesView({
     navigator.clipboard.writeText(url);
     setCopiedToken(token);
     setTimeout(() => setCopiedToken(null), 3000);
+  };
+
+  const handleDeleteQuote = async (quoteId: string) => {
+    setDeletingQuoteId(quoteId);
+    const result = await deleteQuoteAction(quoteId);
+    setDeletingQuoteId(null);
+
+    if (result.ok) {
+      setQuotes((prev) => prev.filter((q) => q.id !== quoteId));
+      setConfirmDeleteQuoteId(null);
+      setDeleteFeedback({ type: "success", message: "Orçamento eliminado." });
+      router.refresh();
+      setTimeout(() => setDeleteFeedback(null), 4000);
+    } else {
+      setDeleteFeedback({
+        type: "error",
+        message: result.error ?? "Erro ao eliminar o orçamento.",
+      });
+    }
   };
 
   const filteredQuotes = quotes.filter((q) => {
@@ -127,6 +156,24 @@ export function QuotesView({
         >
           <CheckCircle2 className="h-4 w-4 text-[#d3a548]" />
           <span>Link público seguro copiado para a área de transferência.</span>
+        </div>
+      )}
+
+      {deleteFeedback && (
+        <div
+          role="status"
+          className={`flex items-center gap-2 p-3.5 rounded-md border text-xs font-semibold ${
+            deleteFeedback.type === "success"
+              ? "bg-[#12211a] border-[#68a46b]/40 text-[#68a46b]"
+              : "bg-[#211514] border-[#f05a50]/40 text-[#f05a50]"
+          }`}
+        >
+          {deleteFeedback.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{deleteFeedback.message}</span>
         </div>
       )}
 
@@ -251,12 +298,61 @@ export function QuotesView({
       {filteredQuotes.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredQuotes.map((quote) => (
-            <QuoteCard
-              key={quote.id}
-              quote={quote}
-              onCopyLink={handleCopyLink}
-              appOrigin={appOrigin}
-            />
+            <div key={quote.id} className="flex flex-col gap-2">
+              <QuoteCard
+                quote={quote}
+                onCopyLink={handleCopyLink}
+                appOrigin={appOrigin}
+              />
+
+              {quote.status === "draft" && (
+                <div className="flex flex-col gap-2 px-1">
+                  {confirmDeleteQuoteId === quote.id ? (
+                    <div className="flex flex-col gap-2 p-3 rounded-md bg-[#1f1b14] border border-[#d3a548]/30">
+                      <span className="text-xs font-medium text-[#f7d46d]">
+                        Eliminar este rascunho?
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteQuoteId(null)}
+                          disabled={deletingQuoteId === quote.id}
+                          className={buttonStyles({ variant: "ghost", size: "sm" })}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteQuote(quote.id)}
+                          disabled={deletingQuoteId === quote.id}
+                          className={buttonStyles({ variant: "danger", size: "sm" })}
+                        >
+                          {deletingQuoteId === quote.id ? "A eliminar..." : "Confirmar"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/quotes/new?draft=${quote.id}`}
+                        className={buttonStyles({ variant: "outline", size: "sm" })}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Editar</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteQuoteId(quote.id)}
+                        className={buttonStyles({ variant: "danger", size: "sm" })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Eliminar</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ))}
         </div>
       ) : (

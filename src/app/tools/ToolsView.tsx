@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Wrench,
   Search,
@@ -8,13 +9,65 @@ import {
   MapPin,
   User,
   ArrowLeftRight,
+  Plus,
+  Pencil,
+  Trash2,
+  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { setToolStatusAction } from "@/app/actions/team";
+import {
+  setToolStatusAction,
+  createToolAction,
+  updateToolAction,
+  deleteToolAction,
+} from "@/app/actions/team";
+import type { ToolInput } from "@/server/team";
 
 import { WorkshopTool } from "@/lib/demo-data/tools-team-data";
+
+const CATEGORY_OPTIONS: { value: WorkshopTool["category"]; label: string }[] = [
+  { value: "corte", label: "Corte" },
+  { value: "calor", label: "Calor" },
+  { value: "iluminacao", label: "Iluminação" },
+  { value: "limpeza", label: "Limpeza" },
+  { value: "medicao", label: "Medição" },
+];
+
+const STATUS_OPTIONS: { value: WorkshopTool["status"]; label: string }[] = [
+  { value: "disponivel", label: "Disponível" },
+  { value: "em_uso", label: "Em uso" },
+  { value: "manutencao", label: "Manutenção" },
+];
+
+type ToolFormState = {
+  name: string;
+  category: WorkshopTool["category"];
+  brand: string;
+  model: string;
+  serialNumber: string;
+  location: string;
+  status: WorkshopTool["status"];
+  assignedTo: string;
+  qrCode: string;
+  lastMaintenance: string;
+  nextMaintenance: string;
+};
+
+const EMPTY_FORM: ToolFormState = {
+  name: "",
+  category: "corte",
+  brand: "",
+  model: "",
+  serialNumber: "",
+  location: "",
+  status: "disponivel",
+  assignedTo: "",
+  qrCode: "",
+  lastMaintenance: "",
+  nextMaintenance: "",
+};
 
 function formatDatePt(value: string): string {
   if (!value) return "Não definida";
@@ -34,7 +87,19 @@ function toolStatusLabel(status: WorkshopTool["status"]): string {
   return "Manutenção";
 }
 
-export function ToolsView({ initialTools }: { initialTools: WorkshopTool[] }) {
+function toDateInput(value: string): string {
+  if (!value) return "";
+  return value.slice(0, 10);
+}
+
+export function ToolsView({
+  initialTools,
+  canManageTools,
+}: {
+  initialTools: WorkshopTool[];
+  canManageTools: boolean;
+}) {
+  const router = useRouter();
   const [tools, setTools] = useState<WorkshopTool[]>(initialTools);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -42,6 +107,13 @@ export function ToolsView({ initialTools }: { initialTools: WorkshopTool[] }) {
   const [feedback, setFeedback] = useState<
     { kind: "status" | "error"; message: string } | null
   >(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingTool, setEditingTool] = useState<WorkshopTool | null>(null);
+  const [form, setForm] = useState<ToolFormState>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const filtered = tools.filter((tool) => {
@@ -58,6 +130,109 @@ export function ToolsView({ initialTools }: { initialTools: WorkshopTool[] }) {
   const availableCount = tools.filter((t) => t.status === "disponivel").length;
   const inUseCount = tools.filter((t) => t.status === "em_uso").length;
 
+  function setField<K extends keyof ToolFormState>(
+    key: K,
+    value: ToolFormState[K]
+  ) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function openCreate() {
+    setEditingTool(null);
+    setForm(EMPTY_FORM);
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  function openEdit(tool: WorkshopTool) {
+    setEditingTool(tool);
+    setForm({
+      name: tool.name,
+      category: tool.category,
+      brand: tool.brand,
+      model: tool.model,
+      serialNumber: tool.serialNumber,
+      location: tool.location,
+      status: tool.status,
+      assignedTo: tool.assignedTo ?? "",
+      qrCode: tool.qrCode ?? "",
+      lastMaintenance: toDateInput(tool.lastMaintenance),
+      nextMaintenance: toDateInput(tool.nextMaintenance),
+    });
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setEditingTool(null);
+    setFormError(null);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFormError(null);
+
+    const input: ToolInput = {
+      name: form.name.trim(),
+      category: form.category,
+      brand: form.brand.trim(),
+      model: form.model.trim(),
+      serialNumber: form.serialNumber.trim(),
+      location: form.location.trim(),
+      status: form.status,
+      assignedTo: form.assignedTo.trim() || null,
+      qrCode: form.qrCode.trim() || null,
+      lastMaintenance: form.lastMaintenance || null,
+      nextMaintenance: form.nextMaintenance || null,
+    };
+
+    const result = editingTool
+      ? await updateToolAction(editingTool.id, input)
+      : await createToolAction(input);
+
+    if (!result.ok) {
+      setFormError(result.error);
+      setSubmitting(false);
+      return;
+    }
+
+    if (editingTool) {
+      const updated = result.tool;
+      setTools((prev) =>
+        prev.map((t) => (t.id === updated.id ? updated : t))
+      );
+      setFeedback({ kind: "status", message: "Ferramenta atualizada." });
+    } else {
+      const created = result.tool;
+      setTools((prev) => [created, ...prev]);
+      setFeedback({ kind: "status", message: "Ferramenta criada." });
+    }
+
+    setFormOpen(false);
+    setEditingTool(null);
+    setSubmitting(false);
+    router.refresh();
+  }
+
+  async function handleDelete(tool: WorkshopTool) {
+    setDeletingId(tool.id);
+    const res = await deleteToolAction(tool.id);
+    setDeletingId(null);
+    setConfirmDeleteId(null);
+    if (res.ok) {
+      setTools((prev) => prev.filter((t) => t.id !== tool.id));
+      setFeedback({ kind: "status", message: "Ferramenta eliminada." });
+      router.refresh();
+    } else {
+      setFeedback({
+        kind: "error",
+        message: res.error ?? "Não foi possível eliminar a ferramenta.",
+      });
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6 pb-12">
       {/* Header */}
@@ -70,6 +245,12 @@ export function ToolsView({ initialTools }: { initialTools: WorkshopTool[] }) {
             Inventário de maquinaria de precisão, pistolas de calor, lâmpadas de inspeção ótica e plotters de corte.
           </p>
         </div>
+        {canManageTools && (
+          <Button variant="primary" size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            <span>Nova Ferramenta</span>
+          </Button>
+        )}
       </div>
 
       {/* KPI Cards */}
@@ -235,54 +416,330 @@ export function ToolsView({ initialTools }: { initialTools: WorkshopTool[] }) {
                 </div>
               </div>
 
-              {tool.status !== "manutencao" && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={togglingId === tool.id}
-                  className="w-full bg-[#15191a] text-[#a9adae]"
-                  onClick={() => {
-                    setTogglingId(tool.id);
-                    setFeedback(null);
-                    const next = tool.status === "disponivel" ? "em_uso" : "disponivel";
-                    startTransition(async () => {
-                      const res = await setToolStatusAction(tool.id, next);
-                      if (res.ok) {
-                        setTools((prev) =>
-                          prev.map((t) =>
-                            t.id === tool.id
-                              ? { ...t, status: next, assignedTo: next === "disponivel" ? undefined : t.assignedTo }
-                              : t
-                          )
-                        );
-                        setFeedback({
-                          kind: "status",
-                          message: `Estado de ${tool.name} atualizado para ${toolStatusLabel(next)}.`,
-                        });
-                      } else {
-                        setFeedback({
-                          kind: "error",
-                          message: res.error ?? "Não foi possível atualizar a ferramenta.",
-                        });
-                      }
-                      setTogglingId(null);
-                    });
-                  }}
-                >
-                  <ArrowLeftRight className="h-3.5 w-3.5 mr-1" />
-                  <span>
-                    {togglingId === tool.id
-                      ? "A atualizar…"
-                      : tool.status === "disponivel"
-                        ? "Marcar em Utilização"
-                        : "Devolver à Bancada"}
-                  </span>
-                </Button>
+              {canManageTools && (
+                confirmDeleteId === tool.id ? (
+                  <div className="flex flex-col gap-2 rounded-md bg-[#2b1616] border border-[#f05a50]/30 p-3">
+                    <span className="text-xs font-semibold text-[#f05a50]">
+                      Eliminar {tool.name}? Esta ação não pode ser revertida.
+                    </span>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={deletingId === tool.id}
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        <span>Cancelar</span>
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={deletingId === tool.id}
+                        onClick={() => handleDelete(tool)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{deletingId === tool.id ? "A eliminar…" : "Confirmar"}</span>
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Editar ferramenta"
+                        onClick={() => openEdit(tool)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Eliminar ferramenta"
+                        onClick={() => setConfirmDeleteId(tool.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    {tool.status !== "manutencao" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={togglingId === tool.id}
+                        className="w-full bg-[#15191a] text-[#a9adae]"
+                        onClick={() => {
+                          setTogglingId(tool.id);
+                          setFeedback(null);
+                          const next = tool.status === "disponivel" ? "em_uso" : "disponivel";
+                          startTransition(async () => {
+                            const res = await setToolStatusAction(tool.id, next);
+                            if (res.ok) {
+                              setTools((prev) =>
+                                prev.map((t) =>
+                                  t.id === tool.id
+                                    ? { ...t, status: next, assignedTo: next === "disponivel" ? undefined : t.assignedTo }
+                                    : t
+                                )
+                              );
+                              setFeedback({
+                                kind: "status",
+                                message: `Estado de ${tool.name} atualizado para ${toolStatusLabel(next)}.`,
+                              });
+                            } else {
+                              setFeedback({
+                                kind: "error",
+                                message: res.error ?? "Não foi possível atualizar a ferramenta.",
+                              });
+                            }
+                            setTogglingId(null);
+                          });
+                        }}
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5 mr-1" />
+                        <span>
+                          {togglingId === tool.id
+                            ? "A atualizar…"
+                            : tool.status === "disponivel"
+                              ? "Marcar em Utilização"
+                              : "Devolver à Bancada"}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+                )
               )}
             </div>
           </Card>
         ))}
       </div>
+
+      {/* Modal criar/editar */}
+      {formOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingTool ? "Editar ferramenta" : "Nova ferramenta"}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[16px] bg-[#0c0f10] border border-white/[0.08] shadow-2xl"
+          >
+            <div className="flex items-center justify-between p-5 border-b border-white/[0.08]">
+              <div className="flex flex-col">
+                <span className="text-sm font-bold text-[#f1ede5]">
+                  {editingTool ? "Editar Ferramenta" : "Nova Ferramenta"}
+                </span>
+                <span className="text-xs text-[#a9adae]">
+                  {editingTool
+                    ? editingTool.name
+                    : "Regista um novo equipamento no inventário."}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={closeForm}
+                className="p-1.5 rounded-md text-[#8a9092] hover:text-[#f1ede5] hover:bg-white/[0.06]"
+                aria-label="Fechar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <label htmlFor="tool-name" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Nome
+                  </label>
+                  <input
+                    id="tool-name"
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setField("name", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-category" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Categoria
+                  </label>
+                  <select
+                    id="tool-category"
+                    value={form.category}
+                    onChange={(e) => setField("category", e.target.value as WorkshopTool["category"])}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] outline-none px-3"
+                  >
+                    {CATEGORY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-status" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Estado
+                  </label>
+                  <select
+                    id="tool-status"
+                    value={form.status}
+                    onChange={(e) => setField("status", e.target.value as WorkshopTool["status"])}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] outline-none px-3"
+                  >
+                    {STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-brand" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Marca
+                  </label>
+                  <input
+                    id="tool-brand"
+                    type="text"
+                    required
+                    value={form.brand}
+                    onChange={(e) => setField("brand", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-model" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Modelo
+                  </label>
+                  <input
+                    id="tool-model"
+                    type="text"
+                    required
+                    value={form.model}
+                    onChange={(e) => setField("model", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-serial" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Nº de série
+                  </label>
+                  <input
+                    id="tool-serial"
+                    type="text"
+                    required
+                    value={form.serialNumber}
+                    onChange={(e) => setField("serialNumber", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3 font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <label htmlFor="tool-location" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Localização
+                  </label>
+                  <input
+                    id="tool-location"
+                    type="text"
+                    required
+                    value={form.location}
+                    onChange={(e) => setField("location", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-assigned" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Atribuída a
+                  </label>
+                  <input
+                    id="tool-assigned"
+                    type="text"
+                    value={form.assignedTo}
+                    onChange={(e) => setField("assignedTo", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-qr" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    QR Code
+                  </label>
+                  <input
+                    id="tool-qr"
+                    type="text"
+                    value={form.qrCode}
+                    onChange={(e) => setField("qrCode", e.target.value)}
+                    placeholder="Gerado automaticamente"
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] placeholder-[#8a9092] outline-none px-3 font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-last" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Última manutenção
+                  </label>
+                  <input
+                    id="tool-last"
+                    type="date"
+                    value={form.lastMaintenance}
+                    onChange={(e) => setField("lastMaintenance", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] outline-none px-3 font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tool-next" className="text-[11px] uppercase font-bold tracking-wider text-[#d3a548]">
+                    Próxima manutenção
+                  </label>
+                  <input
+                    id="tool-next"
+                    type="date"
+                    value={form.nextMaintenance}
+                    onChange={(e) => setField("nextMaintenance", e.target.value)}
+                    className="h-10 w-full rounded-md bg-[#101314] border border-white/[0.08] focus:border-[#d3a548] text-xs text-[#f1ede5] outline-none px-3 font-mono"
+                  />
+                </div>
+              </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="rounded-md bg-[#2b1616] border border-[#c96a6a]/40 px-3 py-2 text-xs text-[#c96a6a]"
+                >
+                  {formError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={closeForm}
+                  disabled={submitting}
+                >
+                  <span>Cancelar</span>
+                </Button>
+                <Button type="submit" variant="primary" size="sm" disabled={submitting}>
+                  <span>
+                    {submitting
+                      ? "A guardar…"
+                      : editingTool
+                        ? "Guardar Alterações"
+                        : "Criar Ferramenta"}
+                  </span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

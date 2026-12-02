@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Check, Pencil, Plus, Truck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Pencil, Plus, Power, RotateCcw, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,10 +12,11 @@ import type {
   SupplierService,
 } from "@/domains/pricing/types";
 import type { SupplierRecord } from "@/server/pricing";
-import type {
-  SaveKitInput,
-  SaveSupplierInput,
-  SaveSupplierServiceInput,
+import {
+  setSupplierActiveAction,
+  type SaveKitInput,
+  type SaveSupplierInput,
+  type SaveSupplierServiceInput,
 } from "@/app/actions/pricing";
 import { formatCurrency } from "@/lib/formatting";
 import {
@@ -86,6 +88,31 @@ export function KitsSuppliersTab({
   );
 
   const [savedSuppliers, setSavedSuppliers] = useState<SupplierRecord[]>([]);
+  const [togglingSupplierId, setTogglingSupplierId] = useState<string | null>(
+    null
+  );
+
+  const router = useRouter();
+
+  const handleToggleSupplier = async (supplier: SupplierRecord) => {
+    const nextActive = supplier.active === false;
+    setTogglingSupplierId(supplier.id);
+    const result = await setSupplierActiveAction(supplier.id, nextActive);
+    setTogglingSupplierId(null);
+    if (!result.ok) {
+      setFeedback({ tone: "error", text: result.error });
+      return;
+    }
+    setSavedSuppliers((prev) => {
+      const filtered = prev.filter((item) => item.id !== supplier.id);
+      return [...filtered, { ...supplier, active: nextActive }];
+    });
+    setFeedback({
+      tone: "success",
+      text: nextActive ? "Fornecedor reativado." : "Fornecedor desativado.",
+    });
+    router.refresh();
+  };
 
   const suppliers = useMemo(() => {
     const embedded =
@@ -111,6 +138,7 @@ export function KitsSuppliersTab({
           phone: null,
           email: null,
           notes: null,
+          active: true,
         });
       }
     }
@@ -297,9 +325,19 @@ export function KitsSuppliersTab({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-0.5 min-w-0">
-                      <span className="text-xs font-bold text-[#f1ede5]">
-                        {supplier.name}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#f1ede5]">
+                          {supplier.name}
+                        </span>
+                        {supplier.active === false && (
+                          <Badge
+                            variant="default"
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            Inativo
+                          </Badge>
+                        )}
+                      </div>
                       {(supplier.phone || supplier.email) && (
                         <span className="text-[11px] text-[#a9adae]">
                           {[supplier.phone, supplier.email]
@@ -313,17 +351,39 @@ export function KitsSuppliersTab({
                         </span>
                       )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setEditingSupplier(supplier);
-                        setSupplierModalOpen(true);
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span>Editar fornecedor</span>
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingSupplier(supplier);
+                          setSupplierModalOpen(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Editar fornecedor</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleToggleSupplier(supplier)}
+                        disabled={togglingSupplierId === supplier.id}
+                        aria-label={
+                          supplier.active === false
+                            ? `Reativar fornecedor ${supplier.name}`
+                            : `Desativar fornecedor ${supplier.name}`
+                        }
+                      >
+                        {supplier.active === false ? (
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        ) : (
+                          <Power className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {supplier.active === false ? "Reativar" : "Desativar"}
+                        </span>
+                      </Button>
+                    </div>
                   </div>
                   {services.length === 0 ? (
                     <span className="text-[11px] text-[#8a9092]">
@@ -427,6 +487,7 @@ export function KitsSuppliersTab({
                   phone: input.phone ?? null,
                   email: input.email ?? null,
                   notes: input.notes ?? null,
+                  active: editingSupplier?.active ?? true,
                 };
                 const filtered = prev.filter((item) => item.id !== result.id);
                 return [...filtered, updated];

@@ -996,6 +996,47 @@ export async function markPurchaseOrderSent(
   }
 }
 
+export async function deleteMaterial(
+  organizationId: string,
+  materialId: string
+): Promise<void> {
+  assertOrganizationId(organizationId);
+  assertUuid(materialId, "Material");
+  try {
+    const { rowCount } = await getDb().query(
+      `DELETE FROM materials WHERE id = $1 AND organization_id = $2`,
+      [materialId, organizationId]
+    );
+    if (rowCount === 0) {
+      throw new Error("Material não encontrado.");
+    }
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") {
+      throw new Error(
+        "Este material tem movimentos, usos ou linhas de custo associados e não pode ser eliminado."
+      );
+    }
+    throw e;
+  }
+}
+
+export async function cancelPurchaseOrder(
+  organizationId: string,
+  orderId: string
+): Promise<void> {
+  assertOrganizationId(organizationId);
+  assertUuid(orderId, "Encomenda");
+  const { rowCount } = await getDb().query(
+    `UPDATE purchase_orders
+     SET status = 'cancelled'
+     WHERE id = $1 AND organization_id = $2 AND status IN ('draft','sent')`,
+    [orderId, organizationId]
+  );
+  if (rowCount === 0) {
+    throw new Error("Encomenda não encontrada ou já não pode ser cancelada.");
+  }
+}
+
 export async function receivePurchaseOrder(
   organizationId: string,
   orderId: string,

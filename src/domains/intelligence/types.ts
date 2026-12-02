@@ -72,4 +72,5 @@ export interface FinishPreset {
   /** Granulação do flocado (0-3) */
   flakeScale?: number;
   sku?: string;
+  active?: boolean;
 }

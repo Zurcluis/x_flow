@@ -3,8 +3,10 @@ import {
   addCivilDays,
   civilDateKey,
   civilDateFromKey,
+  itemCoversDay,
   parseDateKey,
   postgresDateKey,
+  resolveInclusiveDaySpan,
   startOfCivilWeek,
   workshopDateKey,
   workshopIsoFromWallTime,
@@ -64,5 +66,26 @@ describe("calendar datetime", () => {
     expect(civilDateKey(saturday)).toBe("2026-10-17");
     expect(civilDateKey(addCivilDays(saturday, 1))).toBe("2026-10-18");
     expect(civilDateKey(startOfCivilWeek(saturday))).toBe("2026-10-12");
+  });
+
+  it("preenche todos os dias entre a data de início e a data de fim (ex: dia 1 a dia 5)", () => {
+    const startIso = workshopIsoFromWallTime("2026-12-01", "09:00")!;
+    const endIso = workshopIsoFromWallTime("2026-12-05", "18:00")!;
+    expect(resolveInclusiveDaySpan(startIso, endIso, "2026-12-01")).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-05",
+    });
+    for (const day of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]) {
+      expect(itemCoversDay(startIso, endIso, "2026-12-01", day)).toBe(true);
+    }
+    expect(itemCoversDay(startIso, endIso, "2026-12-01", "2026-12-06")).toBe(false);
+
+    // Evento de dia inteiro de 1 a 5 (fim exclusivo às 00:00 de dia 6)
+    const allDayStart = workshopIsoFromWallTime("2026-12-01", "00:00")!;
+    const allDayEnd = workshopIsoFromWallTime("2026-12-06", "00:00")!;
+    expect(resolveInclusiveDaySpan(allDayStart, allDayEnd, "2026-12-01", true)).toEqual({
+      startKey: "2026-12-01",
+      endKey: "2026-12-05",
+    });
   });
 });

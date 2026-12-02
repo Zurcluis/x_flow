@@ -157,6 +157,7 @@ function mapVehicle(row: Row, owner?: Row): Vehicle {
     fuelType: (row.fuel_type as FuelType) ?? undefined,
     notes: (row.notes as string) ?? undefined,
     photoUrl: (row.photo_url as string) ?? undefined,
+    status: row.status === "archived" ? "archived" : "active",
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     currentOwner:
@@ -171,6 +172,24 @@ function mapVehicle(row: Row, owner?: Row): Vehicle {
   };
 }
 
+export async function setVehicleArchived(
+  organizationId: string,
+  vehicleId: string,
+  archived: boolean
+): Promise<void> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(vehicleId, "Viatura");
+  const { rowCount } = await getDb().query(
+    `UPDATE vehicles
+     SET status = $3, updated_at = NOW()
+     WHERE id = $1 AND organization_id = $2`,
+    [vehicleId, organizationId, archived ? "archived" : "active"]
+  );
+  if (!rowCount) {
+    throw new VehicleValidationError("Viatura não encontrada.");
+  }
+}
+
 const OWNER_JOIN = `
   LEFT JOIN LATERAL (
     SELECT c.id AS customer_id, c.name AS customer_name, c.type AS customer_type, l.started_at
@@ -180,12 +199,16 @@ const OWNER_JOIN = `
     LIMIT 1
   ) own ON TRUE`;
 
-export async function listVehicles(organizationId: string): Promise<Vehicle[]> {
+export async function listVehicles(
+  organizationId: string,
+  options: { includeArchived?: boolean } = {}
+): Promise<Vehicle[]> {
   assertUuid(organizationId, "Organização");
   const { rows } = await getDb().query<Row>(
     `SELECT v.*, own.customer_id, own.customer_name, own.customer_type, own.started_at
      FROM vehicles v ${OWNER_JOIN}
      WHERE v.organization_id = $1
+       ${options.includeArchived ? "" : "AND v.status <> 'archived'"}
      ORDER BY v.created_at DESC`,
     [organizationId]
   );

@@ -69,21 +69,21 @@ export function buildDecember2026SeedPosts(): SeedSocialPostItem[] {
       gridOrder: 210,
       hook: "Qual é a diferença real entre proteger a pintura ou mudar a cor?",
       caption:
-        "Story simples sobre serviço: foto no nosso espaço a mostrar leques de amostras de película transparente PPF vs. vinil de cor + sondagem para os seguidores.",
-      scriptNotes: "Foto vertical 9:16 (amostras de cores no espaço X-Motion) + sticker de sondagem: PPF transparente ou Mudança de cor?",
+        "Story simples sobre serviço: comparação direta entre um trabalho real de Full PPF (Mercedes-AMG GT 63 S) e um trabalho real de Car Wrap (BMW M3 azul-violeta) + sondagem para os seguidores.",
+      scriptNotes: "Foto vertical 9:16 (Mercedes-AMG GT 63 S Full PPF vs. BMW M3 Car Wrap) + sticker de sondagem: PPF transparente ou Mudança de cor?",
       cta: "Responde na sondagem ou manda DM",
       mediaItems: [
         {
           id: "story-dec-01-ppf-vs-wrap",
           dataUrl: "/conteudos/stories-dezembro/01-ppf-vs-wrap.png",
           mimeType: "image/png",
-          alt: "Opção A (Escuro) · Amostras de cor no espaço X-Motion — Proteger a pintura ou mudar a cor?",
+          alt: "Opção A (Escuro) · Mercedes-AMG GT 63 S (Full PPF) vs. BMW M3 (Car Wrap) — frentes",
         },
         {
           id: "story-dec-01-ppf-vs-wrap-alt",
           dataUrl: "/conteudos/stories-dezembro/01-ppf-vs-wrap-alt.png",
           mimeType: "image/png",
-          alt: "Opção B (Claro) · Rolos e amostras no espaço — Proteger a origem ou estrear nova cor?",
+          alt: "Opção B (Claro) · Mercedes-AMG GT 63 S (Full PPF) vs. BMW M3 (Car Wrap) — traseiras",
         },
       ],
       ownerConsent: true,

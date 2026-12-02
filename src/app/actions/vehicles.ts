@@ -6,12 +6,13 @@ import {
   addVehicleNote,
   createVehicle,
   deleteVehicleNote,
+  setVehicleArchived,
   updateVehicle,
   VehicleCreateInput,
   VehicleValidationError,
 } from "@/server/vehicles";
 import { requireRole } from "@/server/auth";
-import { SCHEDULING_ROLES } from "@/lib/roles";
+import { MANAGEMENT_ROLES, SCHEDULING_ROLES } from "@/lib/roles";
 
 export type VehicleActionResult =
   | { ok: true; vehicle: Vehicle }
@@ -150,5 +151,44 @@ export async function deleteVehicleNoteAction(
     }
     console.error("Falha ao eliminar nota da viatura", e);
     return { ok: false, error: "Não foi possível eliminar a nota do passaporte." };
+  }
+}
+
+export type VehicleArchiveActionResult = { ok: true } | { ok: false; error: string };
+
+export async function archiveVehicleAction(
+  vehicleId: string
+): Promise<VehicleArchiveActionResult> {
+  const auth = await requireRole(MANAGEMENT_ROLES);
+  try {
+    await setVehicleArchived(auth.organizationId, vehicleId, true);
+    revalidatePath("/vehicles");
+    revalidatePath(`/vehicles/${vehicleId}`);
+    revalidatePath("/");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof VehicleValidationError) {
+      return { ok: false, error: e.message };
+    }
+    console.error("Falha ao arquivar viatura", e);
+    return { ok: false, error: "Não foi possível eliminar a viatura." };
+  }
+}
+
+export async function restoreVehicleAction(
+  vehicleId: string
+): Promise<VehicleArchiveActionResult> {
+  const auth = await requireRole(MANAGEMENT_ROLES);
+  try {
+    await setVehicleArchived(auth.organizationId, vehicleId, false);
+    revalidatePath("/vehicles");
+    revalidatePath(`/vehicles/${vehicleId}`);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof VehicleValidationError) {
+      return { ok: false, error: e.message };
+    }
+    console.error("Falha ao restaurar viatura", e);
+    return { ok: false, error: "Não foi possível restaurar a viatura." };
   }
 }

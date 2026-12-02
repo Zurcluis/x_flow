@@ -2,6 +2,7 @@ import type { Material } from "@/domains/materials/types";
 import type { CostLineUnit, QuoteCostLine, ServiceLine } from "./types";
 import { round2 } from "./engine";
 import { CHROME_DELETE_ITEMS } from "./chrome-delete";
+import { COMUNICACAO_VISUAL_FILMS } from "./comunicacao-visual";
 
 export type QuickMarginUnit = "per_hour" | "per_unit" | "flat";
 
@@ -21,6 +22,8 @@ export interface QuickServicePreset {
   marginUnit: QuickMarginUnit;
   suggestedMaterialId?: string;
   defaultHours?: number;
+  defaultMaterialQuantity?: number;
+  defaultMaterialUnit?: CostLineUnit;
 }
 
 export interface QuickCalculatorLine {
@@ -80,6 +83,39 @@ export interface QuickCalculatorPrefill {
   finalPriceBeforeVat: number;
   adjustReason: string;
   notes: string;
+}
+
+export type PackageTrack = "ppf" | "wrap";
+export type PackageTier = "best" | "better" | "good";
+
+export interface PackageTierLineSpec {
+  presetId: string;
+  serviceName?: string;
+  hours?: number;
+  materialId?: string;
+  materialQuantity?: number;
+  marginValue?: number;
+  marginUnit?: QuickMarginUnit;
+}
+
+export interface QuickPackageTemplate {
+  id: string;
+  track: PackageTrack;
+  tier: PackageTier;
+  badge: string;
+  title: string;
+  shortDescription: string;
+  turnaroundLabel: string;
+  whatsappScope: string;
+  includesValueStack: boolean;
+  lines: PackageTierLineSpec[];
+}
+
+export interface PackageTierComparisonItem {
+  template: QuickPackageTemplate;
+  lines: QuickCalculatorLine[];
+  result: QuickCalculatorResult;
+  isCustomized: boolean;
 }
 
 export const EXCEL_DEFAULT_FIXED_HOURLY_COST = 34.44;
@@ -152,9 +188,22 @@ export const CHROME_DELETE_SERVICE_PRESETS: QuickServicePreset[] = CHROME_DELETE
   })
 );
 
+export const COMUNICACAO_VISUAL_SERVICE_PRESETS: QuickServicePreset[] =
+  COMUNICACAO_VISUAL_FILMS.map((film) => ({
+    id: `comunicacao_visual:${film.id}`,
+    label: `Comunicação Visual · ${film.label} (${film.pricePerSqm} €/m²)`,
+    defaultMargin: film.pricePerSqm,
+    marginUnit: "per_unit" as QuickMarginUnit,
+    suggestedMaterialId: "none",
+    defaultHours: 0,
+    defaultMaterialQuantity: 1,
+    defaultMaterialUnit: "m2" as CostLineUnit,
+  }));
+
 export const ALL_SERVICE_PRESETS: QuickServicePreset[] = [
   ...XMOTION_SERVICE_PRESETS,
   ...CHROME_DELETE_SERVICE_PRESETS,
+  ...COMUNICACAO_VISUAL_SERVICE_PRESETS,
 ];
 
 export const MARGIN_UNIT_LABELS: Record<QuickMarginUnit, string> = {
@@ -214,9 +263,13 @@ export function createQuickLineFromPreset(
     hours: preset.defaultHours ?? 4,
     materialId: material.id,
     materialName: material.id === "none" ? "" : material.label,
-    materialUnit: material.unit,
+    materialUnit:
+      material.id === "none"
+        ? preset.defaultMaterialUnit ?? material.unit
+        : material.unit,
     materialUnitPrice: material.unitPrice,
-    materialQuantity: material.id === "none" ? 0 : 1,
+    materialQuantity:
+      material.id === "none" ? preset.defaultMaterialQuantity ?? 0 : 1,
     wasteRatePercent: 0,
     marginValue: preset.defaultMargin,
     marginUnit: preset.marginUnit,
@@ -509,4 +562,279 @@ export function decodeQuickCalculatorPrefill(
   } catch {
     return null;
   }
+}
+
+export const PACKAGE_TRACK_META: Record<
+  PackageTrack,
+  { label: string; subtitle: string }
+> = {
+  ppf: {
+    label: "Linha A · PPF (Proteção)",
+    subtitle: "Proteção de pintura em 200 microns: Integral, Pack Frontal ou Zonas de Desgaste.",
+  },
+  wrap: {
+    label: "Linha B · Cor & Presença",
+    subtitle: "Transformação estética e proteção: Color PPF, Car Wrap Integral ou Chrome Delete.",
+  },
+};
+
+export const XMOTION_PACKAGE_TEMPLATES: QuickPackageTemplate[] = [
+  {
+    id: "ppf_best",
+    track: "ppf",
+    tier: "best",
+    badge: "Cobertura total",
+    title: "PPF Integral X-Motion",
+    shortDescription:
+      "Todos os painéis pintados, óticas e espelhos, preparação técnica e desmontagem controlada.",
+    turnaroundLabel: "4 a 5 dias úteis",
+    whatsappScope:
+      "todos os painéis pintados (brilho ou mate), óticas e espelhos, preparação técnica, desmontagem controlada para ocultar contornos, Passaporte Digital e revisão aos 30 dias",
+    includesValueStack: true,
+    lines: [
+      {
+        presetId: "full_ppf",
+        serviceName: "PPF Integral X-Motion",
+        hours: 26,
+        materialId: "ppf_m2",
+        materialQuantity: 17,
+      },
+    ],
+  },
+  {
+    id: "ppf_better",
+    track: "ppf",
+    tier: "better",
+    badge: "Recomendado",
+    title: "PPF Pack Frontal Completo",
+    shortDescription:
+      "Para-choques, capô inteiro sem cortes, guarda-lamas, óticas e espelhos.",
+    turnaroundLabel: "2 dias úteis",
+    whatsappScope:
+      "para-choques dianteiro, capô inteiro sem linhas visíveis, guarda-lamas completos, óticas e espelhos, Passaporte Digital e revisão aos 30 dias",
+    includesValueStack: true,
+    lines: [
+      {
+        presetId: "ppf_m2",
+        serviceName: "PPF Pack Frontal Completo",
+        hours: 12,
+        materialId: "ppf_m2",
+        materialQuantity: 7,
+      },
+    ],
+  },
+  {
+    id: "ppf_good",
+    track: "ppf",
+    tier: "good",
+    badge: "Essencial",
+    title: "PPF Zonas de Desgaste",
+    shortDescription:
+      "Para-choques dianteiro ou pontos críticos (saias, conchas, óticas e bagageira).",
+    turnaroundLabel: "1 dia útil",
+    whatsappScope:
+      "pontos críticos de impacto (para-choques dianteiro ou saias laterais, conchas das portas, óticas e soleira da bagageira)",
+    includesValueStack: false,
+    lines: [
+      {
+        presetId: "ppf_m2",
+        serviceName: "PPF Zonas de Desgaste",
+        hours: 4,
+        materialId: "ppf_m2",
+        materialQuantity: 2.5,
+      },
+    ],
+  },
+  {
+    id: "wrap_best",
+    track: "wrap",
+    tier: "best",
+    badge: "Cor + Proteção",
+    title: "Color PPF Integral",
+    shortDescription:
+      "Película pigmentada em toda a carroçaria com resistência física superior ao vinil.",
+    turnaroundLabel: "5 dias úteis",
+    whatsappScope:
+      "película pigmentada em toda a carroçaria com resistência mecânica de PPF (brilho ou acetinado), preparação técnica, Passaporte Digital e revisão aos 30 dias",
+    includesValueStack: true,
+    lines: [
+      {
+        presetId: "full_ppf",
+        serviceName: "Color PPF Integral",
+        hours: 28,
+        materialId: "full_ppf",
+        materialQuantity: 18,
+      },
+    ],
+  },
+  {
+    id: "wrap_better",
+    track: "wrap",
+    tier: "better",
+    badge: "Recomendado",
+    title: "Car Wrap Integral",
+    shortDescription:
+      "Mudança integral de cor em vinil cast, preparação da base e contornos limpos.",
+    turnaroundLabel: "4 a 5 dias úteis",
+    whatsappScope:
+      "mudança integral de cor em vinil cast, preparação técnica, desmontagem controlada nos contornos, Passaporte Digital e revisão aos 30 dias",
+    includesValueStack: true,
+    lines: [
+      {
+        presetId: "car_wrapping",
+        serviceName: "Car Wrap Integral",
+        hours: 22,
+        materialId: "avery",
+        materialQuantity: 18,
+      },
+    ],
+  },
+  {
+    id: "wrap_good",
+    track: "wrap",
+    tier: "good",
+    badge: "Entrada",
+    title: "Pack Presença & Detalhes",
+    shortDescription:
+      "Chrome Delete completo (6 zonas da tabela oficial; emblemas à parte).",
+    turnaroundLabel: "1 dia útil",
+    whatsappScope:
+      "Chrome Delete completo (frisos das janelas, embaladeiras, grelha, para-choques dianteiro/traseiro e puxadores; emblemas à parte)",
+    includesValueStack: false,
+    lines: CHROME_DELETE_ITEMS.map((item) => ({
+      presetId: `chrome_delete:${item.id}`,
+      hours: 0,
+    })),
+  },
+];
+
+export function buildPackageLines(
+  template: QuickPackageTemplate,
+  options?: {
+    defaultWasteRate?: number;
+    materialOptions?: QuickMaterialOption[];
+    idPrefix?: string;
+  }
+): QuickCalculatorLine[] {
+  const materialOptions = options?.materialOptions ?? XMOTION_MATERIAL_PRESETS;
+  const defaultWasteRate = safeNonNegative(options?.defaultWasteRate ?? 0);
+  const idPrefix = options?.idPrefix ?? template.id;
+
+  return template.lines.map((spec, index) => {
+    const base = createQuickLineFromPreset(
+      spec.presetId,
+      `${idPrefix}-line-${index + 1}`,
+      materialOptions
+    );
+    const overriddenMaterial = spec.materialId
+      ? materialOptions.find((item) => item.id === spec.materialId)
+      : undefined;
+
+    const resolvedMaterialId = overriddenMaterial ? overriddenMaterial.id : base.materialId;
+    const hasMaterial = resolvedMaterialId !== "none";
+
+    return {
+      ...base,
+      serviceName: spec.serviceName ?? base.serviceName,
+      hours: spec.hours ?? base.hours,
+      materialId: resolvedMaterialId,
+      materialName: overriddenMaterial
+        ? hasMaterial
+          ? overriddenMaterial.label
+          : ""
+        : base.materialName,
+      materialUnit: overriddenMaterial ? overriddenMaterial.unit : base.materialUnit,
+      materialUnitPrice: overriddenMaterial
+        ? overriddenMaterial.unitPrice
+        : base.materialUnitPrice,
+      materialQuantity:
+        spec.materialQuantity ?? (hasMaterial ? base.materialQuantity : 0),
+      wasteRatePercent: hasMaterial ? defaultWasteRate : 0,
+      marginValue: spec.marginValue ?? base.marginValue,
+      marginUnit: spec.marginUnit ?? base.marginUnit,
+    };
+  });
+}
+
+const TIER_ORDER: Record<PackageTier, number> = {
+  best: 0,
+  better: 1,
+  good: 2,
+};
+
+export function calculatePackageTrackComparison(
+  track: PackageTrack,
+  params: {
+    fixedHourlyCost: number;
+    vatRate: number;
+    discountRate: number;
+    defaultWasteRate?: number;
+    materialOptions?: QuickMaterialOption[];
+    activePackageId?: string | null;
+    activeCalculatorResult?: QuickCalculatorResult | null;
+  }
+): PackageTierComparisonItem[] {
+  return XMOTION_PACKAGE_TEMPLATES.filter((item) => item.track === track)
+    .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])
+    .map((template) => {
+      const lines = buildPackageLines(template, {
+        defaultWasteRate: params.defaultWasteRate,
+        materialOptions: params.materialOptions,
+      });
+      const isCustomized = Boolean(
+        params.activePackageId === template.id && params.activeCalculatorResult
+      );
+      const result =
+        isCustomized && params.activeCalculatorResult
+          ? params.activeCalculatorResult
+          : calculateQuickQuote({
+              fixedHourlyCost: params.fixedHourlyCost,
+              vatRate: params.vatRate,
+              discountRate: params.discountRate,
+              lines,
+            });
+      return {
+        template,
+        lines,
+        result,
+        isCustomized,
+      };
+    });
+}
+
+export function formatGoodBetterBestWhatsAppText(params: {
+  track: PackageTrack;
+  tiers: PackageTierComparisonItem[];
+  clientName?: string;
+  vehicleLabel?: string;
+}): string {
+  const client = params.clientName?.trim();
+  const vehicle = params.vehicleLabel?.trim() || "o teu carro";
+  const greeting = client
+    ? `${client}, já estive a analisar ${vehicle} para o que procuras.`
+    : `Já estive a analisar ${vehicle} para o que procuras.`;
+
+  const optionBlocks = params.tiers.map((item, idx) => {
+    const tag =
+      item.template.tier === "better" ? " (Recomendado)" : "";
+    return [
+      `${idx + 1}. ${item.template.title}${tag} — ${formatEur(item.result.finalPriceWithVat)} c/ IVA (${formatEur(item.result.finalPriceBeforeVat)} s/ IVA)`,
+      `Inclui ${item.template.whatsappScope}. Prazo previsto: ${item.template.turnaroundLabel}.`,
+    ].join("\n");
+  });
+
+  const closing =
+    params.track === "ppf"
+      ? "Qual destas três opções faz mais sentido para ti? Se quiseres, combinamos 15 minutos no nosso espaço em Barcelos para veres a película ao vivo."
+      : "Qual destas três opções faz mais sentido para ti? Se quiseres, combinamos 15 minutos no nosso espaço em Barcelos para veres as amostras reais ao vivo.";
+
+  return [
+    greeting,
+    "No nosso espaço em Barcelos tens três opções claras:",
+    "",
+    ...optionBlocks.flatMap((block) => [block, ""]),
+    closing,
+  ]
+    .join("\n")
+    .trim();
 }

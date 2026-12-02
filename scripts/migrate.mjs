@@ -407,6 +407,150 @@ if (!(await hasTable("website_cms_configs")) || !(await hasTable("website_cms_as
   console.log("20260828000036 já aplicada.");
 }
 
+// 000037 — Google Calendar Sync (calendar_sync_accounts + external_calendar_links + external_calendar_events)
+if (
+  !(await hasTable("calendar_sync_accounts")) ||
+  !(await hasTable("external_calendar_links")) ||
+  !(await hasTable("external_calendar_events"))
+) {
+  const migration37 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000037_google_calendar_sync.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration37);
+  console.log("OK: 20260828000037");
+} else {
+  console.log("20260828000037 já aplicada.");
+}
+
+// 000038 — Google Calendar: watch tempo real + campos completos (cor, recorrência, convidados, lembretes, Meet)
+if (
+  !(await hasColumn("calendar_sync_accounts", "watch_channel_id")) ||
+  !(await hasColumn("appointments", "recurrence_rule")) ||
+  !(await hasColumn("external_calendar_events", "recurrence_rule"))
+) {
+  const migration38 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000038_calendar_realtime_and_google_features.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration38);
+  console.log("OK: 20260828000038");
+} else {
+  console.log("20260828000038 já aplicada.");
+}
+
+// 000039 — Finanças: transfer_to_account_id em transactions e bank_account_id em recurring_rules
+if (
+  !(await hasColumn("transactions", "transfer_to_account_id")) ||
+  !(await hasColumn("recurring_rules", "bank_account_id"))
+) {
+  const migration39 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000039_finance_accounts_and_transfers.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration39);
+  console.log("OK: 20260828000039");
+} else {
+  console.log("20260828000039 já aplicada.");
+}
+
+// 000040 — Finanças: ligação de movimentos a cliente, viatura, calendário e serviço
+if (
+  !(await hasColumn("transactions", "customer_id")) ||
+  !(await hasColumn("transactions", "vehicle_id")) ||
+  !(await hasColumn("transactions", "appointment_id")) ||
+  !(await hasColumn("transactions", "service_category")) ||
+  !(await hasColumn("transactions", "job_title"))
+) {
+  const migration40 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000040_finance_job_calendar_link.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration40);
+  console.log("OK: 20260828000040");
+} else {
+  console.log("20260828000040 já aplicada.");
+}
+
+// 000041 — Finanças: ligação de estornos ao movimento original
+if (!(await hasColumn("transactions", "reversal_of_id"))) {
+  const migration41 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000041_finance_reversal_link.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration41);
+  console.log("OK: 20260828000041");
+} else {
+  console.log("20260828000041 já aplicada.");
+}
+
+// 000042 — Finanças: edição de metadados de movimentos manuais (auditoria)
+if (!(await hasColumn("transactions", "updated_at"))) {
+  const migration42 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000042_finance_transaction_metadata_edit.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration42);
+  console.log("OK: 20260828000042");
+} else {
+  console.log("20260828000042 já aplicada.");
+}
+
+// 000043 — autenticação por sessão numa única consulta (performance)
+const hasAuthContextFn =
+  (
+    await client.query(
+      `SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public' AND p.proname = 'auth_context_from_token' LIMIT 1`
+    )
+  ).rowCount > 0;
+if (!hasAuthContextFn) {
+  const migration43 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000043_auth_context_query.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration43);
+  console.log("OK: 20260828000043");
+} else {
+  console.log("20260828000043 já aplicada.");
+}
+
+// 000044 — viaturas (arquivar) e ferramentas (CRUD)
+if (!(await hasColumn("vehicles", "status"))) {
+  const migration44 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000044_tools_vehicles_edit_delete.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration44);
+  console.log("OK: 20260828000044");
+} else {
+  console.log("20260828000044 já aplicada.");
+}
+
+// 000045 — categorias de movimentos (desativar)
+if (!(await hasColumn("transaction_categories", "active"))) {
+  const migration45 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000045_finance_category_admin.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration45);
+  console.log("OK: 20260828000045");
+} else {
+  console.log("20260828000045 já aplicada.");
+}
+
+// 000046 — fornecedores com estado ativo/inativo
+if (!(await hasColumn("suppliers", "active"))) {
+  const migration46 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000046_suppliers_active.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration46);
+  console.log("OK: 20260828000046");
+} else {
+  console.log("20260828000046 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

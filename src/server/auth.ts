@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import {
   createHash,
   randomBytes,
@@ -298,97 +299,34 @@ function getDummyPasswordHash(): Promise<string> {
   return dummyHashPromise;
 }
 
-async function resolveSessionByToken(
-  token: string
-): Promise<{ profileId: string; organizationId: string; sessionId: string } | null> {
-  const tokenHash = hashSessionToken(token);
-  const client = await getDb().connect();
-  let tainted = false;
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT set_config('app.session_token_hash', $1, true)", [tokenHash]);
-    const { rows } = await client.query<{
-      id: string;
-      profile_id: string;
-      organization_id: string;
-    }>(
-      `SELECT id, profile_id, organization_id FROM auth_sessions
-       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
-      [tokenHash]
-    );
-    await client.query("COMMIT");
-    const row = rows[0];
-    if (!row) return null;
-    return {
-      profileId: row.profile_id,
-      organizationId: row.organization_id,
-      sessionId: row.id,
-    };
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {
-      tainted = true;
-    });
-    throw err;
-  } finally {
-    client.release(tainted);
-  }
-}
-
-async function loadAuthContext(
-  profileId: string,
-  organizationId: string
-): Promise<AuthContext | null> {
-  const client = await getDb().connect();
-  let tainted = false;
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT set_config('app.current_profile_id', $1, true)", [profileId]);
-    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
-      organizationId,
-    ]);
-    const { rows } = await client.query<{
-      profile_id: string;
-      name: string;
-      email: string;
-      role: string;
-      must_change_password: boolean;
-    }>(
-      `SELECT p.id AS profile_id, p.name, p.email, m.role, p.must_change_password
-       FROM profiles p
-       JOIN organization_memberships m ON m.profile_id = p.id
-       WHERE p.id = $1 AND m.organization_id = $2 AND m.status = 'active'
-       LIMIT 1`,
-      [profileId, organizationId]
-    );
-    await client.query("COMMIT");
-    if (rows.length === 0) return null;
-    const r = rows[0];
-    return {
-      profileId: r.profile_id,
-      name: r.name,
-      email: r.email,
-      role: r.role as OrganizationRole,
-      organizationId,
-      mustChangePassword: Boolean(r.must_change_password),
-    };
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {
-      tainted = true;
-    });
-    throw err;
-  } finally {
-    client.release(tainted);
-  }
-}
-
-export async function getOptionalAuth(): Promise<AuthContext | null> {
+export const getOptionalAuth = cache(async (): Promise<AuthContext | null> => {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const session = await resolveSessionByToken(token);
-  if (!session) return null;
-  return loadAuthContext(session.profileId, session.organizationId);
-}
+  const tokenHash = hashSessionToken(token);
+  const { rows } = await getDb().query<{
+    profile_id: string;
+    organization_id: string;
+    name: string;
+    email: string;
+    role: string;
+    must_change_password: boolean;
+  }>(
+    `SELECT profile_id, organization_id, name, email, role, must_change_password
+     FROM public.auth_context_from_token($1)`,
+    [tokenHash]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    profileId: String(row.profile_id),
+    name: row.name,
+    email: row.email,
+    role: row.role as OrganizationRole,
+    organizationId: String(row.organization_id),
+    mustChangePassword: Boolean(row.must_change_password),
+  };
+});
 
 export async function requireAuth(): Promise<AuthContext> {
   const auth = await getOptionalAuth();

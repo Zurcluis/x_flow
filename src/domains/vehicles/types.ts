@@ -109,6 +109,7 @@ export interface Vehicle {
   fuelType?: FuelType;
   notes?: string;
   photoUrl?: string;
+  status?: "active" | "archived";
   createdAt: string;
   updatedAt: string;
   // Current owner link info

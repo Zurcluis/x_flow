@@ -200,3 +200,58 @@ export function durationHoursBetween(startIso?: string, endIso?: string): number
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
   return Math.round(((end - start) / 3600000) * 100) / 100;
 }
+
+export function resolveInclusiveDaySpan(
+  startIso: string | undefined,
+  endIso: string | undefined,
+  fallbackDate: string,
+  allDay = false
+): { startKey: string; endKey: string } {
+  const parsedStart = startIso ? new Date(startIso) : null;
+  const startKey =
+    parsedStart && !Number.isNaN(parsedStart.getTime())
+      ? workshopDateKey(parsedStart)
+      : fallbackDate;
+
+  if (!endIso) {
+    return { startKey, endKey: startKey };
+  }
+  const parsedEnd = new Date(endIso);
+  if (Number.isNaN(parsedEnd.getTime())) {
+    return { startKey, endKey: startKey };
+  }
+
+  let endKey: string;
+  if (allDay) {
+    // Eventos de dia inteiro têm fim exclusivo às 00:00 do dia seguinte
+    endKey = workshopDateKey(new Date(parsedEnd.getTime() - 1));
+  } else {
+    const rawEndKey = workshopDateKey(parsedEnd);
+    const endTime = workshopTime(parsedEnd);
+    endKey =
+      endTime === "00:00" && rawEndKey > startKey
+        ? workshopDateKey(new Date(parsedEnd.getTime() - 1))
+        : rawEndKey;
+  }
+
+  return {
+    startKey,
+    endKey: endKey >= startKey ? endKey : startKey,
+  };
+}
+
+export function itemCoversDay(
+  startIso: string | undefined,
+  endIso: string | undefined,
+  fallbackDate: string,
+  dayKey: string,
+  allDay = false
+): boolean {
+  const { startKey, endKey } = resolveInclusiveDaySpan(
+    startIso,
+    endIso,
+    fallbackDate,
+    allDay
+  );
+  return dayKey >= startKey && dayKey <= endKey;
+}

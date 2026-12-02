@@ -17,9 +17,10 @@ import { formatCurrency } from "@/lib/formatting";
 interface CustomerCardProps {
   customer: Customer;
   showFinancials?: boolean;
+  actions?: React.ReactNode;
 }
 
-export function CustomerCard({ customer, showFinancials = false }: CustomerCardProps) {
+export function CustomerCard({ customer, showFinancials = false, actions }: CustomerCardProps) {
   const isBusiness = customer.type === "business";
 
   return (
@@ -129,6 +130,12 @@ export function CustomerCard({ customer, showFinancials = false }: CustomerCardP
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
+
+      {actions && (
+        <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-white/[0.04]">
+          {actions}
+        </div>
+      )}
     </Card>
   );
 }

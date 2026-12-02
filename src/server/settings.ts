@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getDb } from "@/lib/db";
 import { sanitizeHttpUrl } from "@/lib/safe-url";
 
@@ -17,7 +18,7 @@ const DEFAULT_SETTINGS: OrganizationSettings = {
   sidebarVisibleItems: [],
 };
 
-export async function getOrganizationSettings(
+export const getOrganizationSettings = cache(async function getOrganizationSettings(
   organizationId: string
 ): Promise<OrganizationSettings> {
   const { rows } = await getDb().query<{
@@ -46,7 +47,7 @@ export async function getOrganizationSettings(
     depositFixedAmountCents: row.deposit_fixed_amount_cents != null ? Number(row.deposit_fixed_amount_cents) : null,
     sidebarVisibleItems: Array.isArray(row.sidebar_visible_items) ? row.sidebar_visible_items : [],
   };
-}
+});
 
 export async function updateOrganizationSettings(
   organizationId: string,

@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   Check,
@@ -26,7 +28,10 @@ import {
   FORMULA_LABELS,
   round2,
 } from "@/domains/pricing/engine";
-import type { PublishFormulaInput } from "@/app/actions/pricing";
+import {
+  archiveFormulaAction,
+  type PublishFormulaInput,
+} from "@/app/actions/pricing";
 import { formatCurrency } from "@/lib/formatting";
 import { cn } from "@/lib/utils";
 import {
@@ -130,10 +135,18 @@ export function FormulasTab({
   const [focus, setFocus] = useState<FormulaCardCode>("complete");
   const [effectiveFrom, setEffectiveFrom] = useState<string>(() => todayISO());
   const [publishing, setPublishing] = useState<FormulaCardCode | null>(null);
+  const [archiving, setArchiving] = useState<FormulaCardCode | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState<FormulaCardCode | null>(
+    null
+  );
+  const [formulaList, setFormulaList] =
+    useState<PricingFormulaSummary[]>(formulas);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     text: string;
   } | null>(null);
+
+  const router = useRouter();
 
   // Teste
   const [testHours, setTestHours] = useState<number>(3);
@@ -219,7 +232,7 @@ export function FormulasTab({
   };
 
   const handlePublish = async (code: FormulaCardCode) => {
-    const summary = formulas.find((item) => item.code === code);
+    const summary = formulaList.find((item) => item.code === code);
     if (!summary) {
       setFeedback({ tone: "error", text: "Fórmula não encontrada no sistema." });
       return;
@@ -244,6 +257,31 @@ export function FormulasTab({
       tone: "success",
       text: "Aplicado aos próximos orçamentos. Propostas enviadas mantêm-se.",
     });
+  };
+
+  const handleArchive = async (code: FormulaCardCode) => {
+    const summary = formulaList.find((item) => item.code === code);
+    if (!summary) {
+      setFeedback({ tone: "error", text: "Fórmula não encontrada no sistema." });
+      return;
+    }
+    setArchiving(code);
+    const result = await archiveFormulaAction(summary.formulaId);
+    setArchiving(null);
+    setConfirmArchive(null);
+    if (!result.ok) {
+      setFeedback({ tone: "error", text: result.error });
+      return;
+    }
+    setFormulaList((prev) =>
+      prev.map((item) =>
+        item.formulaId === summary.formulaId
+          ? { ...item, isArchived: true }
+          : item
+      )
+    );
+    setFeedback({ tone: "success", text: "Fórmula arquivada." });
+    router.refresh();
   };
 
   const focusedComponents = editing[focus];
@@ -294,7 +332,7 @@ export function FormulasTab({
             <FormulaCard
               key={code}
               code={code}
-              summary={formulas.find((item) => item.code === code)}
+              summary={formulaList.find((item) => item.code === code)}
               components={editing[code]}
               focused={focus === code}
               onSelect={() => setFocus(code)}
@@ -306,6 +344,11 @@ export function FormulasTab({
               effectiveFrom={effectiveFrom}
               onEffectiveFromChange={setEffectiveFrom}
               publishing={publishing === code}
+              archiving={archiving === code}
+              confirmingArchive={confirmArchive === code}
+              onRequestArchive={() => setConfirmArchive(code)}
+              onConfirmArchive={() => handleArchive(code)}
+              onCancelArchive={() => setConfirmArchive(null)}
               onPublish={() => handlePublish(code)}
             />
           ))}
@@ -447,7 +490,12 @@ function FormulaCard({
   effectiveFrom,
   onEffectiveFromChange,
   publishing,
+  archiving,
+  confirmingArchive,
   onPublish,
+  onRequestArchive,
+  onConfirmArchive,
+  onCancelArchive,
 }: {
   code: FormulaCardCode;
   summary: PricingFormulaSummary | undefined;
@@ -462,7 +510,12 @@ function FormulaCard({
   effectiveFrom: string;
   onEffectiveFromChange: (value: string) => void;
   publishing: boolean;
+  archiving: boolean;
+  confirmingArchive: boolean;
   onPublish: () => void;
+  onRequestArchive: () => void;
+  onConfirmArchive: () => void;
+  onCancelArchive: () => void;
 }) {
   const isArchived = Boolean(summary?.isArchived);
 
@@ -683,6 +736,45 @@ function FormulaCard({
           <span>{publishing ? "A publicar…" : "Publicar versão"}</span>
         </Button>
       </div>
+
+      {summary && !isArchived && (
+        <div className="flex items-center justify-end gap-2">
+          {confirmingArchive ? (
+            <>
+              <span className="text-[11px] text-[#a9adae]">
+                Arquivar esta fórmula?
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onCancelArchive}
+                disabled={archiving}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={onConfirmArchive}
+                disabled={archiving}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                <span>{archiving ? "A arquivar…" : "Confirmar"}</span>
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onRequestArchive}
+              disabled={archiving}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              <span>Arquivar</span>
+            </Button>
+          )}
+        </div>
+      )}
 
       {isArchived && (
         <p className="text-xs text-[#8a9092]">

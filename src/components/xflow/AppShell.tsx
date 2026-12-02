@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -23,11 +24,15 @@ import {
 } from "@/components/xflow/Sidebar";
 import { Topbar } from "@/components/xflow/Topbar";
 import { Logo } from "@/components/xflow/Logo";
-import { AssistantPanel } from "@/components/xflow/ai/AssistantPanel";
 import type { ShellUser } from "@/components/xflow/Topbar";
 import { canSeeFinancials, canUseAssistant } from "@/lib/roles";
 import { publicSiteUrl } from "@/lib/site-link";
 import { cn } from "@/lib/utils";
+
+const AssistantPanel = dynamic(
+  () => import("@/components/xflow/ai/AssistantPanel").then((m) => m.AssistantPanel),
+  { ssr: false }
+);
 
 function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const pathname = usePathname();

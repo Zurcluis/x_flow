@@ -1,15 +1,21 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Car, Search, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { VehicleCard } from "@/components/xflow/vehicles/VehicleCard";
 import {
   VehicleFormModal,
   VehicleSaveResult,
 } from "@/components/xflow/vehicles/VehicleFormModal";
-import { createVehicleAction } from "@/app/actions/vehicles";
+import {
+  archiveVehicleAction,
+  createVehicleAction,
+  restoreVehicleAction,
+  updateVehicleAction,
+} from "@/app/actions/vehicles";
 import { isObjectBodyType, Vehicle } from "@/domains/vehicles/types";
 import { Customer } from "@/domains/crm/types";
 import { normalizePlate } from "@/domains/vehicles/plate-normalizer";
@@ -18,6 +24,8 @@ interface VehiclesViewProps {
   initialVehicles: Vehicle[];
   customers: Customer[];
   coverPhotos: Record<string, string>;
+  includeArchived: boolean;
+  canManageVehicles: boolean;
 }
 
 const FILTER_TABS: Array<{ key: string; label: string }> = [
@@ -31,13 +39,22 @@ const FILTER_TABS: Array<{ key: string; label: string }> = [
   { key: "object", label: "Objetos / Peças" },
 ];
 
-export function VehiclesView({ initialVehicles, customers, coverPhotos }: VehiclesViewProps) {
+export function VehiclesView({
+  initialVehicles,
+  customers,
+  coverPhotos,
+  includeArchived,
+  canManageVehicles,
+}: VehiclesViewProps) {
   const router = useRouter();
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialVehicles);
   const [lastSynced, setLastSynced] = useState(initialVehicles);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBodyType, setSelectedBodyType] = useState<string>("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [archivePending, setArchivePending] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
     null
   );
@@ -86,11 +103,46 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
     return true;
   });
 
+  const openCreateModal = () => {
+    setEditingVehicle(null);
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (vehicle: Vehicle) => {
+    setEditingVehicle(vehicle);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingVehicle(null);
+  };
+
   const handleSaveVehicle = async (
-    newVehicle: Partial<Vehicle> & { customerId?: string }
+    payload: Partial<Vehicle> & { customerId?: string }
   ): Promise<VehicleSaveResult> => {
     setFeedback(null);
-    const result = await createVehicleAction(newVehicle);
+
+    if (editingVehicle) {
+      const result = await updateVehicleAction(editingVehicle.id, payload);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      setVehicles((prev) =>
+        prev.map((vehicle) => (vehicle.id === result.vehicle.id ? result.vehicle : vehicle))
+      );
+      const label = result.vehicle.plateDisplay
+        ? `Viatura ${result.vehicle.plateDisplay}`
+        : `${result.vehicle.make} ${result.vehicle.model}`;
+      setFeedback({
+        tone: "success",
+        message: `${label} atualizada com sucesso.`,
+      });
+      router.refresh();
+      return { ok: true };
+    }
+
+    const result = await createVehicleAction(payload);
     if (!result.ok) {
       return { ok: false, error: result.error };
     }
@@ -106,6 +158,43 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
     return { ok: true };
   };
 
+  const handleArchive = async (vehicle: Vehicle) => {
+    setArchivePending(true);
+    setFeedback(null);
+    const result = await archiveVehicleAction(vehicle.id);
+    setArchivePending(false);
+    setConfirmArchiveId(null);
+    if (!result.ok) {
+      setFeedback({ tone: "error", message: result.error });
+      return;
+    }
+    setVehicles((prev) =>
+      includeArchived
+        ? prev.map((item) =>
+            item.id === vehicle.id ? { ...item, status: "archived" } : item
+          )
+        : prev.filter((item) => item.id !== vehicle.id)
+    );
+    setFeedback({ tone: "success", message: "Viatura eliminada (arquivada)." });
+    router.refresh();
+  };
+
+  const handleRestore = async (vehicle: Vehicle) => {
+    setArchivePending(true);
+    setFeedback(null);
+    const result = await restoreVehicleAction(vehicle.id);
+    setArchivePending(false);
+    if (!result.ok) {
+      setFeedback({ tone: "error", message: result.error });
+      return;
+    }
+    setVehicles((prev) =>
+      prev.map((item) => (item.id === vehicle.id ? { ...item, status: "active" } : item))
+    );
+    setFeedback({ tone: "success", message: "Viatura restaurada." });
+    router.refresh();
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.04]">
@@ -116,10 +205,18 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
           </h1>
         </div>
 
-        <Button variant="primary" onClick={() => setIsModalOpen(true)} className="self-start sm:self-auto">
-          <Plus className="h-4 w-4" />
-          <span>Nova Viatura / Item</span>
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href={includeArchived ? "/vehicles" : "/vehicles?arquivadas=1"}
+            className={buttonStyles({ variant: "outline", size: "md" })}
+          >
+            {includeArchived ? "Ocultar arquivadas" : "Mostrar arquivadas"}
+          </Link>
+          <Button variant="primary" onClick={openCreateModal}>
+            <Plus className="h-4 w-4" />
+            <span>Nova Viatura / Item</span>
+          </Button>
+        </div>
       </div>
 
       {feedback && (
@@ -179,7 +276,7 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
           <p className="text-xs text-[#a9adae] mt-1 max-w-sm">
             Regista a primeira viatura ou objeto para começar o passaporte digital e o histórico de intervenções.
           </p>
-          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)} className="mt-4">
+          <Button variant="primary" size="sm" onClick={openCreateModal} className="mt-4">
             <Plus className="h-4 w-4" />
             <span>Registar Viatura / Item</span>
           </Button>
@@ -191,6 +288,14 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
               key={vehicle.id}
               vehicle={vehicle}
               coverUrl={coverPhotos[vehicle.id]}
+              onEdit={() => openEditModal(vehicle)}
+              canManage={canManageVehicles}
+              confirmingArchive={confirmArchiveId === vehicle.id}
+              archivePending={archivePending}
+              onRequestArchive={() => setConfirmArchiveId(vehicle.id)}
+              onCancelArchive={() => setConfirmArchiveId(null)}
+              onArchive={() => handleArchive(vehicle)}
+              onRestore={() => handleRestore(vehicle)}
             />
           ))}
         </div>
@@ -218,11 +323,12 @@ export function VehiclesView({ initialVehicles, customers, coverPhotos }: Vehicl
       )}
 
       <VehicleFormModal
-        key={isModalOpen ? "vehicle-open" : "vehicle-closed"}
+        key={isModalOpen ? `vehicle-open-${editingVehicle?.id ?? "new"}` : "vehicle-closed"}
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={closeModal}
         onSave={handleSaveVehicle}
         customers={customers}
+        initialData={editingVehicle ?? undefined}
       />
     </div>
   );

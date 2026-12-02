@@ -23,6 +23,7 @@ console.log(`ORG: ${org?.name ?? "?"} (${orgId})`);
 
 const CATEGORIES = [
   ["Cobrança de faturas", "other", false],
+  ["Serviços oficina", "other", false],
   ["Receitas avulsas", "other", false],
   ["Renda do pavilhão", "rent", true],
   ["Salários e ordenados", "payroll", true],

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { TeamMember, WorkshopTool } from "@/lib/demo-data/tools-team-data";
 import {
@@ -61,18 +62,8 @@ export async function listTeam(organizationId: string): Promise<TeamMember[]> {
   }));
 }
 
-export async function listTools(organizationId: string): Promise<WorkshopTool[]> {
-  assertUuid(organizationId, "Organização");
-  const { rows } = await getDb().query<Row>(
-    `SELECT t.*,
-            to_char(t.last_maintenance, 'YYYY-MM-DD') AS last_maintenance_key,
-            to_char(t.next_maintenance, 'YYYY-MM-DD') AS next_maintenance_key
-     FROM tools t
-     WHERE t.organization_id = $1
-     ORDER BY t.name`,
-    [organizationId]
-  );
-  return rows.map((r) => ({
+function mapTool(r: Row): WorkshopTool {
+  return {
     id: String(r.id),
     name: String(r.name),
     category: String(r.category) as WorkshopTool["category"],
@@ -85,7 +76,21 @@ export async function listTools(organizationId: string): Promise<WorkshopTool[]>
     location: String(r.location),
     lastMaintenance: String(r.last_maintenance_key ?? ""),
     nextMaintenance: String(r.next_maintenance_key ?? ""),
-  }));
+  };
+}
+
+export async function listTools(organizationId: string): Promise<WorkshopTool[]> {
+  assertUuid(organizationId, "Organização");
+  const { rows } = await getDb().query<Row>(
+    `SELECT t.*,
+            to_char(t.last_maintenance, 'YYYY-MM-DD') AS last_maintenance_key,
+            to_char(t.next_maintenance, 'YYYY-MM-DD') AS next_maintenance_key
+     FROM tools t
+     WHERE t.organization_id = $1
+     ORDER BY t.name`,
+    [organizationId]
+  );
+  return rows.map(mapTool);
 }
 
 export async function setToolStatus(
@@ -103,6 +108,143 @@ export async function setToolStatus(
      WHERE id = $1 AND organization_id = $2`,
     [toolId, organizationId, parsedStatus]
   );
+}
+
+const TOOL_CATEGORIES = new Set<WorkshopTool["category"]>([
+  "corte",
+  "calor",
+  "iluminacao",
+  "limpeza",
+  "medicao",
+]);
+
+export interface ToolInput {
+  name: string;
+  category: WorkshopTool["category"];
+  brand: string;
+  model: string;
+  serialNumber: string;
+  location: string;
+  qrCode?: string | null;
+  status?: WorkshopTool["status"];
+  assignedTo?: string | null;
+  lastMaintenance?: string | null;
+  nextMaintenance?: string | null;
+}
+
+function toolText(value: unknown, label: string, maxLength: number): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new TeamValidationError(`${label} é obrigatório.`);
+  }
+  const text = value.trim();
+  if (text.length > maxLength) {
+    throw new TeamValidationError(`${label} excede o limite de ${maxLength} caracteres.`);
+  }
+  return text;
+}
+
+function toolCategory(value: unknown): WorkshopTool["category"] {
+  const category = String(value) as WorkshopTool["category"];
+  if (!TOOL_CATEGORIES.has(category)) {
+    throw new TeamValidationError("Categoria de ferramenta inválida.");
+  }
+  return category;
+}
+
+function normalizeToolInput(input: ToolInput) {
+  return {
+    name: toolText(input.name, "Nome", 255),
+    category: toolCategory(input.category),
+    brand: toolText(input.brand, "Marca", 100),
+    model: toolText(input.model, "Modelo", 100),
+    serialNumber: toolText(input.serialNumber, "Nº de série", 100),
+    location: toolText(input.location, "Localização", 255),
+    status: parseToolStatus(input.status ?? "disponivel"),
+    assignedTo: input.assignedTo?.trim() || null,
+    lastMaintenance: input.lastMaintenance?.trim() || null,
+    nextMaintenance: input.nextMaintenance?.trim() || null,
+    qrCode: input.qrCode?.trim() || null,
+  };
+}
+
+export async function createTool(
+  organizationId: string,
+  input: ToolInput
+): Promise<WorkshopTool> {
+  assertUuid(organizationId, "Organização");
+  const data = normalizeToolInput(input);
+  const qrCode = data.qrCode ?? `TOOL-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const { rows } = await getDb().query<Row>(
+    `INSERT INTO tools
+       (organization_id, name, category, brand, model, serial_number, qr_code,
+        status, assigned_to_name, location, last_maintenance, next_maintenance, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW())
+     RETURNING *, to_char(last_maintenance, 'YYYY-MM-DD') AS last_maintenance_key,
+               to_char(next_maintenance, 'YYYY-MM-DD') AS next_maintenance_key`,
+    [
+      organizationId,
+      data.name,
+      data.category,
+      data.brand,
+      data.model,
+      data.serialNumber,
+      qrCode,
+      data.status,
+      data.assignedTo,
+      data.location,
+      data.lastMaintenance,
+      data.nextMaintenance,
+    ]
+  );
+  return mapTool(rows[0]);
+}
+
+export async function updateTool(
+  organizationId: string,
+  toolId: string,
+  input: ToolInput
+): Promise<WorkshopTool> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(toolId, "Ferramenta");
+  const data = normalizeToolInput(input);
+  const { rows } = await getDb().query<Row>(
+    `UPDATE tools SET
+       name=$3, category=$4, brand=$5, model=$6, serial_number=$7,
+       status=$8, assigned_to_name=$9, location=$10,
+       last_maintenance=$11, next_maintenance=$12,
+       qr_code = COALESCE($13, qr_code),
+       updated_at = NOW()
+     WHERE id=$1 AND organization_id=$2
+     RETURNING *, to_char(last_maintenance, 'YYYY-MM-DD') AS last_maintenance_key,
+               to_char(next_maintenance, 'YYYY-MM-DD') AS next_maintenance_key`,
+    [
+      toolId,
+      organizationId,
+      data.name,
+      data.category,
+      data.brand,
+      data.model,
+      data.serialNumber,
+      data.status,
+      data.assignedTo,
+      data.location,
+      data.lastMaintenance,
+      data.nextMaintenance,
+      data.qrCode,
+    ]
+  );
+  if (rows.length === 0) throw new TeamValidationError("Ferramenta não encontrada.");
+  return mapTool(rows[0]);
+}
+
+export async function deleteTool(organizationId: string, toolId: string): Promise<void> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(toolId, "Ferramenta");
+  const { rowCount } = await getDb().query(
+    `DELETE FROM tools WHERE id = $1 AND organization_id = $2`,
+    [toolId, organizationId]
+  );
+  if (!rowCount) throw new TeamValidationError("Ferramenta não encontrada.");
 }
 
 export interface TeamMemberCreateInput {
@@ -227,6 +369,19 @@ export async function updateTeamMember(
     efficiencyRating: "—",
     certifications: Array.isArray(r.certifications) ? (r.certifications as string[]) : [],
   };
+}
+
+export async function deleteTeamMember(
+  organizationId: string,
+  employeeId: string
+): Promise<void> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(employeeId, "Colaborador");
+  const { rowCount } = await getDb().query(
+    `DELETE FROM employees WHERE id = $1 AND organization_id = $2`,
+    [employeeId, organizationId]
+  );
+  if (!rowCount) throw new TeamValidationError("Colaborador não encontrado.");
 }
 
 export async function setTeamMemberStatus(

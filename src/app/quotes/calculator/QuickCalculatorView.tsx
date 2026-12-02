@@ -23,23 +23,31 @@ import type { Material } from "@/domains/materials/types";
 import type { CostLineUnit } from "@/domains/pricing/types";
 import {
   buildMaterialOptions,
+  buildPackageLines,
   buildQuickCalculatorPrefill,
+  calculatePackageTrackComparison,
   calculateQuickQuote,
   createQuickLineFromPreset,
   DEFAULT_VAT_RATE,
   encodeQuickCalculatorPrefill,
   EXCEL_DEFAULT_FIXED_HOURLY_COST,
+  formatGoodBetterBestWhatsAppText,
   formatQuickQuoteSummaryText,
   MARGIN_UNIT_LABELS,
   MATERIAL_UNIT_SHORT_LABELS,
   ALL_SERVICE_PRESETS,
   CHROME_DELETE_SERVICE_PRESETS,
+  COMUNICACAO_VISUAL_SERVICE_PRESETS,
   XMOTION_MATERIAL_PRESETS,
   XMOTION_SERVICE_PRESETS,
+  type PackageTierComparisonItem,
+  type PackageTrack,
   type QuickCalculatorLine,
   type QuickMarginUnit,
 } from "@/domains/pricing/quick-calculator";
+import { COMUNICACAO_VISUAL_FILMS } from "@/domains/pricing/comunicacao-visual";
 import { cn } from "@/lib/utils";
+import { PackageTiersPanel } from "./PackageTiersPanel";
 
 interface QuickCalculatorViewProps {
   initialFixedHourlyCost: number;
@@ -144,6 +152,11 @@ export function QuickCalculatorView({
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [selectedTrack, setSelectedTrack] = useState<PackageTrack>("ppf");
+  const [activePackageId, setActivePackageId] = useState<string | null>(null);
+  const [clientName, setClientName] = useState("");
+  const [vehicleLabel, setVehicleLabel] = useState("");
+  const [whatsappCopied, setWhatsappCopied] = useState(false);
 
   const result = useMemo(
     () =>
@@ -154,6 +167,29 @@ export function QuickCalculatorView({
         lines,
       }),
     [fixedHourlyCost, vatRate, discountRate, lines]
+  );
+
+  const packageTiers = useMemo(
+    () =>
+      calculatePackageTrackComparison(selectedTrack, {
+        fixedHourlyCost,
+        vatRate,
+        discountRate,
+        defaultWasteRate,
+        materialOptions,
+        activePackageId,
+        activeCalculatorResult: result,
+      }),
+    [
+      selectedTrack,
+      fixedHourlyCost,
+      vatRate,
+      discountRate,
+      defaultWasteRate,
+      materialOptions,
+      activePackageId,
+      result,
+    ]
   );
 
   const updateLine = (lineId: string, patch: Partial<QuickCalculatorLine>) => {
@@ -186,9 +222,14 @@ export function QuickCalculatorView({
             materialId: suggestedMaterial.id,
             materialName:
               suggestedMaterial.id === "none" ? "" : suggestedMaterial.label,
-            materialUnit: suggestedMaterial.unit,
+            materialUnit:
+              suggestedMaterial.id === "none"
+                ? preset.defaultMaterialUnit ?? suggestedMaterial.unit
+                : suggestedMaterial.unit,
             materialUnitPrice: suggestedMaterial.unitPrice,
-            ...(suggestedMaterial.id === "none" ? { materialQuantity: 0 } : {}),
+            ...(suggestedMaterial.id === "none"
+              ? { materialQuantity: preset.defaultMaterialQuantity ?? 0 }
+              : {}),
           }
         : {}),
     });
@@ -240,6 +281,35 @@ export function QuickCalculatorView({
     setDiscountRate(0);
     setLines([buildInitialLine(materialOptions)]);
     setNextLineSeq(2);
+    setActivePackageId(null);
+  };
+
+  const handleLoadPackage = (item: PackageTierComparisonItem) => {
+    const idPrefix = `${item.template.id}-${nextLineSeq}`;
+    const builtLines = buildPackageLines(item.template, {
+      defaultWasteRate,
+      materialOptions,
+      idPrefix,
+    });
+    setLines(builtLines);
+    setNextLineSeq((seq) => seq + builtLines.length + 1);
+    setActivePackageId(item.template.id);
+  };
+
+  const handleCopyWhatsAppPackages = async () => {
+    const text = formatGoodBetterBestWhatsAppText({
+      track: selectedTrack,
+      tiers: packageTiers,
+      clientName,
+      vehicleLabel,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setWhatsappCopied(true);
+      setTimeout(() => setWhatsappCopied(false), 2500);
+    } catch {
+      setWhatsappCopied(false);
+    }
   };
 
   const handleCopySummary = async () => {
@@ -318,6 +388,21 @@ export function QuickCalculatorView({
         </div>
       </div>
 
+      {/* Good / Better / Best 3-Tier Packages + WhatsApp Proposal */}
+      <PackageTiersPanel
+        selectedTrack={selectedTrack}
+        onSelectTrack={setSelectedTrack}
+        tiers={packageTiers}
+        activePackageId={activePackageId}
+        onLoadPackage={handleLoadPackage}
+        clientName={clientName}
+        onClientNameChange={setClientName}
+        vehicleLabel={vehicleLabel}
+        onVehicleLabelChange={setVehicleLabel}
+        onCopyWhatsApp={handleCopyWhatsAppPackages}
+        whatsappCopied={whatsappCopied}
+      />
+
       {/* Quick Add Service Chips (ideal for 1-tap mobile use) */}
       <section aria-label="Adicionar serviço rápido" className="flex flex-col gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
@@ -355,6 +440,29 @@ export function QuickCalculatorView({
               <span>{preset.label.replace("Chrome Delete · ", "")}</span>
               <span className="text-[10px] text-[#8a9092] tabular-nums">
                 {formatCurrency(preset.defaultMargin)}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Comunicação Visual quick add */}
+      <section aria-label="Adicionar Comunicação Visual" className="flex flex-col gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+          Comunicação Visual (vinil impresso)
+        </span>
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          {COMUNICACAO_VISUAL_FILMS.map((film) => (
+            <button
+              key={film.id}
+              type="button"
+              onClick={() => addServiceFromPreset(`comunicacao_visual:${film.id}`)}
+              className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-[#101314] border border-[#d3a548]/30 hover:border-[#d3a548]/70 hover:bg-[#1f1b14] text-xs font-medium text-[#f1ede5] transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#d3a548]" />
+              <span>{film.label}</span>
+              <span className="text-[10px] text-[#8a9092] tabular-nums">
+                {formatCurrency(film.pricePerSqm)}/m²
               </span>
             </button>
           ))}
@@ -513,6 +621,13 @@ export function QuickCalculatorView({
                         {CHROME_DELETE_SERVICE_PRESETS.map((preset) => (
                           <option key={preset.id} value={preset.id}>
                             {preset.label} ({formatCurrency(preset.defaultMargin)} fixo)
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Comunicação Visual (vinil impresso)">
+                        {COMUNICACAO_VISUAL_SERVICE_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
                           </option>
                         ))}
                       </optgroup>
@@ -775,6 +890,27 @@ export function QuickCalculatorView({
                           <span className="text-[10px] text-[#8a9092]">
                             {MARGIN_UNIT_LABELS[srv.marginUnit]}
                           </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#d3a548] mb-2">
+                    Comunicação Visual (Vinil Impresso)
+                  </h3>
+                  <ul className="divide-y divide-white/[0.06] border border-white/[0.06] rounded-md bg-[#080a0b]">
+                    {COMUNICACAO_VISUAL_FILMS.map((film) => (
+                      <li
+                        key={film.id}
+                        className="flex items-center justify-between px-3 py-2"
+                      >
+                        <span className="text-[#f1ede5]">
+                          {film.brand} {film.label}
+                        </span>
+                        <span className="font-semibold text-[#f1ede5] tabular-nums">
+                          {formatCurrency(film.pricePerSqm)}/m²
                         </span>
                       </li>
                     ))}

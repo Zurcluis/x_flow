@@ -118,6 +118,7 @@ export interface Supplier {
   phone?: string | null;
   email?: string | null;
   notes?: string | null;
+  active?: boolean;
   createdAt: string;
 }
 
