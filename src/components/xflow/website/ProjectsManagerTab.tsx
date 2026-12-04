@@ -550,7 +550,7 @@ export function ProjectsManagerTab({
 
               <WebsiteImageField
                 compact
-                label="Fotografia de Capa (opcional agora — podes carregar depois)"
+                label="Fotografia de Capa (sem marca de água; tapar matrícula com placa X-Motion)"
                 src={draftImage.src}
                 alt={draftImage.alt}
                 width={draftImage.width}
@@ -741,7 +741,7 @@ export function ProjectsManagerTab({
             </div>
 
             <WebsiteImageField
-              label="Imagem de Capa do Projeto (sem marca de água)"
+              label="Imagem de Capa do Projeto (sem marca de água; usar placa X-Motion nas matrículas)"
               src={activeProject.image}
               alt={activeProject.alt}
               width={activeProject.width}

@@ -22,3 +22,8 @@ Ajusta a profundidade ao tamanho da tarefa: alterações triviais (typo, uma lin
 # Atualização do progresso
 
 Sempre que pedires para reiniciar o opencode (por mudança de config, skills, MCP ou plugins), atualiza primeiro o `progresso.md` com a sessão em curso — âmbito, ficheiros alterados, verificação, pendentes e o motivo do reinício. O pedido de reinício só é feito depois de o `progresso.md` estar atualizado.
+
+# Regras obrigatórias de imagens públicas (`site/public/images/` e CMS)
+
+- Todas as fotografias publicadas no site têm de estar limpas, sem marca de água sobreposta.
+- **Matrículas**: sempre que for adicionado um trabalho ou fotografia com matrícula visível da viatura (ou de veículos em fundo), **é obrigatório tapar a matrícula real usando a placa oficial da X-Motion** (`X xx xmotion`), nunca expondo matrículas reais no site público.
