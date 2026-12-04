@@ -118,6 +118,18 @@ console.log(
   foreignCalEvents.rows[0].n,
   "(devia ser 0 — RLS isolou)"
 );
+const foreignNoteFolders = await client.query("SELECT count(*)::int AS n FROM note_folders");
+console.log(
+  "6m. SELECT note_folders com GUC de outra org:",
+  foreignNoteFolders.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignNotes = await client.query("SELECT count(*)::int AS n FROM notes");
+console.log(
+  "6n. SELECT notes com GUC de outra org:",
+  foreignNotes.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
 await client.query(
   "SELECT set_config('app.current_organization_id', $1, false)",
   [org.rows[0].org_id]
@@ -159,6 +171,10 @@ const deniedCalLinks = await client.query("SELECT count(*)::int AS n FROM extern
 console.log("10h. SELECT external_calendar_links SEM GUC org:", deniedCalLinks.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 const deniedCalEvents = await client.query("SELECT count(*)::int AS n FROM external_calendar_events");
 console.log("10i. SELECT external_calendar_events SEM GUC org:", deniedCalEvents.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedNoteFolders = await client.query("SELECT count(*)::int AS n FROM note_folders");
+console.log("10j. SELECT note_folders SEM GUC org:", deniedNoteFolders.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedNotes = await client.query("SELECT count(*)::int AS n FROM notes");
+console.log("10k. SELECT notes SEM GUC org:", deniedNotes.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 
 await client.end();
 console.log("\nRLS verificada com a role xflow_app.");

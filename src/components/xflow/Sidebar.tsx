@@ -33,6 +33,7 @@ import {
   MessageSquare,
   Calculator,
   Megaphone,
+  StickyNote,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/xflow/Logo";
@@ -53,6 +54,7 @@ export interface NavSection {
 export const MAIN_NAV: NavItem[] = [
   { label: "Centro de Comando", href: "/", icon: LayoutDashboard },
   { label: "O Meu Dia", href: "/my-day", icon: CheckSquare },
+  { label: "Bloco de Notas", href: "/notes", icon: StickyNote },
 ];
 
 export const NAV_SECTIONS: NavSection[] = [

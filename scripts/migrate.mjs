@@ -551,6 +551,18 @@ if (!(await hasColumn("suppliers", "active"))) {
   console.log("20260828000046 já aplicada.");
 }
 
+// 000047 — bloco de notas estilo iPhone (note_folders + notes)
+if (!(await hasTable("note_folders")) || !(await hasTable("notes"))) {
+  const migration47 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000047_apple_notes.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration47);
+  console.log("OK: 20260828000047");
+} else {
+  console.log("20260828000047 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
