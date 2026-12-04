@@ -257,9 +257,12 @@
 .home-contact-hours svg{color:var(--gold);flex-shrink:0;margin-top:3px}
 
 .brand{display:inline-flex;flex-direction:column;justify-content:center;text-decoration:none}
+.brand-logo-wrap{position:relative;display:inline-block;width:fit-content}
 .brand-logo{height:26px;width:auto;max-height:28px;display:block;object-fit:contain}
+.christmas-hat{position:absolute;top:-12px;left:-8px;width:24px;height:20px;transform:rotate(-16deg);pointer-events:none;z-index:2;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
 .brand-sub{letter-spacing:.22em;margin-top:5px;padding-left:2px;font-size:8px;font-weight:500;color:#a7aaa6;line-height:1;display:block}
 .footer-top .brand-logo{height:30px;max-height:32px}
+.footer-top .christmas-hat{top:-14px;left:-9px;width:27px;height:22px}
 
 .footer-social{align-items:center;gap:14px;display:flex}
 .footer-social a{color:var(--gold);display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:1px solid #c5aa793d;background:#ffffff08;transition:color .25s ease,background-color .25s ease,border-color .25s ease,transform .25s ease}
@@ -481,9 +484,24 @@ h1,h2{text-wrap:balance}
 .whatsapp-float:hover{transform:translateY(-2px);border-color:#25d366;background:rgba(20,24,21,.98);box-shadow:0 16px 36px rgba(0,0,0,.6)}
 
 @media (max-width:560px){
+ .christmas-hat{top:-9px;left:-6px;width:19px;height:16px}
  .home-contact-actions{flex-direction:column;align-items:stretch}
  .whatsapp-float{right:16px;bottom:16px;width:48px;height:48px}
  .hero-bottom{padding-right:56px}
  .hero-controls>span{white-space:nowrap}
  .hero-controls button{width:24px}
+}
+
+/* Tema simples de Natal: queda de neve subtil sem interferir com cliques */
+.christmas-snowfall{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+.christmas-flake{position:absolute;top:-16px;border-radius:999px;background:rgba(242,242,238,.92);box-shadow:0 0 4px rgba(16,18,17,.22);opacity:var(--flake-opacity,.4);will-change:transform;animation:christmas-snow var(--flake-duration,14s) linear var(--flake-delay,0s) infinite}
+
+@keyframes christmas-snow{
+ 0%{transform:translate3d(0,-16px,0)}
+ 50%{transform:translate3d(var(--flake-drift,16px),52vh,0)}
+ 100%{transform:translate3d(0,104vh,0)}
+}
+
+@media (prefers-reduced-motion:reduce){
+ .christmas-snowfall{display:none}
 }

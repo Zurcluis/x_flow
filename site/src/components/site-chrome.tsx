@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { ChristmasSnowfall } from "@/components/christmas-theme";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsAppFloat } from "@/components/whatsapp-float";
@@ -34,6 +35,7 @@ export function SiteChrome({
       <a className="skip-link" href="#conteudo">
         Saltar para o conteúdo
       </a>
+      <ChristmasSnowfall />
       <SiteHeader contact={contact} footer={footer} />
       {children}
       <SiteFooter contact={contact} footer={footer} />

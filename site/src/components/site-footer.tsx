@@ -2,6 +2,7 @@ import { MapPin, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
+import { SantaHat } from "@/components/christmas-theme";
 import {
   defaultWebsiteCmsDocument,
   type WebsiteContactConfig,
@@ -24,13 +25,16 @@ export function SiteFooter({
     <footer className="site-footer">
       <div className="footer-top">
         <Link className="brand" href="/" aria-label="X-Motion, início">
-          <Image
-            src="/logo/logo.webp"
-            alt="X-Motion"
-            width={2044}
-            height={362}
-            className="brand-logo"
-          />
+          <span className="brand-logo-wrap">
+            <SantaHat />
+            <Image
+              src="/logo/logo.webp"
+              alt="X-Motion"
+              width={2044}
+              height={362}
+              className="brand-logo"
+            />
+          </span>
           <span className="brand-sub">{footer.brandSub}</span>
         </Link>
         <span>{footer.tagline}</span>

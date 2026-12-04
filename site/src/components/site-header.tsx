@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FacebookIcon, InstagramIcon } from "@/components/brand-icons";
+import { SantaHat } from "@/components/christmas-theme";
 import { defaultWebsiteCmsDocument, type WebsiteContactConfig, type WebsiteFooterConfig } from "@/lib/cms";
 import { navItems, proposalHref } from "@/lib/site-config";
 
@@ -64,14 +65,17 @@ export function SiteHeader({
     <header ref={headerRef} className="site-header">
       <div className="nav-wrap">
         <Link className="brand" href="/" aria-label="X-Motion, início">
-          <Image
-            src="/logo/logo.webp"
-            alt="X-Motion"
-            width={2044}
-            height={362}
-            priority
-            className="brand-logo"
-          />
+          <span className="brand-logo-wrap">
+            <SantaHat />
+            <Image
+              src="/logo/logo.webp"
+              alt="X-Motion"
+              width={2044}
+              height={362}
+              priority
+              className="brand-logo"
+            />
+          </span>
           <span className="brand-sub">{footer.brandSub}</span>
         </Link>
         <nav aria-label="Navegação principal">
