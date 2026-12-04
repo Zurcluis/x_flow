@@ -8,6 +8,7 @@ UI copy is pt-PT; code and database identifiers are English.
 Vehicle is the domain center.
 Use the thin canonical X-FLOW by X-Motion logo.
 All images added to the public website (`site/public/images/`) must be clean, without any logo watermark overlay.
+All images added to the public website (`site/public/images/`) or CMS with visible vehicle license plates MUST have real license plates covered/replaced with the X-Motion plate (`X xx xmotion`), never showing real customer plates.
 Roof photo is mandatory in check-in.
 Time Book keeps actual panel/stage times separate from estimates and shows sample count/confidence.
 Use deterministic code for finance, stock and conflicts.
