@@ -72,7 +72,9 @@ export default async function MovementsPage({
           customerId: a.customerId,
           customerName: a.customerName,
           vehicleId: a.vehicleId,
-          vehicleLabel: `${a.vehicleModel} (${a.vehiclePlate})`,
+          vehicleLabel: a.vehiclePlate
+            ? `${a.vehicleModel} (${a.vehiclePlate})`
+            : "Sem viatura",
         }))}
     />
   );

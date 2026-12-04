@@ -563,6 +563,26 @@ if (!(await hasTable("note_folders")) || !(await hasTable("notes"))) {
   console.log("20260828000047 já aplicada.");
 }
 
+// 000048 — appointments.vehicle_id & bay_id opcionais (Decoração de Interiores / Comunicação Visual)
+const migration48 = fs.readFileSync(
+  new URL("../supabase/migrations/20260828000048_appointments_optional_vehicle.sql", import.meta.url),
+  "utf8"
+);
+const apptNullCheck = await client.query(
+  `SELECT count(*)::int AS n
+   FROM information_schema.columns
+   WHERE table_schema = 'public'
+     AND table_name = 'appointments'
+     AND column_name IN ('vehicle_id', 'bay_id')
+     AND is_nullable = 'NO'`
+);
+if (apptNullCheck.rows[0].n > 0) {
+  await client.query(migration48);
+  console.log("OK: 20260828000048");
+} else {
+  console.log("20260828000048 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

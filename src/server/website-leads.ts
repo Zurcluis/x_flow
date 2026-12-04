@@ -31,6 +31,8 @@ export const WEBSITE_SERVICE_LABELS: Record<string, string> = {
   color_ppf: "Color PPF",
   details: "Detalhes & Óticas",
   motorcycle: "Mota",
+  comunicacao_visual: "Comunicação Visual",
+  decoracao_interiores: "Decoração de Interiores",
 };
 
 const RATE_LIMIT_MAX = 8;

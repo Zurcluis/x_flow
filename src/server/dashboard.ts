@@ -1,9 +1,13 @@
 import { getDb } from "@/lib/db";
 import { canSeeFinancials, type OrganizationRole } from "@/lib/roles";
 import type { DashboardData } from "@/lib/demo-data/dashboard-data";
-
-const WORKDAY_HOURS = 8;
-const WORKDAYS_PER_WEEK = 5;
+import {
+  addCivilDays,
+  civilDateKey,
+  civilToday,
+  startOfCivilWeek,
+} from "@/domains/calendar/datetime";
+import { calculatePortugalWorkingHoursBetween } from "@/domains/calendar/holidays-pt";
 
 const ROLE_LABELS: Record<OrganizationRole, string> = {
   admin: "Administrador",
@@ -75,7 +79,11 @@ export async function getDashboardData(
     [organizationId]
   );
   const activeBays = Number(baysRes.rows[0]?.active_bays ?? 0);
-  const weeklyCapacityHours = activeBays * WORKDAY_HOURS * WORKDAYS_PER_WEEK;
+  const weekStart = startOfCivilWeek(civilToday());
+  const weekStartKey = civilDateKey(weekStart);
+  const weekEndKey = civilDateKey(addCivilDays(weekStart, 6));
+  const weeklyHoursPerBay = calculatePortugalWorkingHoursBetween(weekStartKey, weekEndKey);
+  const weeklyCapacityHours = activeBays * weeklyHoursPerBay;
 
   const capacityRes = await db.query<{ booked: string | null }>(
     `SELECT SUM(estimated_hours) AS booked FROM appointments
@@ -123,8 +131,8 @@ export async function getDashboardData(
     `SELECT a.id, a.start_time, v.plate_display AS plate, v.make, v.model,
             b.service_type, p.name AS technician, a.status
      FROM appointments a
-     JOIN vehicles v ON v.id = a.vehicle_id
-     JOIN bays b ON b.id = a.bay_id
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id
+     LEFT JOIN bays b ON b.id = a.bay_id
      LEFT JOIN profiles p ON p.id = a.technician_id
      WHERE a.organization_id = $1
        AND a.start_time >= (date_trunc('day', NOW() AT TIME ZONE 'Europe/Lisbon') AT TIME ZONE 'Europe/Lisbon')

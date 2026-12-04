@@ -175,6 +175,13 @@ export const XMOTION_SERVICE_PRESETS: QuickServicePreset[] = [
     marginUnit: "per_unit",
     suggestedMaterialId: "spray_pinca",
   },
+  {
+    id: "decoracao_interiores",
+    label: "Decoração de Interiores",
+    defaultMargin: 24.18,
+    marginUnit: "per_hour",
+    suggestedMaterialId: "none",
+  },
 ];
 
 export const CHROME_DELETE_SERVICE_PRESETS: QuickServicePreset[] = CHROME_DELETE_ITEMS.map(

@@ -34,6 +34,7 @@ import {
   ExternalCalendarEvent,
   WORKSHOP_JOB_OPTIONS,
   WorkshopBay,
+  isVehicleOptionalJob,
 } from "@/domains/calendar/types";
 import {
   getGoogleColorHex,
@@ -43,7 +44,6 @@ import {
   civilDateFromKey,
   civilDateKey,
   civilToday,
-  durationHoursBetween,
   isoFromCivil,
   itemCoversDay,
   parseDateKey,
@@ -56,6 +56,16 @@ import {
   workshopMinutes,
   workshopTime,
 } from "@/domains/calendar/datetime";
+import {
+  SATURDAY_HOURS,
+  WORKDAY_HOURS,
+  calculatePortugalWorkHours,
+  calculatePortugalWorkingHoursBetween,
+  getPortugalHolidayName,
+  isSaturdayDay,
+  isSundayDay,
+  type WorkingDaySpanSummary,
+} from "@/domains/calendar/holidays-pt";
 import { WorkshopMap } from "@/components/xflow/calendar/WorkshopMap";
 import {
   ExternalEventModal,
@@ -478,10 +488,10 @@ function MonthEventChip({
       }}
       className={`w-full cursor-pointer truncate rounded-[6px] border px-1.5 py-0.5 text-left text-[11px] leading-tight ${color.bg} ${color.border} ${color.text} transition-all hover:brightness-125`}
       style={googleHex ? { borderLeftWidth: 3, borderLeftColor: googleHex } : undefined}
-      title={`${appointment.startTime} · ${appointment.vehicleModel} (${appointment.vehiclePlate}) · ${appointment.customerName} · ${appointment.bayName}`}
+      title={`${appointment.startTime} · ${appointment.vehicleModel ? `${appointment.vehicleModel} (${appointment.vehiclePlate})` : appointment.serviceTitle} · ${appointment.customerName} · ${appointment.bayName}`}
     >
       <span className="mr-1 font-mono font-bold">{appointment.startTime}</span>
-      {appointment.vehiclePlate} · {appointment.customerName}
+      {appointment.vehiclePlate || appointment.serviceTitle} · {appointment.customerName}
     </button>
   );
 }
@@ -811,7 +821,11 @@ export function CalendarEngine({
     (total, appointment) => total + (appointment.estimatedHours || 0),
     0
   );
-  const weeklyCapacityHours = bays.length * 5 * 8;
+  const weeklyHoursPerBay = calculatePortugalWorkingHoursBetween(
+    currentWeekStartKey,
+    currentWeekEndKey
+  );
+  const weeklyCapacityHours = bays.length * weeklyHoursPerBay;
   const occupancyPercentage =
     weeklyCapacityHours > 0
       ? Math.min(100, Math.round((weekHours / weeklyCapacityHours) * 100))
@@ -1509,6 +1523,10 @@ export function CalendarEngine({
                 const dayKey = civilDateKey(day);
                 const inMonth = day.getUTCMonth() === cursor.getUTCMonth();
                 const isToday = dayKey === todayKey;
+                const holidayName = getPortugalHolidayName(dayKey);
+                const sunday = isSundayDay(dayKey);
+                const saturday = !holidayName && isSaturdayDay(dayKey);
+                const closedDay = Boolean(holidayName) || sunday;
                 const dayAppointments = appointmentsForDay(day);
                 const dayExternal = externalEventsForDay(day);
                 const totalCount = dayAppointments.length + dayExternal.length;
@@ -1531,18 +1549,46 @@ export function CalendarEngine({
                       }
                       setDraggedId(null);
                     }}
-                    aria-label={`${formatShortDate(dayKey)}, ${totalCount} eventos`}
+                    aria-label={`${formatShortDate(dayKey)}${holidayName ? `, Feriado: ${holidayName}` : sunday ? ", Encerrado (Domingo)" : saturday ? ", Sábado (09:00-13:00)" : ""}, ${totalCount} eventos`}
                     className={`min-h-[100px] cursor-pointer border-b border-r border-white/[0.04] p-1 transition-colors hover:bg-white/[0.02] sm:min-h-[110px] ${inMonth ? "" : "opacity-40"
-                      } ${isToday ? "bg-[#1f1b14]/40" : ""}`}
+                      } ${isToday ? "bg-[#1f1b14]/40" : holidayName ? "bg-[#f05a50]/[0.05]" : closedDay ? "bg-white/[0.015]" : ""}`}
                   >
-                    <span
-                      className={`inline-block rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold ${isToday
-                        ? "bg-[#d3a548] text-[#050606]"
-                        : "text-[#a9adae]"
-                        }`}
-                    >
-                      {day.getUTCDate()}
-                    </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`inline-block rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold ${isToday
+                          ? "bg-[#d3a548] text-[#050606]"
+                          : holidayName
+                            ? "text-[#f78e85]"
+                            : sunday
+                              ? "text-[#6b7072]"
+                              : "text-[#a9adae]"
+                          }`}
+                      >
+                        {day.getUTCDate()}
+                      </span>
+                      {holidayName ? (
+                        <span
+                          className="truncate rounded bg-[#f05a50]/15 px-1 py-0.5 text-[9px] font-semibold text-[#f78e85]"
+                          title={`Feriado em Portugal: ${holidayName}`}
+                        >
+                          {holidayName}
+                        </span>
+                      ) : sunday ? (
+                        <span
+                          className="truncate rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium text-[#8a9092]"
+                          title="Domingo — dia de descanso (encerrado)"
+                        >
+                          Encerrado
+                        </span>
+                      ) : saturday ? (
+                        <span
+                          className="truncate rounded bg-[#d3a548]/10 px-1 py-0.5 font-mono text-[9px] font-medium text-[#d3a548]"
+                          title="Sábado: horário 09:00–13:00 (4h)"
+                        >
+                          09–13h
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="mt-1 flex flex-col gap-0.5">
                       {dayAppointments.slice(0, 3).map((appointment) => (
                         <MonthEventChip
@@ -1632,12 +1678,23 @@ export function CalendarEngine({
               {(view === "week" ? weekDays : bays).map((column, index) => {
                 const day = view === "week" ? (column as Date) : cursor;
                 const bay = view === "day" ? (column as WorkshopBay) : undefined;
-                const isToday = civilDateKey(day) === todayKey;
+                const dayKey = civilDateKey(day);
+                const isToday = dayKey === todayKey;
+                const holidayName = getPortugalHolidayName(dayKey);
+                const sunday = isSundayDay(dayKey);
+                const saturday = !holidayName && isSaturdayDay(dayKey);
                 return (
                   <div
                     key={bay?.id ?? index}
-                    className={`border-l border-white/[0.04] p-2 text-center ${isToday ? "bg-[#1f1b14]/40" : ""
-                      }`}
+                    className={`border-l border-white/[0.04] p-2 text-center ${
+                      isToday
+                        ? "bg-[#1f1b14]/40"
+                        : holidayName && view === "week"
+                          ? "bg-[#f05a50]/[0.06]"
+                          : sunday && view === "week"
+                            ? "bg-white/[0.015]"
+                            : ""
+                    }`}
                   >
                     {view === "week" ? (
                       <>
@@ -1645,11 +1702,40 @@ export function CalendarEngine({
                           {WEEKDAYS_SHORT[(day.getUTCDay() + 6) % 7]}
                         </div>
                         <div
-                          className={`font-mono text-sm font-bold ${isToday ? "text-[#f7d46d]" : "text-[#f1ede5]"
-                            }`}
+                          className={`font-mono text-sm font-bold ${
+                            isToday
+                              ? "text-[#f7d46d]"
+                              : holidayName
+                                ? "text-[#f78e85]"
+                                : sunday
+                                  ? "text-[#6b7072]"
+                                  : "text-[#f1ede5]"
+                          }`}
                         >
                           {day.getUTCDate()}
                         </div>
+                        {holidayName ? (
+                          <div
+                            className="mt-0.5 truncate rounded bg-[#f05a50]/15 px-1 py-0.5 text-[9px] font-semibold text-[#f78e85]"
+                            title={`Feriado em Portugal: ${holidayName}`}
+                          >
+                            {holidayName}
+                          </div>
+                        ) : sunday ? (
+                          <div
+                            className="mt-0.5 truncate rounded bg-white/[0.05] px-1 py-0.5 text-[9px] font-medium text-[#8a9092]"
+                            title="Domingo — dia de descanso (encerrado)"
+                          >
+                            Encerrado
+                          </div>
+                        ) : saturday ? (
+                          <div
+                            className="mt-0.5 truncate rounded bg-[#d3a548]/10 px-1 py-0.5 font-mono text-[9px] font-medium text-[#d3a548]"
+                            title="Sábado: horário 09:00–13:00 (4h)"
+                          >
+                            09:00–13:00
+                          </div>
+                        ) : null}
                       </>
                     ) : (
                       <>
@@ -1726,7 +1812,7 @@ export function CalendarEngine({
                     ? appointmentsForDay(day)
                     : visible.filter(
                       (appointment) =>
-                        appointment.bayId === bay?.id &&
+                        (appointment.bayId === bay?.id || (!appointment.bayId && columnIndex === 0)) &&
                         itemCoversDay(
                           appointment.startIso,
                           appointment.endIso,
@@ -1907,7 +1993,7 @@ export function CalendarEngine({
                               ? { borderLeftWidth: 3, borderLeftColor: googleHex }
                               : {}),
                           }}
-                          title={`${appointment.startTime}–${appointment.endTime} · ${appointment.vehicleModel} (${appointment.vehiclePlate}) · ${appointment.customerName} · ${appointment.bayName}`}
+                          title={`${appointment.startTime}–${appointment.endTime} · ${appointment.vehicleModel ? `${appointment.vehicleModel} (${appointment.vehiclePlate})` : appointment.serviceTitle} · ${appointment.customerName} · ${appointment.bayName}`}
                         >
                           <span className="flex items-center gap-1 font-mono text-[10px] font-bold leading-tight">
                             {appointment.startTime}–{appointment.endTime}
@@ -1915,7 +2001,7 @@ export function CalendarEngine({
                             {appointment.meetLink && <Video className="h-2.5 w-2.5 text-[#8cc78f]" />}
                           </span>
                           <span className="block truncate text-[11px] font-semibold leading-tight">
-                            {appointment.vehicleModel}
+                            {appointment.vehicleModel || appointment.serviceTitle}
                           </span>
                           {height > 48 && (
                             <span className="block truncate text-[10px] leading-tight opacity-80">
@@ -2081,11 +2167,13 @@ export function CalendarEngine({
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-semibold text-[#f1ede5]">
-                            {appointment.vehicleModel}
+                            {appointment.vehicleModel || appointment.serviceTitle}
                           </span>
-                          <span className="rounded border border-white/20 bg-[#080a0b] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#f1ede5]">
-                            {appointment.vehiclePlate}
-                          </span>
+                          {appointment.vehiclePlate && (
+                            <span className="rounded border border-white/20 bg-[#080a0b] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#f1ede5]">
+                              {appointment.vehiclePlate}
+                            </span>
+                          )}
                           {appointment.googleSync?.syncStatus === "synced" && (
                             <span className="rounded border border-[#68a46b]/40 bg-[#68a46b]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#8cc78f]">
                               Google
@@ -2471,12 +2559,19 @@ function AppointmentModal({
 
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId);
   const selectedVehicleHasOwner = Boolean(selectedVehicle?.customerId);
+  const vehicleOptional =
+    isVehicleOptionalJob(selectedJob) || isVehicleOptionalJob(notes);
   const statusOptions =
     appointment?.status === "cancelled"
       ? [{ value: "cancelled" as AppointmentStatus, label: "Cancelada" }, ...STATUS_OPTIONS]
       : STATUS_OPTIONS;
 
-  const resolveScheduleRange = (): { startIso: string; endIso: string; hours: number } | null => {
+  const resolveScheduleRange = (): {
+    startIso: string;
+    endIso: string;
+    hours: number;
+    summary: WorkingDaySpanSummary;
+  } | null => {
     if (!date || !parseDateKey(date) || !endDate || !parseDateKey(endDate)) return null;
     const safeEndDate = endDate >= date ? endDate : date;
     const startIso = allDay
@@ -2493,27 +2588,45 @@ function AppointmentModal({
         ? workshopIsoFromWallTime(safeEndDate, endTime)
         : null;
     if (!startIso || !endIso) return null;
-    const hours = Math.round(durationHoursBetween(startIso, endIso) * 100) / 100;
-    return { startIso, endIso, hours };
+    if (new Date(endIso).getTime() <= new Date(startIso).getTime()) return null;
+    const { hours, summary } = calculatePortugalWorkHours({
+      startDateKey: date,
+      endDateKey: safeEndDate,
+      startIso,
+      endIso,
+      allDay,
+    });
+    return { startIso, endIso, hours, summary };
   };
 
   const computedRange = resolveScheduleRange();
 
   const validate = (): string | null => {
-    if (vehicles.length === 0) return "Não há viaturas disponíveis para agendar.";
-    if (!vehicleId) return "Seleciona uma viatura.";
-    if (!selectedVehicleHasOwner) {
+    if (!customerId) return "Seleciona um cliente.";
+    if (!vehicleOptional) {
+      if (vehicles.length === 0) return "Não há viaturas disponíveis para agendar.";
+      if (!vehicleId) return "Seleciona uma viatura.";
+      if (!selectedVehicleHasOwner) {
+        return "A viatura selecionada não tem proprietário associado.";
+      }
+    } else if (vehicleId && !selectedVehicleHasOwner) {
       return "A viatura selecionada não tem proprietário associado.";
     }
-    if (bays.length === 0) return "Cria uma baia antes de agendar uma marcação.";
-    if (!bayId) return "Seleciona uma baia.";
+    if (!vehicleOptional) {
+      if (bays.length === 0) return "Cria uma baia antes de agendar uma marcação.";
+      if (!bayId) return "Seleciona uma baia.";
+    }
     if (!date || !parseDateKey(date) || !endDate || !parseDateKey(endDate)) {
       return "Data de início ou fim inválida.";
     }
     if (!allDay && (!parseTime(startTime) || !parseTime(endTime))) {
       return "Hora de início ou fim inválida.";
     }
-    if (!computedRange || computedRange.hours < 0.5) {
+    const rawSpanHours = computedRange
+      ? (new Date(computedRange.endIso).getTime() - new Date(computedRange.startIso).getTime()) /
+        3_600_000
+      : 0;
+    if (!computedRange || rawSpanHours < 0.5) {
       return "A data/hora de fim deve ser pelo menos 30 minutos após o início.";
     }
     if (computedRange.hours > 24 * 30) {
@@ -2525,9 +2638,9 @@ function AppointmentModal({
   const buildInput = () => {
     if (!computedRange) throw new Error("Data ou hora inválida.");
     return {
-      vehicleId,
+      vehicleId: vehicleId || null,
       customerId,
-      bayId,
+      bayId: bayId || null,
       technicianId: technicianId || null,
       quoteId: appointment?.quoteId ?? null,
       startTime: computedRange.startIso,
@@ -2833,6 +2946,14 @@ function AppointmentModal({
                   if (job && !notes.trim()) {
                     setNotes(job);
                   }
+                  if (!isVehicleOptionalJob(job) && !vehicleId && filteredVehicles.length > 0) {
+                    setVehicleId(filteredVehicles[0].id);
+                  }
+                  if (isVehicleOptionalJob(job)) {
+                    setBayId("");
+                  } else if (!bayId && bays.length > 0) {
+                    setBayId(bays[0].id);
+                  }
                 }}
                 className={`${inputClass} cursor-pointer`}
               >
@@ -2870,7 +2991,7 @@ function AppointmentModal({
             </label>
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#a9adae]">
-              Viatura
+              Viatura{vehicleOptional ? " (opcional)" : ""}
               <select
                 value={vehicleId}
                 onChange={(event) => {
@@ -2881,9 +3002,13 @@ function AppointmentModal({
                   if (ownerId) setCustomerId(ownerId);
                 }}
                 className={`${inputClass} cursor-pointer`}
-                disabled={filteredVehicles.length === 0}
+                disabled={!vehicleOptional && filteredVehicles.length === 0}
               >
-                {filteredVehicles.length === 0 && <option value="">Sem viaturas</option>}
+                {vehicleOptional ? (
+                  <option value="">Sem viatura (opcional)</option>
+                ) : (
+                  filteredVehicles.length === 0 && <option value="">Sem viaturas</option>
+                )}
                 {filteredVehicles.map((vehicle) => (
                   <option key={vehicle.id} value={vehicle.id}>
                     {vehicle.label}
@@ -2893,7 +3018,8 @@ function AppointmentModal({
             </label>
           </div>
 
-          {vehicles.length > 0 && !selectedVehicleHasOwner && (
+          {((!vehicleOptional && vehicles.length > 0 && !selectedVehicleHasOwner) ||
+            (Boolean(vehicleId) && !selectedVehicleHasOwner)) && (
             <p className="rounded-sm border border-[#f05a50]/40 bg-[#2a1210] p-3 text-[11px] font-semibold text-[#f78e85]">
               Esta viatura não tem proprietário associado. Associa um cliente no
               CRM (Viaturas) antes de agendar.
@@ -2902,14 +3028,18 @@ function AppointmentModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#a9adae]">
-              Baia
+              Baia{vehicleOptional ? " (opcional)" : ""}
               <select
                 value={bayId}
                 onChange={(event) => setBayId(event.target.value)}
                 className={`${inputClass} cursor-pointer`}
-                disabled={bays.length === 0}
+                disabled={!vehicleOptional && bays.length === 0}
               >
-                {bays.length === 0 && <option value="">Sem baias</option>}
+                {vehicleOptional ? (
+                  <option value="">Sem baia (fora das instalações)</option>
+                ) : (
+                  bays.length === 0 && <option value="">Sem baias</option>
+                )}
                 {bays.map((bay) => (
                   <option key={bay.id} value={bay.id}>
                     {bay.name}
@@ -2945,9 +3075,28 @@ function AppointmentModal({
               <span>Todo o dia</span>
             </label>
             <div className="flex items-center gap-2 text-[11px] text-[#8a9092]">
-              {computedRange && computedRange.hours > 0 && (
-                <span className="rounded border border-white/[0.08] bg-[#15191a] px-2 py-0.5 font-mono text-[#f7d46d]">
+              {computedRange && (
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono ${
+                    computedRange.hours === 0
+                      ? "border-[#f05a50]/40 bg-[#2a1210] text-[#f78e85]"
+                      : "border-white/[0.08] bg-[#15191a] text-[#f7d46d]"
+                  }`}
+                  title="Seg–Sex 8h (08:30–17:30) · Sáb 4h (09:00–13:00) · Domingos e feriados PT 0h"
+                >
                   {formatHours(computedRange.hours)}
+                  {computedRange.summary.totalCalendarDays > 1 &&
+                    computedRange.summary.workingDays > 0 &&
+                    ` (${[
+                      computedRange.summary.weekdayWorkdays > 0
+                        ? `${computedRange.summary.weekdayWorkdays}d × ${WORKDAY_HOURS}h`
+                        : null,
+                      computedRange.summary.saturdayWorkdays > 0
+                        ? `${computedRange.summary.saturdayWorkdays}sáb × ${SATURDAY_HOURS}h`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" + ")})`}
                 </span>
               )}
               <span className="inline-flex items-center gap-1">
@@ -2956,6 +3105,51 @@ function AppointmentModal({
               </span>
             </div>
           </div>
+
+          {computedRange &&
+            (computedRange.summary.holidays.length > 0 ||
+              computedRange.summary.sundayDays > 0 ||
+              (computedRange.summary.totalCalendarDays === 1 &&
+                computedRange.summary.saturdayWorkdays === 1)) && (
+              <div className="rounded-md border border-[#d3a548]/35 bg-[#1f1b14]/70 px-3 py-2 text-[11px] text-[#f7d46d]">
+                {computedRange.summary.workingDays === 0 ? (
+                  <span>
+                    <strong>Encerrado</strong> (
+                    {computedRange.summary.holidays.length > 0
+                      ? computedRange.summary.holidays
+                          .map((h) => `${formatShortDate(h.dateKey)} — ${h.name}`)
+                          .join(", ")
+                      : "Domingo — dia de descanso"}
+                    ). Calculadas <strong>0h</strong> por defeito (exceção manual permitida).
+                  </span>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    {computedRange.summary.holidays.length > 0 && (
+                      <span>
+                        Feriado(s) em Portugal excluído(s):{" "}
+                        <strong>
+                          {computedRange.summary.holidays
+                            .map((h) => `${formatShortDate(h.dateKey)} (${h.name})`)
+                            .join(", ")}
+                        </strong>
+                        .
+                      </span>
+                    )}
+                    {computedRange.summary.sundayDays > 0 && (
+                      <span>
+                        Domingo(s) excluído(s) do cálculo (dia de descanso — encerrado).
+                      </span>
+                    )}
+                    {computedRange.summary.totalCalendarDays === 1 &&
+                      computedRange.summary.saturdayWorkdays === 1 && (
+                        <span>
+                          Sábado: horário da oficina das 09:00 às 13:00 (máx. {SATURDAY_HOURS}h).
+                        </span>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#a9adae]">
@@ -3199,7 +3393,9 @@ function AppointmentIncomeModal({
   const [occurredAt, setOccurredAt] = useState(appointment.date || todayWorkshopDateKey());
   const [reference, setReference] = useState(appointment.quoteNumber ?? "");
   const [description, setDescription] = useState(
-    `${appointment.serviceTitle} — ${appointment.vehicleModel} (${appointment.vehiclePlate})`
+    appointment.vehiclePlate
+      ? `${appointment.serviceTitle} — ${appointment.vehicleModel} (${appointment.vehiclePlate})`
+      : `${appointment.serviceTitle} — ${appointment.customerName}`
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -3237,7 +3433,7 @@ function AppointmentIncomeModal({
       categoryId: categoryId || undefined,
       bankAccountId: bankAccountId || undefined,
       customerId: appointment.customerId,
-      vehicleId: appointment.vehicleId,
+      vehicleId: appointment.vehicleId || undefined,
       appointmentId: appointment.id,
       serviceCategory: serviceCategory || undefined,
       jobTitle: jobTitle.trim() || undefined,
@@ -3265,7 +3461,10 @@ function AppointmentIncomeModal({
           <div>
             <h2 className="text-sm font-bold text-[#f1ede5]">Registar Entrada (€)</h2>
             <p className="text-[11px] text-[#8a9092]">
-              {appointment.customerName} · {appointment.vehicleModel} ({appointment.vehiclePlate})
+              {appointment.customerName} ·{" "}
+              {appointment.vehiclePlate
+                ? `${appointment.vehicleModel} (${appointment.vehiclePlate})`
+                : appointment.serviceTitle}
             </p>
           </div>
           <button

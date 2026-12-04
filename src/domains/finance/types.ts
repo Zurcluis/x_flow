@@ -221,6 +221,7 @@ export const SERVICE_CATEGORY_OPTIONS = [
   "Película Solar / Vidros",
   "Higienização Interior",
   "Comunicação Visual",
+  "Decoração de Interiores",
   "Outro Serviço",
 ] as const;
 

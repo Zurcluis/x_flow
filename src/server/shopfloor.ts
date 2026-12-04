@@ -79,9 +79,9 @@ export async function getShopFloorData(
             v.plate_display, v.make || ' ' || v.model AS vehicle,
             c.name AS customer, b.name AS bay, p.name AS technician
      FROM appointments a
-     JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
      JOIN customers c ON c.id = a.customer_id AND c.organization_id = a.organization_id
-     JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+     LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
      LEFT JOIN profiles p ON p.id = a.technician_id
      WHERE a.organization_id = $1
        AND a.start_time >= $2

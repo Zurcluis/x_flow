@@ -27,9 +27,29 @@ export const WORKSHOP_JOB_OPTIONS: readonly string[] = [
   "Proteção Cerâmica",
   "Película Solar / Vidros",
   "Higienização Interior",
+  "Comunicação Visual",
+  "Decoração de Interiores",
   "Inspeção / Orçamento",
   "Entrega de Viatura",
 ] as const;
+
+export const VEHICLE_OPTIONAL_JOBS: readonly string[] = [
+  "Comunicação Visual",
+  "Decoração de Interiores",
+] as const;
+
+export function isVehicleOptionalJob(jobOrNotes?: string | null): boolean {
+  const normalized = (jobOrNotes ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+  if (!normalized) return false;
+  return (
+    normalized.includes("comunicacao visual") ||
+    normalized.includes("decoracao de interiores")
+  );
+}
 
 export type ExternalCalendarSyncStatus = "synced" | "pending" | "error" | "conflict";
 

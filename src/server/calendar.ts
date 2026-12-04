@@ -107,13 +107,13 @@ function mapAppointment(r: Row): Appointment {
     organizationId: String(r.organization_id),
     quoteId: r.quote_id ? String(r.quote_id) : undefined,
     quoteNumber: (r.quote_number as string) ?? undefined,
-    vehicleId: String(r.vehicle_id),
-    vehiclePlate: String(r.plate_display ?? ""),
-    vehicleModel: String(r.vehicle_model ?? ""),
+    vehicleId: r.vehicle_id ? String(r.vehicle_id) : "",
+    vehiclePlate: r.plate_display ? String(r.plate_display) : "",
+    vehicleModel: r.vehicle_model ? String(r.vehicle_model) : "",
     customerId: String(r.customer_id),
     customerName: String(r.customer_name ?? ""),
-    bayId: String(r.bay_id),
-    bayName: String(r.bay_name ?? ""),
+    bayId: r.bay_id ? String(r.bay_id) : "",
+    bayName: r.bay_name ? String(r.bay_name) : "Externo",
     technicianId: r.technician_id ? String(r.technician_id) : undefined,
     technicianName: (r.technician_name as string) ?? "Sem técnico",
     serviceTitle: (r.notes as string) || "Serviço agendado",
@@ -161,9 +161,9 @@ const APPOINTMENT_SELECT = `
          l.last_error AS gcal_last_error,
          l.last_synced_at AS gcal_last_synced_at
   FROM appointments a
-  JOIN vehicles v ON v.id = a.vehicle_id
+  LEFT JOIN vehicles v ON v.id = a.vehicle_id
   JOIN customers c ON c.id = a.customer_id
-  JOIN bays b ON b.id = a.bay_id
+  LEFT JOIN bays b ON b.id = a.bay_id
   LEFT JOIN profiles p ON p.id = a.technician_id
   LEFT JOIN quotes q ON q.id = a.quote_id
   LEFT JOIN external_calendar_links l ON l.appointment_id = a.id AND l.organization_id = a.organization_id`;
@@ -210,9 +210,9 @@ export async function listAppointmentsForWeek(
 }
 
 export interface AppointmentInput {
-  vehicleId: string;
+  vehicleId?: string | null;
   customerId: string;
-  bayId: string;
+  bayId?: string | null;
   technicianId?: string | null;
   quoteId?: string | null;
   startTime: string; // ISO
@@ -256,29 +256,29 @@ async function queryAppointmentConflicts(
     `SELECT a.id, a.start_time, a.end_time, b.name AS bay_name,
             v.plate_display, c.name AS customer_name, p.name AS technician_name
      FROM appointments a
-     JOIN vehicles v ON v.id = a.vehicle_id
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id
      JOIN customers c ON c.id = a.customer_id
-     JOIN bays b ON b.id = a.bay_id
+     LEFT JOIN bays b ON b.id = a.bay_id
      LEFT JOIN profiles p ON p.id = a.technician_id
      WHERE a.organization_id = $1 AND a.status <> 'cancelled'
        AND a.start_time < $3 AND a.end_time > $2
-       AND (a.bay_id = $4 OR a.technician_id = $5 OR a.vehicle_id = $6)
+       AND (($4::uuid IS NOT NULL AND a.bay_id = $4::uuid) OR a.technician_id = $5 OR ($6::uuid IS NOT NULL AND a.vehicle_id = $6::uuid))
        AND ($7::uuid IS NULL OR a.id <> $7::uuid)`,
     [
       organizationId,
       input.startTime,
       input.endTime,
-      input.bayId,
+      input.bayId || null,
       input.technicianId ?? null,
-      input.vehicleId,
+      input.vehicleId || null,
       excludeAppointmentId ?? null,
     ]
   );
 
   return rows.map((r) => ({
     appointmentId: String(r.id),
-    label: `${r.plate_display ?? ""} — ${r.customer_name ?? ""}`.trim(),
-    resource: `Baia ${r.bay_name ?? ""}${r.technician_name ? ` · ${r.technician_name}` : ""}`,
+    label: `${r.plate_display ? `${r.plate_display} — ` : ""}${r.customer_name ?? ""}`.trim(),
+    resource: `${r.bay_name ? `Baia ${r.bay_name}` : "Externo"}${r.technician_name ? ` · ${r.technician_name}` : ""}`,
   }));
 }
 
@@ -304,8 +304,8 @@ function assertValidAppointmentInput(input: AppointmentInput): void {
   if (end.getTime() <= start.getTime()) {
     throw new Error("A hora de fim tem de ser depois da hora de início.");
   }
-  if (!Number.isFinite(input.estimatedHours) || input.estimatedHours <= 0) {
-    throw new Error("A duração tem de ser superior a zero.");
+  if (!Number.isFinite(input.estimatedHours) || input.estimatedHours < 0) {
+    throw new Error("A duração não pode ser negativa.");
   }
   if (input.estimatedHours > 24 * 30) {
     throw new Error("A duração não pode exceder 30 dias.");
@@ -328,23 +328,25 @@ async function assertResourcesBelongToOrganization(
   input: AppointmentInput,
   existingCustomerId?: string | null
 ): Promise<void> {
+  const vehicleId = input.vehicleId?.trim() || null;
+  const bayId = input.bayId?.trim() || null;
   assertUuid(organizationId, "Organização");
-  assertUuid(input.vehicleId, "Viatura");
+  if (vehicleId) assertUuid(vehicleId, "Viatura");
   assertUuid(input.customerId, "Cliente");
-  assertUuid(input.bayId, "Baia");
+  if (bayId) assertUuid(bayId, "Baia");
   if (input.technicianId) assertUuid(input.technicianId, "Técnico");
   if (input.quoteId) assertUuid(input.quoteId, "Orçamento");
 
   const { rows } = await db.query<Row>(
     `SELECT
-       EXISTS (SELECT 1 FROM vehicles WHERE id = $2 AND organization_id = $1) AS vehicle_ok,
+       ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM vehicles WHERE id = $2::uuid AND organization_id = $1)) AS vehicle_ok,
        EXISTS (SELECT 1 FROM customers WHERE id = $3 AND organization_id = $1) AS customer_ok,
-       EXISTS (SELECT 1 FROM bays WHERE id = $4 AND organization_id = $1) AS bay_ok,
-       EXISTS (
+       ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM bays WHERE id = $4::uuid AND organization_id = $1)) AS bay_ok,
+       ($2::uuid IS NULL OR EXISTS (
          SELECT 1 FROM vehicle_customer_links l
-         WHERE l.organization_id = $1 AND l.vehicle_id = $2 AND l.customer_id = $3
+         WHERE l.organization_id = $1 AND l.vehicle_id = $2::uuid AND l.customer_id = $3
            AND (l.is_current OR l.customer_id = $7::uuid)
-       ) AS link_ok,
+       )) AS link_ok,
        ($5::uuid IS NULL OR EXISTS (
          SELECT 1 FROM profiles p
          JOIN organization_memberships m ON m.profile_id = p.id
@@ -356,9 +358,9 @@ async function assertResourcesBelongToOrganization(
        )) AS quote_ok`,
     [
       organizationId,
-      input.vehicleId,
+      vehicleId,
       input.customerId,
-      input.bayId,
+      bayId,
       input.technicianId ?? null,
       input.quoteId ?? null,
       existingCustomerId ?? null,
@@ -414,9 +416,9 @@ export async function createAppointment(
       [
         organizationId,
         input.quoteId ?? null,
-        input.vehicleId,
+        input.vehicleId || null,
         input.customerId,
-        input.bayId,
+        input.bayId || null,
         input.technicianId ?? null,
         input.startTime,
         input.endTime,
@@ -479,9 +481,9 @@ export async function updateAppointment(
       [
         appointmentId,
         organizationId,
-        input.vehicleId,
+        input.vehicleId || null,
         input.customerId,
-        input.bayId,
+        input.bayId || null,
         input.technicianId ?? null,
         input.quoteId ?? null,
         input.startTime,

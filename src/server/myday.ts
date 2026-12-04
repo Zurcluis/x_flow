@@ -152,8 +152,8 @@ export async function getMyDayData(
     `SELECT a.id, a.start_time, a.estimated_hours, a.status,
             v.make || ' ' || v.model AS vehicle_model, v.plate_display AS plate, b.name AS bay_name
      FROM appointments a
-     JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
-     JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+     LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
      WHERE a.organization_id = $1
        AND a.technician_id = $2
        AND a.start_time >= $3
@@ -166,8 +166,8 @@ export async function getMyDayData(
   const upcoming: MyDayAppointment[] = apptRows.map((r) => ({
     id: String(r.id),
     time: workshopTime(new Date(r.start_time as string)),
-    vehicleModel: String(r.vehicle_model),
-    plate: String(r.plate),
+    vehicleModel: r.vehicle_model ? String(r.vehicle_model) : "Serviço sem viatura",
+    plate: r.plate ? String(r.plate) : "",
     bayName: String(r.bay_name),
     estimatedHours: Number(r.estimated_hours),
     status: APPOINTMENT_STATUS_PT[String(r.status)] ?? String(r.status),

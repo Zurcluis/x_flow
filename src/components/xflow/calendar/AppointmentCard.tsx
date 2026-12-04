@@ -45,15 +45,21 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
 
         {/* Vehicle & Plate */}
         <div className="flex items-center gap-2 mt-3">
-          {/* Plate Badge */}
-          <div className="inline-flex items-center rounded-[4px] border border-white/20 bg-[#080a0b] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#f1ede5] shrink-0">
-            <span className="text-[#6e93b5] mr-1 text-[11px] font-sans">P</span>
-            <span>{appointment.vehiclePlate}</span>
-          </div>
-
-          <span className="text-xs font-bold text-[#f1ede5] truncate">
-            {appointment.vehicleModel}
-          </span>
+          {appointment.vehiclePlate ? (
+            <>
+              <div className="inline-flex items-center rounded-[4px] border border-white/20 bg-[#080a0b] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#f1ede5] shrink-0">
+                <span className="text-[#6e93b5] mr-1 text-[11px] font-sans">P</span>
+                <span>{appointment.vehiclePlate}</span>
+              </div>
+              <span className="text-xs font-bold text-[#f1ede5] truncate">
+                {appointment.vehicleModel}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs font-semibold text-[#a9adae] truncate">
+              Sem viatura associada
+            </span>
+          )}
         </div>
 
         {/* Service Title */}

@@ -704,7 +704,7 @@ export async function applyRemoteGoogleChangeToAppointment(
     const { rows } = await client.query<Row>(
       `SELECT a.*, b.name AS bay_name
        FROM appointments a
-       JOIN bays b ON b.id = a.bay_id
+       LEFT JOIN bays b ON b.id = a.bay_id
        WHERE a.id = $1 AND a.organization_id = $2
        LIMIT 1`,
       [params.appointmentId, organizationId]
@@ -780,29 +780,29 @@ export async function applyRemoteGoogleChangeToAppointment(
       const { rows: conflicts } = await client.query<Row>(
         `SELECT a.id, v.plate_display, b.name AS bay_name
          FROM appointments a
-         JOIN vehicles v ON v.id = a.vehicle_id
-         JOIN bays b ON b.id = a.bay_id
+         LEFT JOIN vehicles v ON v.id = a.vehicle_id
+         LEFT JOIN bays b ON b.id = a.bay_id
          WHERE a.organization_id = $1
            AND a.status <> 'cancelled'
            AND a.id <> $2
            AND a.start_time < $4::timestamptz
            AND a.end_time > $3::timestamptz
-           AND (a.bay_id = $5 OR a.technician_id = $6 OR a.vehicle_id = $7)`,
+           AND (($5::uuid IS NOT NULL AND a.bay_id = $5::uuid) OR a.technician_id = $6 OR ($7::uuid IS NOT NULL AND a.vehicle_id = $7::uuid))`,
         [
           organizationId,
           params.appointmentId,
           params.remoteStartIso,
           params.remoteEndIso,
-          String(appt.bay_id),
+          appt.bay_id ? String(appt.bay_id) : null,
           appt.technician_id ? String(appt.technician_id) : null,
-          String(appt.vehicle_id),
+          appt.vehicle_id ? String(appt.vehicle_id) : null,
         ]
       );
 
       if (conflicts.length > 0) {
         const desc = conflicts
           .slice(0, 2)
-          .map((c) => `${c.plate_display} (${c.bay_name})`)
+          .map((c) => `${c.plate_display ? `${c.plate_display} ` : ""}(${c.bay_name})`)
           .join(", ");
         await client.query(
           `UPDATE external_calendar_links

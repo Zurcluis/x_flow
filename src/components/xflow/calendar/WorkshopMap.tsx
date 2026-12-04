@@ -274,10 +274,10 @@ export function WorkshopMap({
                       className="cursor-grab active:cursor-grabbing px-2.5 py-2 rounded-sm bg-[#1b2021] border border-white/[0.15] shadow-lg hover:border-[#d3a548]/60 transition-all origin-bottom md:[transform:rotateX(-48deg)_translateZ(6px)]"
                     >
                       <span className="text-[11px] font-black font-mono text-[#f7d46d] block leading-tight">
-                        {a.vehiclePlate}
+                        {a.vehiclePlate || a.serviceTitle}
                       </span>
                       <span className="text-[10px] text-[#a9adae] block truncate leading-tight">
-                        {a.vehicleModel}
+                        {a.vehicleModel || "Sem viatura"}
                       </span>
                       <span className="text-[10px] text-[#8a9092] block truncate leading-tight">
                         {a.startTime} · {a.customerName}

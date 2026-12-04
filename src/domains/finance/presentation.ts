@@ -220,6 +220,13 @@ export function inferServiceCategoryFromTitle(title?: string | null): string {
   if (value.includes("comunicação") || value.includes("comunicacao") || value.includes("frota")) {
     return "Comunicação Visual";
   }
+  if (
+    value.includes("decoração") ||
+    value.includes("decoracao") ||
+    value.includes("interiores")
+  ) {
+    return "Decoração de Interiores";
+  }
   return "Outro Serviço";
 }
 
