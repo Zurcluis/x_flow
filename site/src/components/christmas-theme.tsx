@@ -1,43 +1,17 @@
-import type { CSSProperties } from "react";
+"use client";
 
-type FlakeConfig = {
-  id: number;
-  left: string;
-  size: number;
+import { useEffect, useRef } from "react";
+
+type Flake = {
+  x: number;
+  y: number;
+  r: number;
+  speed: number;
+  driftAmp: number;
+  driftPhase: number;
+  driftFreq: number;
   opacity: number;
-  duration: string;
-  delay: string;
-  drift: string;
 };
-
-// Deterministic positions/timings prevent SSR/client hydration mismatches.
-const SNOWFLAKES: FlakeConfig[] = [
-  { id: 1, left: "4%", size: 4, opacity: 0.45, duration: "13s", delay: "-2s", drift: "18px" },
-  { id: 2, left: "9%", size: 6, opacity: 0.35, duration: "17s", delay: "-9s", drift: "-22px" },
-  { id: 3, left: "14%", size: 3, opacity: 0.5, duration: "11s", delay: "-5s", drift: "12px" },
-  { id: 4, left: "19%", size: 5, opacity: 0.3, duration: "15s", delay: "-11s", drift: "-16px" },
-  { id: 5, left: "24%", size: 7, opacity: 0.28, duration: "19s", delay: "-4s", drift: "24px" },
-  { id: 6, left: "29%", size: 4, opacity: 0.42, duration: "12.5s", delay: "-7s", drift: "-14px" },
-  { id: 7, left: "34%", size: 5, opacity: 0.38, duration: "16s", delay: "-13s", drift: "20px" },
-  { id: 8, left: "39%", size: 3, opacity: 0.48, duration: "10.5s", delay: "-3s", drift: "-10px" },
-  { id: 9, left: "44%", size: 6, opacity: 0.32, duration: "18s", delay: "-8s", drift: "22px" },
-  { id: 10, left: "49%", size: 4, opacity: 0.44, duration: "14s", delay: "-1s", drift: "-18px" },
-  { id: 11, left: "54%", size: 5, opacity: 0.36, duration: "15.5s", delay: "-10s", drift: "15px" },
-  { id: 12, left: "59%", size: 7, opacity: 0.25, duration: "20s", delay: "-6s", drift: "-24px" },
-  { id: 13, left: "64%", size: 3, opacity: 0.5, duration: "11.5s", delay: "-12s", drift: "12px" },
-  { id: 14, left: "69%", size: 5, opacity: 0.34, duration: "16.5s", delay: "-4.5s", drift: "-19px" },
-  { id: 15, left: "74%", size: 4, opacity: 0.42, duration: "13.5s", delay: "-9.5s", drift: "16px" },
-  { id: 16, left: "79%", size: 6, opacity: 0.3, duration: "17.5s", delay: "-2.5s", drift: "-20px" },
-  { id: 17, left: "84%", size: 3, opacity: 0.46, duration: "12s", delay: "-7.5s", drift: "11px" },
-  { id: 18, left: "89%", size: 5, opacity: 0.38, duration: "14.5s", delay: "-14s", drift: "-15px" },
-  { id: 19, left: "94%", size: 4, opacity: 0.4, duration: "13s", delay: "-6.5s", drift: "14px" },
-  { id: 20, left: "97%", size: 6, opacity: 0.28, duration: "18.5s", delay: "-11.5s", drift: "-21px" },
-  { id: 21, left: "11%", size: 4, opacity: 0.32, duration: "16s", delay: "-15s", drift: "18px" },
-  { id: 22, left: "32%", size: 3, opacity: 0.4, duration: "12s", delay: "-8.5s", drift: "-12px" },
-  { id: 23, left: "52%", size: 4, opacity: 0.35, duration: "14.5s", delay: "-3.5s", drift: "17px" },
-  { id: 24, left: "72%", size: 5, opacity: 0.3, duration: "17s", delay: "-12.5s", drift: "-16px" },
-  { id: 25, left: "86%", size: 4, opacity: 0.38, duration: "13.8s", delay: "-5.5s", drift: "15px" },
-];
 
 export function SantaHat() {
   return (
@@ -64,21 +38,91 @@ export function SantaHat() {
 }
 
 export function ChristmasSnowfall() {
-  return (
-    <div className="christmas-snowfall" aria-hidden="true">
-      {SNOWFLAKES.map((flake) => {
-        const style = {
-          left: flake.left,
-          width: `${flake.size}px`,
-          height: `${flake.size}px`,
-          "--flake-opacity": flake.opacity,
-          "--flake-duration": flake.duration,
-          "--flake-delay": flake.delay,
-          "--flake-drift": flake.drift,
-        } as CSSProperties;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-        return <span key={flake.id} className="christmas-flake" style={style} />;
-      })}
-    </div>
-  );
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motionQuery.matches) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let rafId = 0;
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+
+    const count = width < 640 ? 24 : 36;
+    const flakes: Flake[] = Array.from({ length: count }, (_, idx) => ({
+      x: ((idx + 0.5) / count) * width + (Math.random() - 0.5) * 24,
+      y: Math.random() * height,
+      r: 1.8 + Math.random() * 2.2,
+      speed: 24 + Math.random() * 28,
+      driftAmp: 10 + Math.random() * 18,
+      driftPhase: Math.random() * Math.PI * 2,
+      driftFreq: 0.6 + Math.random() * 0.8,
+      opacity: 0.45 + Math.random() * 0.4,
+    }));
+
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.shadowColor = "rgba(16, 18, 17, 0.35)";
+      ctx.shadowBlur = 4;
+
+      for (const flake of flakes) {
+        flake.y += flake.speed * dt;
+        flake.driftPhase += flake.driftFreq * dt;
+
+        if (flake.y - flake.r > height) {
+          flake.y = -flake.r - 4;
+          flake.x = Math.random() * width;
+        }
+
+        const drawX = flake.x + Math.sin(flake.driftPhase) * flake.driftAmp;
+        ctx.beginPath();
+        ctx.arc(drawX, flake.y, flake.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
+        ctx.fill();
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    window.addEventListener("resize", resize, { passive: true });
+
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        window.cancelAnimationFrame(rafId);
+        ctx.clearRect(0, 0, width, height);
+      }
+    };
+    motionQuery.addEventListener("change", onMotionChange);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      motionQuery.removeEventListener("change", onMotionChange);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="christmas-snowfall" aria-hidden="true" />;
 }
