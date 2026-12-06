@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { InstagramIcon } from "@/components/brand-icons";
 import { VehiclePhotoUpload } from "@/components/vehicle-photo-upload";
+import { trackMetaLead } from "@/lib/meta-pixel";
 import {
   coverageOptionsByService,
   proposalServices,
@@ -175,6 +176,11 @@ export function BudgetFunnel({
       setSubmittedVehicle(vehicleValue);
       setIdempotencyKey(createIdempotencyKey());
       setState("success");
+      trackMetaLead({
+        service,
+        coverage,
+        reference: payload?.reference,
+      });
     } catch (error) {
       setState("error");
       setErrorMessage(

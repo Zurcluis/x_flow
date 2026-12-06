@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/brand-icons";
 import { SantaHat } from "@/components/christmas-theme";
+import { CookiePreferencesButton } from "@/components/meta-pixel";
 import {
   defaultWebsiteCmsDocument,
   type WebsiteContactConfig,
@@ -82,6 +83,7 @@ export function SiteFooter({
           </Link>
         ))}
         <Link href="/privacidade">Privacidade</Link>
+        <CookiePreferencesButton />
       </nav>
       <div className="footer-bottom">
         <span>

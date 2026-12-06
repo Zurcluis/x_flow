@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { MetaPixel } from "@/components/meta-pixel";
 import { SiteChrome } from "@/components/site-chrome";
 import { getWebsiteCms } from "@/lib/cms";
 import { siteConfig } from "@/lib/site-config";
@@ -181,6 +182,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <SiteChrome contact={cms.contact} footer={cms.footer}>
           {children}
         </SiteChrome>
+        <MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

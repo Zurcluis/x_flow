@@ -88,10 +88,13 @@ export default function PrivacidadePage() {
         </p>
         <h2>Cookies</h2>
         <p>
-          Este site não usa cookies de análise, publicidade ou redes sociais. O mapa do Google é
-          carregado na página de contactos e pode usar cookies próprios; nesse caso aplicam-se as
-          políticas do Google. Fora disso, apenas podem existir cookies ou armazenamento estritamente
-          necessários ao funcionamento e à segurança do serviço.
+          O site utiliza armazenamento técnico estritamente necessário ao funcionamento e à
+          segurança do serviço. Quando o Pixel da Meta está ativo, apenas carregamos cookies ou
+          identificadores de medição publicitária após consentimento explícito no aviso de cookies,
+          para medir pedidos de orçamento submetidos no site. Pode aceitar, recusar ou alterar a
+          sua escolha a qualquer momento através da opção &ldquo;Cookies&rdquo; no rodapé. O mapa
+          do Google na página de contactos pode também usar cookies próprios ao ser carregado, de
+          acordo com as políticas do Google.
         </p>
         <h2>Alterações</h2>
         <p>
