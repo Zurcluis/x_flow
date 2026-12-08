@@ -39,7 +39,9 @@ import {
   updateLeadStatusAction,
 } from "@/app/actions/leads";
 import {
+  buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
+  formatWhatsAppDigits,
   parseVehicleText,
 } from "@/domains/leads/rules";
 import {
@@ -122,6 +124,26 @@ function urgencyBadgeVariant(urgency: LeadUrgencyWindow): BadgeProps["variant"] 
     default:
       return "outline";
   }
+}
+
+function formatAnswerKey(rawKey: string): string {
+  const k = rawKey.trim().toLowerCase();
+  if (k === "veiculo" || k === "vehicle" || k === "viatura") return "Viatura indicada";
+  if (k === "servico" || k === "service") return "Serviço pretendido";
+  if (k === "prazo" || k === "timeline") return "Prazo pretendido";
+  return rawKey.replace(/_/g, " ");
+}
+
+function formatAnswerValue(rawKey: string, val: string | string[]): string {
+  const k = rawKey.trim().toLowerCase();
+  const str = Array.isArray(val) ? val.join(", ") : val;
+  if (k === "servico" || k === "service") {
+    return LEAD_SERVICE_LABELS[str] ?? str;
+  }
+  if (k === "prazo" || k === "timeline") {
+    return LEAD_URGENCY_LABELS[str as LeadUrgencyWindow] ?? str;
+  }
+  return str;
 }
 
 function formatLisbonDate(iso: string): string {
@@ -211,6 +233,16 @@ export function LeadsCenterView({
   const [lostReasonDraft, setLostReasonDraft] = useState<string>(
     selectedLead?.lostReason ?? ""
   );
+  const [whatsappDraft, setWhatsappDraft] = useState<string>(() =>
+    selectedLead
+      ? buildWhatsAppLeadReplyMessage({
+          contactName: selectedLead.contactName,
+          vehicleText: selectedLead.vehicleText,
+          serviceRequested: selectedLead.serviceRequested,
+          urgencyWindow: selectedLead.urgencyWindow,
+        })
+      : ""
+  );
 
   // Modal de conversão
   const [convertModalOpen, setConvertModalOpen] = useState(false);
@@ -278,6 +310,14 @@ export function LeadsCenterView({
     setSelectedLeadId(lead.id);
     setNotesDraft(lead.notes ?? "");
     setLostReasonDraft(lead.lostReason ?? "");
+    setWhatsappDraft(
+      buildWhatsAppLeadReplyMessage({
+        contactName: lead.contactName,
+        vehicleText: lead.vehicleText,
+        serviceRequested: lead.serviceRequested,
+        urgencyWindow: lead.urgencyWindow,
+      })
+    );
     setLoadingActivities(true);
     const res = await loadLeadActivitiesAction(lead.id);
     setLoadingActivities(false);
@@ -370,6 +410,8 @@ export function LeadsCenterView({
       contactName: lead.contactName,
       vehicleText: lead.vehicleText,
       serviceRequested: lead.serviceRequested,
+      urgencyWindow: lead.urgencyWindow,
+      customMessage: whatsappDraft,
     });
     if (!url) return;
 
@@ -488,14 +530,12 @@ export function LeadsCenterView({
     setFeedback({ type: "success", text: `Formulário ${res.source.displayName} guardado.` });
   }
 
-  const whatsappUrl = selectedLead
-    ? buildWhatsAppLeadReplyUrl({
-        phone: selectedLead.contactPhone,
-        contactName: selectedLead.contactName,
-        vehicleText: selectedLead.vehicleText,
-        serviceRequested: selectedLead.serviceRequested,
-      })
+  const whatsappDigits = selectedLead
+    ? formatWhatsAppDigits(selectedLead.contactPhone)
     : null;
+  const answerEntries = selectedLead
+    ? Object.entries(selectedLead.qualificationAnswers ?? {})
+    : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -853,9 +893,83 @@ export function LeadsCenterView({
               </div>
             )}
 
-            {/* Ações rápidas (<= 3 cliques) */}
+            {/* Respostas completas do Formulário */}
+            {(answerEntries.length > 0 || selectedLead.message) && (
+              <div className="rounded-md border border-[#d3a548]/25 bg-[#15191a] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[#f7d46d]">
+                    Respostas do Formulário
+                  </h3>
+                  {selectedLead.formName && (
+                    <span className="text-[11px] text-[#8a9092]">{selectedLead.formName}</span>
+                  )}
+                </div>
+
+                {answerEntries.length > 0 && (
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    {answerEntries.map(([key, val]) => (
+                      <div
+                        key={key}
+                        className="rounded border border-white/[0.06] bg-[#0d1011] px-3 py-2 space-y-0.5"
+                      >
+                        <dt className="text-[11px] text-[#8a9092]">
+                          {formatAnswerKey(key)}
+                        </dt>
+                        <dd className="font-medium text-[#f1ede5] break-words">
+                          {formatAnswerValue(key, val)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                {selectedLead.message && (
+                  <p className="text-xs text-[#f1ede5] whitespace-pre-wrap leading-relaxed rounded border border-white/[0.06] bg-[#0d1011] px-3 py-2">
+                    {selectedLead.message}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Mensagem WhatsApp personalizável + Ações rápidas */}
+            {whatsappDigits && (
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="lead-whatsapp-draft"
+                    className="text-xs font-medium text-[#a9adae]"
+                  >
+                    Mensagem WhatsApp (podes adaptar à resposta do cliente)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setWhatsappDraft(
+                        buildWhatsAppLeadReplyMessage({
+                          contactName: selectedLead.contactName,
+                          vehicleText: selectedLead.vehicleText,
+                          serviceRequested: selectedLead.serviceRequested,
+                          urgencyWindow: selectedLead.urgencyWindow,
+                        })
+                      )
+                    }
+                    className="text-[11px] text-[#d3a548] hover:underline"
+                  >
+                    Repor texto padrão
+                  </button>
+                </div>
+                <textarea
+                  id="lead-whatsapp-draft"
+                  rows={2}
+                  value={whatsappDraft}
+                  onChange={(e) => setWhatsappDraft(e.target.value)}
+                  className="w-full rounded-md bg-[#080a0b] border border-white/[0.08] p-2.5 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                />
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2.5">
-              {whatsappUrl && (
+              {whatsappDigits && (
                 <Button
                   variant="primary"
                   size="sm"
@@ -979,17 +1093,6 @@ export function LeadsCenterView({
                 </div>
               </div>
             </div>
-
-            {selectedLead.message && (
-              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-1">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
-                  Mensagem do Pedido
-                </h3>
-                <p className="text-sm text-[#f1ede5] whitespace-pre-wrap leading-relaxed">
-                  {selectedLead.message}
-                </p>
-              </div>
-            )}
 
             {/* Notas e Motivo de Perda */}
             <div className="space-y-3 rounded-md border border-white/[0.06] bg-[#15191a] p-4">

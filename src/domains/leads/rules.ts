@@ -319,15 +319,12 @@ export function computeLeadPriorityScore(input: {
   return Math.max(0, Math.min(100, score));
 }
 
-export function buildWhatsAppLeadReplyUrl(input: {
-  phone?: string | null;
+export function buildWhatsAppLeadReplyMessage(input: {
   contactName: string;
   vehicleText?: string | null;
   serviceRequested?: string | null;
-}): string | null {
-  const digits = formatWhatsAppDigits(input.phone);
-  if (!digits) return null;
-
+  urgencyWindow?: LeadUrgencyWindow;
+}): string {
   const firstName = input.contactName.trim().split(/\s+/)[0] || "";
   const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
   const serviceLabel =
@@ -337,8 +334,33 @@ export function buildWhatsAppLeadReplyUrl(input: {
   const vehiclePart = input.vehicleText?.trim()
     ? ` para o teu ${input.vehicleText.trim()}`
     : "";
+  const urgencyPart =
+    input.urgencyWindow === "este_mes"
+      ? " Vi que pretendes avançar ainda este mês."
+      : "";
 
-  const message = `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart} e gostaríamos de preparar uma recomendação rigorosa. Tens 2 minutos para falarmos ou enviar umas fotos da viatura?`;
+  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.${urgencyPart} Tens 2 minutos para falarmos ou enviar umas fotos da viatura para te prepararmos uma recomendação rigorosa?`;
+}
+
+export function buildWhatsAppLeadReplyUrl(input: {
+  phone?: string | null;
+  contactName: string;
+  vehicleText?: string | null;
+  serviceRequested?: string | null;
+  urgencyWindow?: LeadUrgencyWindow;
+  customMessage?: string | null;
+}): string | null {
+  const digits = formatWhatsAppDigits(input.phone);
+  if (!digits) return null;
+
+  const message =
+    input.customMessage?.trim() ||
+    buildWhatsAppLeadReplyMessage({
+      contactName: input.contactName,
+      vehicleText: input.vehicleText,
+      serviceRequested: input.serviceRequested,
+      urgencyWindow: input.urgencyWindow,
+    });
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }

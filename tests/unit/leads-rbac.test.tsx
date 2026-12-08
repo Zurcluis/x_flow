@@ -111,6 +111,8 @@ describe("Centro de Leads RBAC & UI", () => {
 
     expect(screen.getAllByText("Porsche Macan 2016").length).toBeGreaterThan(0);
     expect(screen.getAllByText("BMW X5 2023").length).toBeGreaterThan(0);
+    expect(screen.getByText("Respostas do Formulário")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mensagem WhatsApp/i)).toBeInTheDocument();
     expect(screen.getByText("Abrir WhatsApp")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Converter em Cliente e Orçamento"));
