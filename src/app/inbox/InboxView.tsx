@@ -486,7 +486,7 @@ export function InboxView({
             </h1>
             {newWebsiteLeadsCount > 0 && (
               <Link
-                href="/customers"
+                href="/leads"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#d3a548]/40 bg-[#1f1b14] px-3 py-1 text-xs font-medium text-[#f7d46d] hover:border-[#d3a548] transition-colors"
               >
                 <Globe className="h-3.5 w-3.5" aria-hidden="true" />

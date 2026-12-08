@@ -1,0 +1,1402 @@
+"use client";
+
+import React, { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Car,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FilePlus2,
+  Filter,
+  Globe,
+  Mail,
+  Megaphone,
+  MessageCircle,
+  Phone,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Sparkles,
+  Target,
+  UserPlus,
+  X,
+} from "lucide-react";
+
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  addMetaFormSourceAction,
+  convertLeadAction,
+  createManualLeadAction,
+  loadLeadActivitiesAction,
+  logLeadWhatsappAction,
+  syncMetaLeadsAction,
+  updateLeadStatusAction,
+} from "@/app/actions/leads";
+import {
+  buildWhatsAppLeadReplyUrl,
+  parseVehicleText,
+} from "@/domains/leads/rules";
+import {
+  LEAD_CHANNEL_LABELS,
+  LEAD_SERVICE_LABELS,
+  LEAD_STATUS_LABELS,
+  LEAD_URGENCY_LABELS,
+  type LeadActivityItem,
+  type LeadItem,
+  type LeadSourceChannel,
+  type LeadSourceItem,
+  type LeadStatus,
+  type LeadSummaryMetrics,
+  type LeadUrgencyWindow,
+} from "@/domains/leads/types";
+import type { BodyType } from "@/domains/vehicles/types";
+
+interface LeadsCenterViewProps {
+  initialLeads: LeadItem[];
+  initialSources: LeadSourceItem[];
+  initialSummary: LeadSummaryMetrics;
+  initialSelectedLeadId: string | null;
+  initialActivities: LeadActivityItem[];
+}
+
+type StatusFilter = "all" | "active" | LeadStatus;
+type ChannelFilter = "all" | LeadSourceChannel;
+
+const BODY_TYPE_OPTIONS: ReadonlyArray<{ value: BodyType; label: string }> = [
+  { value: "sedan", label: "Berlina / Sedan" },
+  { value: "suv", label: "SUV / Jipe" },
+  { value: "coupe", label: "Coupé / Desportivo" },
+  { value: "wagon", label: "Carrinha / Touring" },
+  { value: "hatchback", label: "Compacto / Hatchback" },
+  { value: "cabrio", label: "Cabrio" },
+  { value: "van", label: "Carrinha Comercial / Van" },
+  { value: "motorcycle", label: "Mota" },
+  { value: "other", label: "Outro" },
+];
+
+const STATUS_TRANSITIONS: ReadonlyArray<LeadStatus> = [
+  "new",
+  "contacted",
+  "qualified",
+  "quoted",
+  "won",
+  "lost",
+  "duplicate",
+  "spam",
+];
+
+const inputCls =
+  "h-10 w-full rounded-md bg-[#080a0b] border border-white/[0.08] px-3 text-sm text-[#f1ede5] placeholder:text-[#8a9092] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]";
+
+function statusBadgeVariant(status: LeadStatus): BadgeProps["variant"] {
+  switch (status) {
+    case "new":
+      return "gold";
+    case "contacted":
+      return "in_progress";
+    case "qualified":
+      return "waiting_parts";
+    case "quoted":
+    case "won":
+      return "success";
+    case "lost":
+    case "spam":
+      return "danger";
+    default:
+      return "default";
+  }
+}
+
+function urgencyBadgeVariant(urgency: LeadUrgencyWindow): BadgeProps["variant"] {
+  switch (urgency) {
+    case "este_mes":
+      return "gold";
+    case "1_3_meses":
+      return "in_progress";
+    default:
+      return "outline";
+  }
+}
+
+function formatLisbonDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("pt-PT", {
+    timeZone: "Europe/Lisbon",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function computeSummaryFromList(leads: LeadItem[]): LeadSummaryMetrics {
+  const twoHoursMs = 2 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  let newCount = 0;
+  let slaAlertCount = 0;
+  let urgentThisMonthCount = 0;
+  let activePipelineCount = 0;
+  let wonCount = 0;
+
+  for (const lead of leads) {
+    if (lead.status === "new") {
+      newCount += 1;
+      const age = nowMs - Date.parse(lead.leadCreatedAt);
+      if (Number.isFinite(age) && age > twoHoursMs) slaAlertCount += 1;
+    }
+    if (
+      lead.urgencyWindow === "este_mes" &&
+      lead.status !== "lost" &&
+      lead.status !== "spam" &&
+      lead.status !== "duplicate" &&
+      lead.status !== "won"
+    ) {
+      urgentThisMonthCount += 1;
+    }
+    if (lead.status === "contacted" || lead.status === "qualified" || lead.status === "quoted") {
+      activePipelineCount += 1;
+    }
+    if (lead.status === "won") wonCount += 1;
+  }
+
+  return {
+    total: leads.length,
+    newCount,
+    slaAlertCount,
+    urgentThisMonthCount,
+    activePipelineCount,
+    wonCount,
+  };
+}
+
+export function LeadsCenterView({
+  initialLeads,
+  initialSources,
+  initialSelectedLeadId,
+  initialActivities,
+}: LeadsCenterViewProps) {
+  const router = useRouter();
+  const [leads, setLeads] = useState<LeadItem[]>(initialLeads);
+  const [sources, setSources] = useState<LeadSourceItem[]>(initialSources);
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(initialSelectedLeadId);
+  const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
+  const [loadingActivities, setLoadingActivities] = useState(false);
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
+  const [serviceFilter, setServiceFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [syncing, startSync] = useTransition();
+  const [saving, startSave] = useTransition();
+
+  // Notas editáveis da lead selecionada
+  const selectedLead = useMemo(
+    () => leads.find((l) => l.id === selectedLeadId) ?? null,
+    [leads, selectedLeadId]
+  );
+
+  const [notesDraft, setNotesDraft] = useState<string>(selectedLead?.notes ?? "");
+  const [lostReasonDraft, setLostReasonDraft] = useState<string>(
+    selectedLead?.lostReason ?? ""
+  );
+
+  // Modal de conversão
+  const [convertModalOpen, setConvertModalOpen] = useState(false);
+  const [useExistingCustomer, setUseExistingCustomer] = useState(true);
+  const [convertMake, setConvertMake] = useState("");
+  const [convertModel, setConvertModel] = useState("");
+  const [convertYear, setConvertYear] = useState<string>("");
+  const [convertBodyType, setConvertBodyType] = useState<BodyType>("sedan");
+  const [convertPlate, setConvertPlate] = useState("");
+  const [converting, setConverting] = useState(false);
+
+  // Modal nova lead manual
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualName, setManualName] = useState("");
+  const [manualPhone, setManualPhone] = useState("");
+  const [manualEmail, setManualEmail] = useState("");
+  const [manualVehicle, setManualVehicle] = useState("");
+  const [manualService, setManualService] = useState("ppf");
+  const [manualUrgency, setManualUrgency] = useState<LeadUrgencyWindow>("este_mes");
+  const [manualNotes, setManualNotes] = useState("");
+
+  // Modal formulários Meta
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [newFormId, setNewFormId] = useState("");
+  const [newFormName, setNewFormName] = useState("");
+
+  const summary = useMemo(() => computeSummaryFromList(leads), [leads]);
+
+  const filteredLeads = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return leads.filter((lead) => {
+      if (statusFilter === "active") {
+        if (lead.status === "lost" || lead.status === "spam" || lead.status === "duplicate") {
+          return false;
+        }
+      } else if (statusFilter !== "all" && lead.status !== statusFilter) {
+        return false;
+      }
+
+      if (channelFilter !== "all" && lead.sourceChannel !== channelFilter) return false;
+      if (serviceFilter !== "all" && lead.serviceRequested !== serviceFilter) return false;
+
+      if (q) {
+        const hay = [
+          lead.vehicleText,
+          lead.vehicleMake,
+          lead.vehicleModel,
+          lead.contactName,
+          lead.contactPhone,
+          lead.contactEmail,
+          lead.adName,
+          lead.reference,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [leads, statusFilter, channelFilter, serviceFilter, searchQuery]);
+
+  async function selectLead(lead: LeadItem) {
+    setSelectedLeadId(lead.id);
+    setNotesDraft(lead.notes ?? "");
+    setLostReasonDraft(lead.lostReason ?? "");
+    setLoadingActivities(true);
+    const res = await loadLeadActivitiesAction(lead.id);
+    setLoadingActivities(false);
+    if (res.ok && res.activities) {
+      setActivities(res.activities);
+    } else {
+      setActivities([]);
+    }
+  }
+
+  function mergeUpdatedLead(updated: LeadItem) {
+    setLeads((prev) =>
+      prev.map((item) =>
+        item.id === updated.id
+          ? { ...updated, matchedCustomer: item.matchedCustomer }
+          : item
+      )
+    );
+  }
+
+  function handleSyncMeta() {
+    setFeedback(null);
+    startSync(async () => {
+      const res = await syncMetaLeadsAction();
+      if (!res.ok || !res.report) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "Não foi possível sincronizar as leads da Meta.",
+        });
+        return;
+      }
+      const r = res.report;
+      if (r.errors.length > 0 && r.leadsFetched === 0) {
+        setFeedback({ type: "error", text: r.errors[0] });
+      } else {
+        setFeedback({
+          type: "success",
+          text: `Sincronização concluída (${r.provider}): ${r.leadsFetched} leads lidas · ${r.leadsInserted} novas · ${r.leadsUpdated} atualizadas.`,
+        });
+      }
+      router.refresh();
+    });
+  }
+
+  function handleStatusChange(nextStatus: LeadStatus) {
+    if (!selectedLead) return;
+    setFeedback(null);
+    startSave(async () => {
+      const res = await updateLeadStatusAction(selectedLead.id, {
+        status: nextStatus,
+        lostReason: nextStatus === "lost" ? lostReasonDraft : undefined,
+        notes: notesDraft,
+      });
+      if (!res.ok || !res.lead) {
+        setFeedback({ type: "error", text: res.error ?? "Erro ao atualizar estado." });
+        return;
+      }
+      mergeUpdatedLead(res.lead);
+      setFeedback({
+        type: "success",
+        text: `Estado atualizado para ${LEAD_STATUS_LABELS[nextStatus]}.`,
+      });
+      const actRes = await loadLeadActivitiesAction(selectedLead.id);
+      if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    });
+  }
+
+  function handleSaveNotes() {
+    if (!selectedLead) return;
+    setFeedback(null);
+    startSave(async () => {
+      const res = await updateLeadStatusAction(selectedLead.id, {
+        notes: notesDraft,
+        lostReason: selectedLead.status === "lost" ? lostReasonDraft : undefined,
+      });
+      if (!res.ok || !res.lead) {
+        setFeedback({ type: "error", text: res.error ?? "Erro ao guardar notas." });
+        return;
+      }
+      mergeUpdatedLead(res.lead);
+      setFeedback({ type: "success", text: "Notas guardadas." });
+      const actRes = await loadLeadActivitiesAction(selectedLead.id);
+      if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    });
+  }
+
+  async function handleWhatsappClick(lead: LeadItem) {
+    const url = buildWhatsAppLeadReplyUrl({
+      phone: lead.contactPhone,
+      contactName: lead.contactName,
+      vehicleText: lead.vehicleText,
+      serviceRequested: lead.serviceRequested,
+    });
+    if (!url) return;
+
+    window.open(url, "_blank", "noopener,noreferrer");
+    const res = await logLeadWhatsappAction(lead.id);
+    if (res.ok && res.lead) {
+      mergeUpdatedLead(res.lead);
+      const actRes = await loadLeadActivitiesAction(lead.id);
+      if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    }
+  }
+
+  function openConvertModal(lead: LeadItem) {
+    const parsed = parseVehicleText(lead.vehicleText);
+    setConvertMake(lead.vehicleMake || parsed.make || "");
+    setConvertModel(lead.vehicleModel || parsed.model || "");
+    setConvertYear(
+      lead.vehicleYear
+        ? String(lead.vehicleYear)
+        : parsed.year
+        ? String(parsed.year)
+        : ""
+    );
+    setConvertBodyType(lead.serviceRequested === "motorcycle" ? "motorcycle" : "sedan");
+    setConvertPlate("");
+    setUseExistingCustomer(Boolean(lead.matchedCustomer));
+    setConvertModalOpen(true);
+  }
+
+  async function handleConfirmConvert(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedLead) return;
+    setConverting(true);
+    setFeedback(null);
+
+    const parsedYear = convertYear.trim() ? Number(convertYear.trim()) : undefined;
+    const res = await convertLeadAction(selectedLead.id, {
+      existingCustomerId:
+        useExistingCustomer && selectedLead.matchedCustomer
+          ? selectedLead.matchedCustomer.customerId
+          : undefined,
+      vehicleMake: convertMake,
+      vehicleModel: convertModel,
+      vehicleYear: Number.isFinite(parsedYear) ? parsedYear : undefined,
+      vehicleBodyType: convertBodyType,
+      plateDisplay: convertPlate.trim() || undefined,
+    });
+
+    setConverting(false);
+    if (!res.ok || !res.lead || !res.customerId || !res.vehicleId) {
+      setFeedback({ type: "error", text: res.error ?? "Erro ao converter lead." });
+      return;
+    }
+
+    setConvertModalOpen(false);
+    setLeads((prev) =>
+      prev.map((item) =>
+        item.id === res.lead!.id
+          ? { ...res.lead!, matchedCustomer: undefined }
+          : item
+      )
+    );
+    setFeedback({
+      type: "success",
+      text: "Lead convertida em cliente e viatura. Podes criar o orçamento agora.",
+    });
+    const actRes = await loadLeadActivitiesAction(selectedLead.id);
+    if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+  }
+
+  async function handleCreateManualLead(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    startSave(async () => {
+      const res = await createManualLeadAction({
+        contactName: manualName,
+        contactPhone: manualPhone,
+        contactEmail: manualEmail,
+        vehicleText: manualVehicle,
+        serviceRequested: manualService,
+        urgencyWindow: manualUrgency,
+        notes: manualNotes,
+      });
+      if (!res.ok || !res.lead) {
+        setFeedback({ type: "error", text: res.error ?? "Erro ao registar lead." });
+        return;
+      }
+      setLeads((prev) => [res.lead!, ...prev]);
+      setSelectedLeadId(res.lead.id);
+      setManualOpen(false);
+      setManualName("");
+      setManualPhone("");
+      setManualEmail("");
+      setManualVehicle("");
+      setManualNotes("");
+      setFeedback({ type: "success", text: `Lead ${res.lead.reference} criada.` });
+    });
+  }
+
+  async function handleAddFormSource(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await addMetaFormSourceAction({
+      formId: newFormId,
+      displayName: newFormName,
+    });
+    if (!res.ok || !res.source) {
+      setFeedback({ type: "error", text: res.error ?? "Erro ao adicionar formulário." });
+      return;
+    }
+    setSources((prev) => {
+      const others = prev.filter((s) => s.id !== res.source!.id);
+      return [...others, res.source!];
+    });
+    setNewFormId("");
+    setNewFormName("");
+    setFeedback({ type: "success", text: `Formulário ${res.source.displayName} guardado.` });
+  }
+
+  const whatsappUrl = selectedLead
+    ? buildWhatsAppLeadReplyUrl({
+        phone: selectedLead.contactPhone,
+        contactName: selectedLead.contactName,
+        vehicleText: selectedLead.vehicleText,
+        serviceRequested: selectedLead.serviceRequested,
+      })
+    : null;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Cabeçalho */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-[#a9adae]">
+            Comercial · Negócio
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight text-[#f1ede5]">
+              Centro de Leads
+            </h1>
+            {summary.slaAlertCount > 0 && (
+              <Badge variant="danger" className="gap-1.5">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {summary.slaAlertCount} por contactar há +2h
+                </span>
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="secondary" size="sm" onClick={() => setSourcesOpen(true)}>
+            <Settings2 className="h-4 w-4" aria-hidden="true" />
+            <span>Formulários Meta ({sources.length})</span>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setManualOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Nova lead</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={handleSyncMeta} disabled={syncing}>
+            <RefreshCw
+              className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{syncing ? "A sincronizar..." : "Sincronizar Meta Ads"}</span>
+          </Button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+            feedback.type === "error"
+              ? "border-[#f05a50]/35 bg-[#f05a50]/10 text-[#ffb4ae]"
+              : "border-[#68a46b]/35 bg-[#68a46b]/10 text-[#b7e2b9]"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fechar aviso"
+            className="text-current opacity-80 hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* KPI Strip orientada a ação */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-lg border border-white/[0.08] bg-[#101314] p-4">
+          <span className="text-xs text-[#8a9092]">Por contactar</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-2xl font-bold tabular-nums text-[#f7d46d]">
+              {summary.newCount}
+            </span>
+            {summary.slaAlertCount > 0 && (
+              <span className="text-xs font-medium text-[#f05a50]">
+                {summary.slaAlertCount} urgentes
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#101314] p-4">
+          <span className="text-xs text-[#8a9092]">Prazo este mês</span>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[#f1ede5]">
+            {summary.urgentThisMonthCount}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#101314] p-4">
+          <span className="text-xs text-[#8a9092]">Em seguimento / Orçamento</span>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[#f1ede5]">
+            {summary.activePipelineCount}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#101314] p-4">
+          <span className="text-xs text-[#8a9092]">Adjudicadas</span>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[#9ed3a0]">
+            {summary.wonCount}
+          </div>
+        </div>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#101314] p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "active", label: "Ativas" },
+              { id: "new", label: "Novas" },
+              { id: "contacted", label: "Contactadas" },
+              { id: "qualified", label: "Qualificadas" },
+              { id: "quoted", label: "Orçamentadas" },
+              { id: "won", label: "Adjudicadas" },
+              { id: "lost", label: "Perdidas" },
+              { id: "all", label: "Todas" },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548] ${
+                  active
+                    ? "bg-[#1f1b14] text-[#f7d46d] border border-[#d3a548]/40"
+                    : "text-[#a9adae] hover:text-[#f1ede5] border border-transparent hover:bg-[#15191a]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_180px_180px] gap-2.5">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8a9092]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Procurar viatura, contacto, telemóvel ou anúncio..."
+              className="h-9 w-full rounded-md bg-[#080a0b] border border-white/[0.08] pl-9 pr-3 text-xs text-[#f1ede5] placeholder:text-[#8a9092] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+            />
+          </div>
+
+          <div className="relative flex items-center">
+            <Filter className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8a9092]" />
+            <select
+              aria-label="Filtrar por origem"
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
+              className="h-9 w-full rounded-md bg-[#080a0b] border border-white/[0.08] pl-8 pr-2 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+            >
+              <option value="all">Todas as origens</option>
+              <option value="meta_lead_ad">Meta Ads</option>
+              <option value="website">Site</option>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+
+          <select
+            aria-label="Filtrar por serviço"
+            value={serviceFilter}
+            onChange={(e) => setServiceFilter(e.target.value)}
+            className="h-9 w-full rounded-md bg-[#080a0b] border border-white/[0.08] px-3 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+          >
+            <option value="all">Todos os serviços</option>
+            {Object.entries(LEAD_SERVICE_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Master / Detail */}
+      <div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-4 items-start">
+        {/* Lista de Leads */}
+        <div className="flex flex-col gap-2.5">
+          {filteredLeads.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-white/[0.08] bg-[#101314] p-8 text-center">
+              <Target className="h-8 w-8 text-[#d3a548]" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-[#f1ede5]">
+                  Nenhuma lead corresponde ao filtro
+                </p>
+                <p className="text-xs text-[#a9adae]">
+                  Podes sincronizar os formulários da Meta Ads ou limpar os filtros atuais.
+                </p>
+              </div>
+              <Button variant="primary" size="sm" onClick={handleSyncMeta} disabled={syncing}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sincronizar Meta Ads</span>
+              </Button>
+            </div>
+          ) : (
+            filteredLeads.map((lead) => {
+              const isSelected = lead.id === selectedLead?.id;
+              const serviceLabel =
+                LEAD_SERVICE_LABELS[lead.serviceRequested] ?? lead.serviceRequested;
+              const urgencyLabel = LEAD_URGENCY_LABELS[lead.urgencyWindow];
+              const channelLabel = LEAD_CHANNEL_LABELS[lead.sourceChannel];
+              const vehicleHeadline =
+                lead.vehicleText ||
+                [lead.vehicleMake, lead.vehicleModel, lead.vehicleYear].filter(Boolean).join(" ") ||
+                "Viatura por identificar";
+
+              return (
+                <button
+                  key={lead.id}
+                  type="button"
+                  onClick={() => selectLead(lead)}
+                  className={`w-full text-left rounded-lg border p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548] ${
+                    isSelected
+                      ? "border-[#d3a548]/60 bg-[#171612]"
+                      : "border-white/[0.08] bg-[#101314] hover:border-white/20"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant={statusBadgeVariant(lead.status)} className="text-[11px]">
+                        {LEAD_STATUS_LABELS[lead.status]}
+                      </Badge>
+                      <Badge variant="outline" className="text-[11px]">
+                        {serviceLabel}
+                      </Badge>
+                      {lead.urgencyWindow !== "unknown" && (
+                        <Badge
+                          variant={urgencyBadgeVariant(lead.urgencyWindow)}
+                          className="text-[11px]"
+                        >
+                          {urgencyLabel}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="text-[11px] tabular-nums text-[#8a9092] shrink-0">
+                      {formatLisbonDate(lead.leadCreatedAt)}
+                    </span>
+                  </div>
+
+                  {/* Viatura no centro */}
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <Car className="h-4 w-4 text-[#d3a548] shrink-0" aria-hidden="true" />
+                    <span className="font-semibold text-sm text-[#f1ede5] truncate">
+                      {vehicleHeadline}
+                    </span>
+                  </div>
+
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-[#a9adae]">
+                    <span className="truncate">{lead.contactName}</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#8a9092] shrink-0">
+                      {lead.sourceChannel === "meta_lead_ad" ? (
+                        <Megaphone className="h-3 w-3 text-[#d3a548]" aria-hidden="true" />
+                      ) : (
+                        <Globe className="h-3 w-3 text-[#d3a548]" aria-hidden="true" />
+                      )}
+                      {channelLabel}
+                      {lead.platform === "fb" || lead.platform === "ig"
+                        ? ` · ${lead.platform.toUpperCase()}`
+                        : ""}
+                    </span>
+                  </div>
+
+                  {lead.matchedCustomer && !lead.convertedCustomerId && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded bg-[#1f1b14] px-2 py-0.5 text-[11px] text-[#f7d46d]">
+                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                      <span>Cliente existente: {lead.matchedCustomer.customerName}</span>
+                    </div>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Painel de Detalhe */}
+        {selectedLead ? (
+          <div className="flex flex-col gap-5 rounded-lg border border-white/[0.08] bg-[#101314] p-5">
+            {/* Cabeçalho da Lead */}
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-white/[0.06]">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs text-[#d3a548]">
+                    {selectedLead.reference}
+                  </span>
+                  <Badge variant={statusBadgeVariant(selectedLead.status)}>
+                    {LEAD_STATUS_LABELS[selectedLead.status]}
+                  </Badge>
+                  <Badge variant="outline">
+                    {LEAD_SERVICE_LABELS[selectedLead.serviceRequested] ??
+                      selectedLead.serviceRequested}
+                  </Badge>
+                  {selectedLead.urgencyWindow !== "unknown" && (
+                    <Badge variant={urgencyBadgeVariant(selectedLead.urgencyWindow)}>
+                      {LEAD_URGENCY_LABELS[selectedLead.urgencyWindow]}
+                    </Badge>
+                  )}
+                </div>
+
+                <h2 className="text-xl font-bold text-[#f1ede5]">
+                  {selectedLead.vehicleText || "Viatura por identificar"}
+                </h2>
+                <p className="text-sm text-[#a9adae]">
+                  {selectedLead.contactName} · Prioridade{" "}
+                  <span className="font-semibold text-[#f7d46d] tabular-nums">
+                    {selectedLead.priorityScore}/100
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:items-end gap-1.5">
+                <label htmlFor="lead-status-select" className="text-[11px] text-[#8a9092]">
+                  Estado comercial
+                </label>
+                <select
+                  id="lead-status-select"
+                  value={selectedLead.status}
+                  onChange={(e) => handleStatusChange(e.target.value as LeadStatus)}
+                  disabled={saving}
+                  className="h-9 rounded-md bg-[#080a0b] border border-white/[0.12] px-3 text-xs font-medium text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                >
+                  {STATUS_TRANSITIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {LEAD_STATUS_LABELS[st]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Alerta de cliente duplicado no CRM */}
+            {selectedLead.matchedCustomer && !selectedLead.convertedCustomerId && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#d3a548]/35 bg-[#1f1b14] px-4 py-3 text-xs text-[#f7d46d]">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Correspondência no CRM ({selectedLead.matchedCustomer.matchedBy === "phone" ? "telemóvel" : "email"}):{" "}
+                    <strong>{selectedLead.matchedCustomer.customerName}</strong>
+                  </span>
+                </div>
+                <Link
+                  href={`/customers/${selectedLead.matchedCustomer.customerId}`}
+                  className="inline-flex items-center gap-1 underline hover:text-white"
+                >
+                  <span>Abrir cliente</span>
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              </div>
+            )}
+
+            {/* Ações rápidas (<= 3 cliques) */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {whatsappUrl && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleWhatsappClick(selectedLead)}
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Abrir WhatsApp</span>
+                </Button>
+              )}
+
+              {selectedLead.convertedCustomerId && selectedLead.convertedVehicleId ? (
+                <>
+                  <Link
+                    href={`/quotes/new?customer=${selectedLead.convertedCustomerId}&vehicle=${selectedLead.convertedVehicleId}`}
+                    className="inline-flex h-9 items-center gap-2 rounded-md border border-[#d3a548]/50 bg-[#1f1b14] px-3.5 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] transition-colors"
+                  >
+                    <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Criar Orçamento</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href={`/vehicles/${selectedLead.convertedVehicleId}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#15191a] px-3 text-xs font-medium text-[#f1ede5] hover:border-white/20"
+                  >
+                    <Car className="h-3.5 w-3.5 text-[#d3a548]" aria-hidden="true" />
+                    <span>Viatura</span>
+                  </Link>
+                  <Link
+                    href={`/customers/${selectedLead.convertedCustomerId}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#15191a] px-3 text-xs font-medium text-[#f1ede5] hover:border-white/20"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#9ed3a0]" aria-hidden="true" />
+                    <span>Cliente</span>
+                  </Link>
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openConvertModal(selectedLead)}
+                >
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  <span>Converter em Cliente e Orçamento</span>
+                </Button>
+              )}
+            </div>
+
+            {/* Contactos & Origem Meta */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
+                  Dados de Contacto
+                </h3>
+                <div className="flex flex-col gap-2 text-xs text-[#f1ede5]">
+                  <div className="flex items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 text-[#d3a548]" aria-hidden="true" />
+                    {selectedLead.contactPhone ? (
+                      <a
+                        href={`tel:${selectedLead.contactPhone}`}
+                        className="hover:text-[#f7d46d] tabular-nums"
+                      >
+                        {selectedLead.contactPhone}
+                      </a>
+                    ) : (
+                      <span className="text-[#8a9092]">Sem telefone</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 text-[#d3a548]" aria-hidden="true" />
+                    {selectedLead.contactEmail ? (
+                      <a
+                        href={`mailto:${selectedLead.contactEmail}`}
+                        className="hover:text-[#f7d46d] truncate"
+                      >
+                        {selectedLead.contactEmail}
+                      </a>
+                    ) : (
+                      <span className="text-[#8a9092]">Sem email</span>
+                    )}
+                  </div>
+                  {selectedLead.firstResponseAt && (
+                    <div className="pt-1 text-[11px] text-[#9ed3a0]">
+                      1.ª resposta registada em {formatLisbonDate(selectedLead.firstResponseAt)}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
+                  Origem & Campanha
+                </h3>
+                <div className="space-y-1 text-xs text-[#a9adae]">
+                  <p>
+                    <span className="text-[#8a9092]">Canal:</span>{" "}
+                    <span className="text-[#f1ede5]">
+                      {LEAD_CHANNEL_LABELS[selectedLead.sourceChannel]}
+                      {selectedLead.platform ? ` (${selectedLead.platform.toUpperCase()})` : ""}
+                    </span>
+                  </p>
+                  {selectedLead.adName && (
+                    <p>
+                      <span className="text-[#8a9092]">Anúncio:</span>{" "}
+                      <span className="text-[#f1ede5] font-mono text-[11px]">
+                        {selectedLead.adName}
+                      </span>
+                    </p>
+                  )}
+                  {selectedLead.formName && (
+                    <p>
+                      <span className="text-[#8a9092]">Formulário:</span>{" "}
+                      <span className="text-[#f1ede5]">{selectedLead.formName}</span>
+                    </p>
+                  )}
+                  {selectedLead.campaignName && (
+                    <p>
+                      <span className="text-[#8a9092]">Campanha:</span>{" "}
+                      <span className="text-[#f1ede5]">{selectedLead.campaignName}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {selectedLead.message && (
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-1">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
+                  Mensagem do Pedido
+                </h3>
+                <p className="text-sm text-[#f1ede5] whitespace-pre-wrap leading-relaxed">
+                  {selectedLead.message}
+                </p>
+              </div>
+            )}
+
+            {/* Notas e Motivo de Perda */}
+            <div className="space-y-3 rounded-md border border-white/[0.06] bg-[#15191a] p-4">
+              {selectedLead.status === "lost" && (
+                <div className="space-y-1.5">
+                  <label htmlFor="lead-lost-reason" className="text-xs font-medium text-[#a9adae]">
+                    Motivo da perda
+                  </label>
+                  <input
+                    id="lead-lost-reason"
+                    type="text"
+                    value={lostReasonDraft}
+                    onChange={(e) => setLostReasonDraft(e.target.value)}
+                    placeholder="Ex.: Preço acima do esperado, sem resposta, outro momento..."
+                    className={inputCls}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label htmlFor="lead-notes" className="text-xs font-medium text-[#a9adae]">
+                  Notas internas
+                </label>
+                <textarea
+                  id="lead-notes"
+                  rows={3}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  placeholder="Apontamentos sobre cor pretendida, estado da pintura, disponibilidade..."
+                  className="w-full rounded-md bg-[#080a0b] border border-white/[0.08] p-3 text-sm text-[#f1ede5] placeholder:text-[#8a9092] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button variant="secondary" size="sm" onClick={handleSaveNotes} disabled={saving}>
+                  <span>{saving ? "A guardar..." : "Guardar notas"}</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Histórico de Atividades */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
+                Histórico de Atividades
+              </h3>
+              {loadingActivities ? (
+                <p className="text-xs text-[#8a9092]">A carregar histórico...</p>
+              ) : activities.length === 0 ? (
+                <p className="text-xs text-[#8a9092]">Sem atividades registadas.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {activities.map((act) => (
+                    <li
+                      key={act.id}
+                      className="flex items-center justify-between gap-3 rounded border border-white/[0.05] bg-[#15191a] px-3 py-2 text-xs"
+                    >
+                      <span className="text-[#f1ede5]">{act.summary}</span>
+                      <span className="text-[11px] text-[#8a9092] shrink-0 tabular-nums">
+                        {act.actorName ? `${act.actorName} · ` : ""}
+                        {formatLisbonDate(act.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center rounded-lg border border-white/[0.08] bg-[#101314] p-12 text-center">
+            <Sparkles className="h-8 w-8 text-[#d3a548]" aria-hidden="true" />
+            <p className="mt-3 text-sm font-medium text-[#f1ede5]">
+              Seleciona uma lead para ver os detalhes da viatura e contactar rapidamente.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Modal: Converter em Cliente e Viatura */}
+      {convertModalOpen && selectedLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={handleConfirmConvert}
+            className="w-full max-w-lg rounded-lg border border-white/[0.12] bg-[#101314] p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#f1ede5]">
+                Converter Lead em Cliente + Viatura
+              </h2>
+              <button
+                type="button"
+                onClick={() => setConvertModalOpen(false)}
+                aria-label="Fechar modal"
+                className="text-[#8a9092] hover:text-[#f1ede5]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {selectedLead.matchedCustomer && (
+              <label className="flex items-start gap-2.5 rounded-md border border-[#d3a548]/35 bg-[#1f1b14] p-3 text-xs text-[#f7d46d] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useExistingCustomer}
+                  onChange={(e) => setUseExistingCustomer(e.target.checked)}
+                  className="mt-0.5 accent-[#d3a548]"
+                />
+                <span>
+                  Associar ao cliente já existente{" "}
+                  <strong>{selectedLead.matchedCustomer.customerName}</strong> em vez de criar um novo.
+                </span>
+              </label>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="conv-make" className="text-xs text-[#a9adae]">
+                  Marca *
+                </label>
+                <input
+                  id="conv-make"
+                  required
+                  value={convertMake}
+                  onChange={(e) => setConvertMake(e.target.value)}
+                  placeholder="Ex.: Porsche"
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="conv-model" className="text-xs text-[#a9adae]">
+                  Modelo *
+                </label>
+                <input
+                  id="conv-model"
+                  required
+                  value={convertModel}
+                  onChange={(e) => setConvertModel(e.target.value)}
+                  placeholder="Ex.: Macan"
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="conv-year" className="text-xs text-[#a9adae]">
+                  Ano
+                </label>
+                <input
+                  id="conv-year"
+                  type="number"
+                  min={1950}
+                  max={2100}
+                  value={convertYear}
+                  onChange={(e) => setConvertYear(e.target.value)}
+                  placeholder="2024"
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="conv-body" className="text-xs text-[#a9adae]">
+                  Carroçaria
+                </label>
+                <select
+                  id="conv-body"
+                  value={convertBodyType}
+                  onChange={(e) => setConvertBodyType(e.target.value as BodyType)}
+                  className={inputCls}
+                >
+                  {BODY_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="conv-plate" className="text-xs text-[#a9adae]">
+                Matrícula (opcional até ao check-in)
+              </label>
+              <input
+                id="conv-plate"
+                value={convertPlate}
+                onChange={(e) => setConvertPlate(e.target.value)}
+                placeholder="Ex.: AA-00-BB (podes deixar em branco)"
+                className={inputCls}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setConvertModalOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={converting}>
+                {converting ? "A converter..." : "Confirmar conversão"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Nova Lead Manual */}
+      {manualOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={handleCreateManualLead}
+            className="w-full max-w-lg rounded-lg border border-white/[0.12] bg-[#101314] p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#f1ede5]">Registar Lead Manual</h2>
+              <button
+                type="button"
+                onClick={() => setManualOpen(false)}
+                aria-label="Fechar modal"
+                className="text-[#8a9092] hover:text-[#f1ede5]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1 sm:col-span-2">
+                <label htmlFor="man-name" className="text-xs text-[#a9adae]">
+                  Nome do contacto *
+                </label>
+                <input
+                  id="man-name"
+                  required
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="man-phone" className="text-xs text-[#a9adae]">
+                  Telemóvel
+                </label>
+                <input
+                  id="man-phone"
+                  value={manualPhone}
+                  onChange={(e) => setManualPhone(e.target.value)}
+                  placeholder="+351 9..."
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="man-email" className="text-xs text-[#a9adae]">
+                  Email
+                </label>
+                <input
+                  id="man-email"
+                  type="email"
+                  value={manualEmail}
+                  onChange={(e) => setManualEmail(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label htmlFor="man-vehicle" className="text-xs text-[#a9adae]">
+                  Viatura pretendida *
+                </label>
+                <input
+                  id="man-vehicle"
+                  required
+                  value={manualVehicle}
+                  onChange={(e) => setManualVehicle(e.target.value)}
+                  placeholder="Ex.: Porsche 911 GT3 2024"
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="man-service" className="text-xs text-[#a9adae]">
+                  Serviço
+                </label>
+                <select
+                  id="man-service"
+                  value={manualService}
+                  onChange={(e) => setManualService(e.target.value)}
+                  className={inputCls}
+                >
+                  {Object.entries(LEAD_SERVICE_LABELS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="man-urgency" className="text-xs text-[#a9adae]">
+                  Prazo
+                </label>
+                <select
+                  id="man-urgency"
+                  value={manualUrgency}
+                  onChange={(e) => setManualUrgency(e.target.value as LeadUrgencyWindow)}
+                  className={inputCls}
+                >
+                  {Object.entries(LEAD_URGENCY_LABELS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label htmlFor="man-notes" className="text-xs text-[#a9adae]">
+                  Notas iniciais
+                </label>
+                <textarea
+                  id="man-notes"
+                  rows={2}
+                  value={manualNotes}
+                  onChange={(e) => setManualNotes(e.target.value)}
+                  className="w-full rounded-md bg-[#080a0b] border border-white/[0.08] p-2.5 text-sm text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setManualOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={saving}>
+                {saving ? "A guardar..." : "Registar lead"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Formulários Meta Ads */}
+      {sourcesOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-lg rounded-lg border border-white/[0.12] bg-[#101314] p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#f1ede5]">
+                Formulários Meta Lead Ads
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSourcesOpen(false)}
+                aria-label="Fechar modal"
+                className="text-[#8a9092] hover:text-[#f1ede5]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-56 overflow-y-auto">
+              {sources.length === 0 ? (
+                <p className="text-xs text-[#8a9092]">
+                  Os formulários padrão (V1 e V2) serão registados automaticamente na primeira sincronização Meta Ads.
+                </p>
+              ) : (
+                sources.map((src) => (
+                  <div
+                    key={src.id}
+                    className="flex items-center justify-between gap-3 rounded border border-white/[0.06] bg-[#15191a] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-medium text-[#f1ede5]">{src.displayName}</p>
+                      <p className="font-mono text-[11px] text-[#8a9092]">
+                        {src.externalSourceId}
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-[#a9adae] tabular-nums">
+                      {src.lastSyncedAt ? formatLisbonDate(src.lastSyncedAt) : "Por sincronizar"}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form onSubmit={handleAddFormSource} className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+              <p className="text-xs font-medium text-[#a9adae]">
+                Adicionar outro ID de formulário Meta
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  required
+                  value={newFormId}
+                  onChange={(e) => setNewFormId(e.target.value)}
+                  placeholder="ID (ex.: 1820704309238306)"
+                  className={inputCls}
+                />
+                <input
+                  required
+                  value={newFormName}
+                  onChange={(e) => setNewFormName(e.target.value)}
+                  placeholder="Nome (ex.: Form Color PPF)"
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={() => setSourcesOpen(false)}>
+                  Fechar
+                </Button>
+                <Button type="submit" variant="primary">
+                  Adicionar formulário
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

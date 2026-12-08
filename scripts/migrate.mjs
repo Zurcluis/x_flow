@@ -583,6 +583,18 @@ if (apptNullCheck.rows[0].n > 0) {
   console.log("20260828000048 já aplicada.");
 }
 
+// 000049 — centro de leads unificado (lead_sources + leads + lead_activities)
+if (!(await hasTable("leads")) || !(await hasTable("lead_sources")) || !(await hasTable("lead_activities"))) {
+  const migration49 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000049_leads_center.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration49);
+  console.log("OK: 20260828000049");
+} else {
+  console.log("20260828000049 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

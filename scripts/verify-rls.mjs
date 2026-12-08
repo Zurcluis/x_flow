@@ -130,6 +130,24 @@ console.log(
   foreignNotes.rows[0].n,
   "(devia ser 0 — RLS isolou)"
 );
+const foreignLeadsCenter = await client.query("SELECT count(*)::int AS n FROM leads");
+console.log(
+  "6o. SELECT leads com GUC de outra org:",
+  foreignLeadsCenter.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignLeadSources = await client.query("SELECT count(*)::int AS n FROM lead_sources");
+console.log(
+  "6p. SELECT lead_sources com GUC de outra org:",
+  foreignLeadSources.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
+const foreignLeadActivities = await client.query("SELECT count(*)::int AS n FROM lead_activities");
+console.log(
+  "6q. SELECT lead_activities com GUC de outra org:",
+  foreignLeadActivities.rows[0].n,
+  "(devia ser 0 — RLS isolou)"
+);
 await client.query(
   "SELECT set_config('app.current_organization_id', $1, false)",
   [org.rows[0].org_id]
@@ -175,6 +193,12 @@ const deniedNoteFolders = await client.query("SELECT count(*)::int AS n FROM not
 console.log("10j. SELECT note_folders SEM GUC org:", deniedNoteFolders.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 const deniedNotes = await client.query("SELECT count(*)::int AS n FROM notes");
 console.log("10k. SELECT notes SEM GUC org:", deniedNotes.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedLeadsCenter = await client.query("SELECT count(*)::int AS n FROM leads");
+console.log("10l. SELECT leads SEM GUC org:", deniedLeadsCenter.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedLeadSources = await client.query("SELECT count(*)::int AS n FROM lead_sources");
+console.log("10m. SELECT lead_sources SEM GUC org:", deniedLeadSources.rows[0].n, "(devia ser 0 — RLS bloqueou)");
+const deniedLeadActivities = await client.query("SELECT count(*)::int AS n FROM lead_activities");
+console.log("10n. SELECT lead_activities SEM GUC org:", deniedLeadActivities.rows[0].n, "(devia ser 0 — RLS bloqueou)");
 
 await client.end();
 console.log("\nRLS verificada com a role xflow_app.");

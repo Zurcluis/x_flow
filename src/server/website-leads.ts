@@ -8,6 +8,12 @@ import {
 import { Customer, PreferredChannel } from "@/domains/crm/types";
 import { CustomerValidationError } from "@/domains/crm/validation";
 import { getDb, waitForBootstrap } from "@/lib/db";
+import {
+  computeLeadPriorityScore,
+  normalizeEmailValue,
+  normalizePtPhone,
+  parseVehicleText,
+} from "@/domains/leads/rules";
 import { getPrimaryOrganizationId } from "@/server/org";
 
 export interface WebsiteLeadItem {
@@ -165,6 +171,62 @@ export async function createWebsiteLead(
     );
 
     if (inserted.rows[0]) {
+      const parsedVehicle = parseVehicleText(parsed.data.vehicle);
+      const phoneNorm = normalizePtPhone(parsed.data.phone ?? null) || null;
+      const emailNorm = normalizeEmailValue(parsed.data.email) ?? null;
+      const priorityScore = computeLeadPriorityScore({
+        urgencyWindow: "unknown",
+        serviceRequested: parsed.data.service,
+        hasPhone: Boolean(parsed.data.phone),
+        vehicleText: parsed.data.vehicle,
+      });
+
+      const leadInsert = await client.query<{ id: string }>(
+        `INSERT INTO leads (
+           organization_id, reference, source_channel, external_lead_id,
+           website_lead_id, platform,
+           vehicle_text, vehicle_make, vehicle_model, vehicle_year,
+           service_requested, urgency_window,
+           contact_name, contact_email, contact_phone, phone_normalized, message,
+           status, priority_score, lead_created_at, updated_at
+         ) VALUES (
+           $1, $2, 'website', $3,
+           $4, 'web',
+           $5, $6, $7, $8,
+           $9, 'unknown',
+           $10, $11, $12, $13, $14,
+           'new', $15, NOW(), NOW()
+         )
+         ON CONFLICT (organization_id, source_channel, external_lead_id) DO NOTHING
+         RETURNING id`,
+        [
+          organizationId,
+          inserted.rows[0].reference,
+          id,
+          id,
+          parsed.data.vehicle,
+          parsedVehicle.make ?? null,
+          parsedVehicle.model ?? null,
+          parsedVehicle.year ?? null,
+          parsed.data.service,
+          parsed.data.name,
+          emailNorm,
+          parsed.data.phone ?? null,
+          phoneNorm,
+          parsed.data.message ?? null,
+          priorityScore,
+        ]
+      );
+
+      if (leadInsert.rows[0]) {
+        await client.query(
+          `INSERT INTO lead_activities (
+             organization_id, lead_id, activity_type, summary, metadata
+           ) VALUES ($1, $2, 'created', 'Pedido recebido através do website público', $3::jsonb)`,
+          [organizationId, leadInsert.rows[0].id, JSON.stringify({ reference })]
+        );
+      }
+
       await client.query("COMMIT");
       return { ok: true, reference: inserted.rows[0].reference, duplicate: false };
     }
@@ -336,6 +398,16 @@ export async function convertWebsiteLeadToCustomer(
            first_response_at = COALESCE(first_response_at, NOW()),
            updated_at = NOW()
        WHERE organization_id = $2 AND id = $3`,
+      [customer.id, organizationId, leadId]
+    );
+
+    await client.query(
+      `UPDATE leads
+       SET status = CASE WHEN status IN ('new', 'contacted') THEN 'qualified' ELSE status END,
+           converted_customer_id = COALESCE(converted_customer_id, $1),
+           first_response_at = COALESCE(first_response_at, NOW()),
+           updated_at = NOW()
+       WHERE organization_id = $2 AND website_lead_id = $3`,
       [customer.id, organizationId, leadId]
     );
 

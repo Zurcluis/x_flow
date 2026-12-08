@@ -1,0 +1,116 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+
+import {
+  buildWhatsAppLeadReplyUrl,
+  computeLeadPriorityScore,
+  formatWhatsAppDigits,
+  normalizeMetaFieldData,
+  normalizePtPhone,
+  parseVehicleText,
+} from "@/domains/leads/rules";
+import { verifyMetaWebhookSignature } from "@/domains/leads/webhook-security";
+
+describe("leads/rules", () => {
+  it("normaliza telefones PT e gera número WhatsApp válido", () => {
+    expect(normalizePtPhone("+351 912 345 678")).toBe("912345678");
+    expect(normalizePtPhone("00351912345678")).toBe("912345678");
+    expect(formatWhatsAppDigits("912 345 678")).toBe("351912345678");
+    expect(formatWhatsAppDigits("+351 912 345 678")).toBe("351912345678");
+    expect(formatWhatsAppDigits("abc")).toBeNull();
+  });
+
+  it("extrai marca, modelo e ano de texto livre real de viaturas", () => {
+    expect(parseVehicleText("Porsche macan 2016")).toEqual({
+      make: "Porsche",
+      model: "macan",
+      year: 2016,
+    });
+
+    expect(parseVehicleText("Mercedes A45 de 10/2015")).toEqual({
+      make: "Mercedes-Benz",
+      model: "A45",
+      year: 2015,
+    });
+
+    expect(parseVehicleText("Leap motor B10 de 2026")).toEqual({
+      make: "Leapmotor",
+      model: "B10",
+      year: 2026,
+    });
+
+    expect(parseVehicleText("BMW 2014f31")).toEqual({
+      make: "BMW",
+      model: "f31",
+      year: 2014,
+    });
+  });
+
+  it("normaliza field_data do Meta Lead Ads sem guardar PII em qualificationAnswers", () => {
+    const normalized = normalizeMetaFieldData([
+      { name: "full_name", values: ["Cliente Demo"] },
+      { name: "email", values: ["CLIENTE@EXAMPLE.COM "] },
+      { name: "phone_number", values: ["+351 910 000 000"] },
+      { name: "veiculo", values: ["Audi A6 C6 de 2006"] },
+      { name: "servico", values: ["car_wrap"] },
+      { name: "prazo", values: ["1_3_meses"] },
+    ]);
+
+    expect(normalized.contactName).toBe("Cliente Demo");
+    expect(normalized.contactEmail).toBe("cliente@example.com");
+    expect(normalized.phoneNormalized).toBe("910000000");
+    expect(normalized.vehicleMake).toBe("Audi");
+    expect(normalized.vehicleYear).toBe(2006);
+    expect(normalized.serviceRequested).toBe("car_wrap");
+    expect(normalized.urgencyWindow).toBe("1_3_meses");
+    expect(normalized.qualificationAnswers).toEqual({
+      veiculo: "Audi A6 C6 de 2006",
+      servico: "car_wrap",
+      prazo: "1_3_meses",
+    });
+  });
+
+  it("calcula prioridade determinística consoante urgência, serviço e telemóvel", () => {
+    const urgent = computeLeadPriorityScore({
+      urgencyWindow: "este_mes",
+      serviceRequested: "color_ppf",
+      hasPhone: true,
+      vehicleText: "Porsche GT3 2024",
+    });
+    const slow = computeLeadPriorityScore({
+      urgencyWindow: "avaliar",
+      serviceRequested: "advice",
+      hasPhone: false,
+      vehicleText: "",
+    });
+    expect(urgent).toBe(100);
+    expect(slow).toBe(36);
+  });
+
+  it("valida assinatura HMAC-SHA256 dos webhooks da Meta em tempo constante", () => {
+    const body = JSON.stringify({ object: "page", entry: [{ id: "114610198384425" }] });
+    const secret = "test_secret_123";
+    const sig = "sha256=" + createHmac("sha256", secret).update(body, "utf8").digest("hex");
+
+    expect(verifyMetaWebhookSignature(body, sig, secret)).toBe(true);
+    expect(verifyMetaWebhookSignature(body + " ", sig, secret)).toBe(false);
+    expect(verifyMetaWebhookSignature(body, "sha256=deadbeef", secret)).toBe(false);
+    expect(verifyMetaWebhookSignature(body, sig, "")).toBe(false);
+  });
+
+  it("gera link WhatsApp em pt-PT sem emojis e sem mencionar atelier", () => {
+    const url = buildWhatsAppLeadReplyUrl({
+      phone: "910000000",
+      contactName: "Tiago Silva",
+      vehicleText: "Porsche Macan 2016",
+      serviceRequested: "car_wrap",
+    });
+
+    expect(url).toContain("https://wa.me/351910000000?text=");
+    const decoded = decodeURIComponent((url ?? "").split("?text=")[1]);
+    expect(decoded).toContain("Olá Tiago,");
+    expect(decoded).toContain("Car Wrap");
+    expect(decoded).toContain("Porsche Macan 2016");
+    expect(decoded.toLowerCase()).not.toContain("atelier");
+  });
+});

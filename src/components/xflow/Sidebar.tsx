@@ -34,6 +34,7 @@ import {
   Calculator,
   Megaphone,
   StickyNote,
+  Target,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/xflow/Logo";
@@ -74,6 +75,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: "Negócio",
     items: [
+      { label: "Centro de Leads", href: "/leads", icon: Target },
       { label: "Mensagens", href: "/inbox", icon: MessageSquare },
       { label: "Marketing", href: "/marketing", icon: Megaphone },
       { label: "Gestor do Site", href: "/website", icon: Globe },
@@ -106,7 +108,7 @@ export const NAV_SECTIONS: NavSection[] = [
 
 const FINANCIAL_HREFS = new Set(["/finance", "/reports", "/quotes", "/quotes/calculator"]);
 const ADMIN_HREFS = new Set(["/settings"]);
-const MANAGEMENT_HREFS = new Set(["/b2b", "/inbox", "/marketing", "/website"]);
+const MANAGEMENT_HREFS = new Set(["/b2b", "/leads", "/inbox", "/marketing", "/website"]);
 
 export function navSectionsForRole(role?: string, hiddenHrefs?: string[] | Set<string>): NavSection[] {
   const hideFinancials = role !== "admin" && role !== "workshop_manager";

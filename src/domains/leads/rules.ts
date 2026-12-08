@@ -1,0 +1,363 @@
+import { normalizePhoneForLookup } from "@/domains/crm/duplicate-detector";
+import type {
+  LeadPlatform,
+  LeadUrgencyWindow,
+} from "./types";
+import { LEAD_SERVICE_LABELS } from "./types";
+
+const KNOWN_MAKES: ReadonlyArray<{ pattern: RegExp; canonical: string }> = [
+  { pattern: /\b(mercedes[\s-]?benz|mercedes)\b/i, canonical: "Mercedes-Benz" },
+  { pattern: /\b(land[\s-]?rover)\b/i, canonical: "Land Rover" },
+  { pattern: /\b(range[\s-]?rover)\b/i, canonical: "Range Rover" },
+  { pattern: /\b(aston[\s-]?martin)\b/i, canonical: "Aston Martin" },
+  { pattern: /\b(alfa[\s-]?romeo)\b/i, canonical: "Alfa Romeo" },
+  { pattern: /\b(leap[\s-]?motor)\b/i, canonical: "Leapmotor" },
+  { pattern: /\b(porsche)\b/i, canonical: "Porsche" },
+  { pattern: /\b(bmw)\b/i, canonical: "BMW" },
+  { pattern: /\b(audi)\b/i, canonical: "Audi" },
+  { pattern: /\b(tesla)\b/i, canonical: "Tesla" },
+  { pattern: /\b(volkswagen|vw)\b/i, canonical: "Volkswagen" },
+  { pattern: /\b(volvo)\b/i, canonical: "Volvo" },
+  { pattern: /\b(ferrari)\b/i, canonical: "Ferrari" },
+  { pattern: /\b(lamborghini)\b/i, canonical: "Lamborghini" },
+  { pattern: /\b(maserati)\b/i, canonical: "Maserati" },
+  { pattern: /\b(bentley)\b/i, canonical: "Bentley" },
+  { pattern: /\b(jaguar)\b/i, canonical: "Jaguar" },
+  { pattern: /\b(cupra)\b/i, canonical: "Cupra" },
+  { pattern: /\b(seat)\b/i, canonical: "SEAT" },
+  { pattern: /\b(skoda)\b/i, canonical: "Škoda" },
+  { pattern: /\b(mini)\b/i, canonical: "MINI" },
+  { pattern: /\b(ford)\b/i, canonical: "Ford" },
+  { pattern: /\b(peugeot)\b/i, canonical: "Peugeot" },
+  { pattern: /\b(renault)\b/i, canonical: "Renault" },
+  { pattern: /\b(toyota)\b/i, canonical: "Toyota" },
+  { pattern: /\b(honda)\b/i, canonical: "Honda" },
+  { pattern: /\b(nissan)\b/i, canonical: "Nissan" },
+  { pattern: /\b(mazda)\b/i, canonical: "Mazda" },
+  { pattern: /\b(hyundai)\b/i, canonical: "Hyundai" },
+  { pattern: /\b(kia)\b/i, canonical: "Kia" },
+  { pattern: /\b(lexus)\b/i, canonical: "Lexus" },
+  { pattern: /\b(polestar)\b/i, canonical: "Polestar" },
+  { pattern: /\b(byd)\b/i, canonical: "BYD" },
+  { pattern: /\b(ducati)\b/i, canonical: "Ducati" },
+  { pattern: /\b(yamaha)\b/i, canonical: "Yamaha" },
+  { pattern: /\b(kawasaki)\b/i, canonical: "Kawasaki" },
+];
+
+const PII_FIELD_KEYWORDS = [
+  "name",
+  "nome",
+  "email",
+  "mail",
+  "phone",
+  "tel",
+  "telemovel",
+  "contact",
+  "nif",
+  "morada",
+  "address",
+  "city",
+  "cidade",
+];
+
+export interface ParsedVehicleInfo {
+  make?: string;
+  model?: string;
+  year?: number;
+}
+
+export interface MetaFieldEntry {
+  name?: string | null;
+  values?: Array<string | null> | null;
+}
+
+export interface NormalizedMetaLeadFields {
+  contactName: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  phoneNormalized?: string;
+  vehicleText: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehicleYear?: number;
+  serviceRequested: string;
+  urgencyWindow: LeadUrgencyWindow;
+  qualificationAnswers: Record<string, string | string[]>;
+}
+
+export function normalizePtPhone(raw: string | null | undefined): string {
+  if (!raw) return "";
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  return normalizePhoneForLookup(digits);
+}
+
+export function formatWhatsAppDigits(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  if (!digits) return null;
+
+  // Número nacional PT (9 dígitos começados por 9 ou 2) -> +351
+  if (digits.length === 9 && (digits.startsWith("9") || digits.startsWith("2"))) {
+    return `351${digits}`;
+  }
+  if (digits.startsWith("351") && digits.length === 12) {
+    return digits;
+  }
+  if (digits.length >= 8 && digits.length <= 15) {
+    return digits;
+  }
+  return null;
+}
+
+export function normalizeEmailValue(raw: string | null | undefined): string | undefined {
+  const cleaned = (raw ?? "").trim().toLowerCase();
+  if (!cleaned || !cleaned.includes("@")) return undefined;
+  return cleaned;
+}
+
+export function normalizeLeadService(raw: string | null | undefined): string {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (!v) return "advice";
+  if (v === "color_ppf" || (v.includes("color") && v.includes("ppf"))) return "color_ppf";
+  if (v === "car_wrap" || v.includes("wrap") || v.includes("vinil") || v.includes("alterar a cor")) {
+    return "car_wrap";
+  }
+  if (v === "ppf" || v.includes("prote")) return "ppf";
+  if (v === "chrome_delete" || v.includes("chrome")) return "chrome_delete";
+  if (v === "motorcycle" || v.includes("mota") || v.includes("moto")) return "motorcycle";
+  if (v === "details" || v.includes("otic") || v.includes("óptic")) return "details";
+  if (v === "advice" || v.includes("aconsel")) return "advice";
+  return v.slice(0, 50);
+}
+
+export function normalizeUrgencyWindow(raw: string | null | undefined): LeadUrgencyWindow {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (!v) return "unknown";
+  if (v === "este_mes" || v.includes("este m")) return "este_mes";
+  if (v === "1_3_meses" || (v.includes("1") && v.includes("3"))) return "1_3_meses";
+  if (v === "avaliar" || v.includes("avaliar") || v.includes("ver")) return "avaliar";
+  return "unknown";
+}
+
+export function normalizeLeadPlatform(raw: string | null | undefined): LeadPlatform {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (v === "fb" || v === "facebook") return "fb";
+  if (v === "ig" || v === "instagram") return "ig";
+  if (v === "web" || v === "website") return "web";
+  if (v === "email" || v === "gmail") return "email";
+  return "other";
+}
+
+export function parseVehicleText(rawText: string | null | undefined): ParsedVehicleInfo {
+  const text = (rawText ?? "").trim();
+  if (!text) return {};
+
+  const maxYear = new Date().getUTCFullYear() + 2;
+  let year: number | undefined;
+  const yearMatches = text.match(/\b(19\d{2}|20\d{2})\b/g) ?? text.match(/(?:19|20)\d{2}/g);
+  if (yearMatches) {
+    for (const candidate of yearMatches) {
+      const n = Number(candidate);
+      if (n >= 1950 && n <= maxYear) {
+        year = n;
+        break;
+      }
+    }
+  }
+
+  let make: string | undefined;
+  let remainder = text;
+
+  for (const entry of KNOWN_MAKES) {
+    const match = remainder.match(entry.pattern);
+    if (match) {
+      make = entry.canonical;
+      remainder = remainder.replace(entry.pattern, " ");
+      break;
+    }
+  }
+
+  // Limpar frase conversacional comum se existir (ex.: "Bom dia! Quanto e preciso para alterar a cor em A7 de 2016.")
+  remainder = remainder
+    .replace(/\b(bom dia|boa tarde|boa noite|ol[aá]|obrigad[oa]|quanto|custa|[ée] preciso|para|alterar a cor|em|numa?|num|ano|de|do|da)\b/gi, " ")
+    .replace(/\b\d{1,2}\/\d{4}\b/g, " ");
+
+  if (year !== undefined) {
+    remainder = remainder.replace(new RegExp(String(year), "g"), " ");
+  }
+
+  remainder = remainder
+    .replace(/[!?,.;:()[\]{}]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Caso especial sem marca explícita mas com texto curto limpo (ex. "Model 3")
+  if (!make && remainder) {
+    const tokens = remainder.split(" ");
+    if (tokens.length >= 2 && tokens.length <= 4 && text.length <= 45) {
+      make = tokens[0];
+      const modelTokens = tokens.slice(1).join(" ").trim();
+      return {
+        make,
+        model: modelTokens || undefined,
+        year,
+      };
+    }
+  }
+
+  const model = remainder ? remainder.slice(0, 80) : undefined;
+  return {
+    make,
+    model,
+    year,
+  };
+}
+
+export function normalizeMetaFieldData(
+  fieldData: MetaFieldEntry[] | null | undefined
+): NormalizedMetaLeadFields {
+  let fullName = "";
+  let firstName = "";
+  let lastName = "";
+  let emailRaw = "";
+  let phoneRaw = "";
+  let vehicleText = "";
+  let serviceRaw = "";
+  let urgencyRaw = "";
+  const qualificationAnswers: Record<string, string | string[]> = {};
+
+  for (const item of fieldData ?? []) {
+    const rawKey = (item.name ?? "").trim();
+    const key = rawKey.toLowerCase();
+    const values = (item.values ?? []).filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+    const val = values[0]?.trim() ?? "";
+    if (!key || !val) continue;
+
+    if (key === "full_name" || key === "nome_completo" || key === "nome") {
+      fullName = val;
+    } else if (key === "first_name" || key === "primeiro_nome") {
+      firstName = val;
+    } else if (key === "last_name" || key === "ultimo_nome" || key === "apelido") {
+      lastName = val;
+    } else if (key.includes("email") || key.includes("e-mail")) {
+      emailRaw = val;
+    } else if (key.includes("phone") || key.includes("tel") || key.includes("telem")) {
+      phoneRaw = val;
+    } else if (key.includes("veiculo") || key.includes("vehicle") || key.includes("viatura") || key.includes("carro")) {
+      vehicleText = val;
+    } else if (key.includes("servico") || key.includes("service")) {
+      serviceRaw = val;
+    } else if (key.includes("prazo") || key.includes("quando") || key.includes("timeline")) {
+      urgencyRaw = val;
+    }
+
+    const isPii = PII_FIELD_KEYWORDS.some((p) => key.includes(p));
+    if (!isPii) {
+      qualificationAnswers[rawKey] = values.length > 1 ? values : val;
+    }
+  }
+
+  const contactName =
+    fullName ||
+    [firstName, lastName].filter(Boolean).join(" ").trim() ||
+    emailRaw ||
+    phoneRaw ||
+    "Lead Meta Ads";
+
+  const contactEmail = normalizeEmailValue(emailRaw);
+  const contactPhone = phoneRaw ? phoneRaw.slice(0, 40) : undefined;
+  const phoneNormalized = normalizePtPhone(contactPhone) || undefined;
+  const parsedVehicle = parseVehicleText(vehicleText);
+
+  return {
+    contactName: contactName.slice(0, 160),
+    contactEmail,
+    contactPhone,
+    phoneNormalized,
+    vehicleText: vehicleText.slice(0, 200),
+    vehicleMake: parsedVehicle.make,
+    vehicleModel: parsedVehicle.model,
+    vehicleYear: parsedVehicle.year,
+    serviceRequested: normalizeLeadService(serviceRaw),
+    urgencyWindow: normalizeUrgencyWindow(urgencyRaw),
+    qualificationAnswers,
+  };
+}
+
+export function computeLeadPriorityScore(input: {
+  urgencyWindow: LeadUrgencyWindow;
+  serviceRequested: string;
+  hasPhone: boolean;
+  vehicleText: string;
+}): number {
+  let score = 25;
+
+  if (input.urgencyWindow === "este_mes") score += 30;
+  else if (input.urgencyWindow === "1_3_meses") score += 20;
+  else if (input.urgencyWindow === "avaliar") score += 5;
+  else score += 10;
+
+  if (input.serviceRequested === "ppf" || input.serviceRequested === "color_ppf") {
+    score += 18;
+  } else if (input.serviceRequested === "car_wrap") {
+    score += 15;
+  } else if (input.serviceRequested === "chrome_delete" || input.serviceRequested === "motorcycle") {
+    score += 10;
+  } else {
+    score += 6;
+  }
+
+  if (input.hasPhone) score += 15;
+  if (input.vehicleText.trim().length >= 3) score += 12;
+
+  return Math.max(0, Math.min(100, score));
+}
+
+export function buildWhatsAppLeadReplyUrl(input: {
+  phone?: string | null;
+  contactName: string;
+  vehicleText?: string | null;
+  serviceRequested?: string | null;
+}): string | null {
+  const digits = formatWhatsAppDigits(input.phone);
+  if (!digits) return null;
+
+  const firstName = input.contactName.trim().split(/\s+/)[0] || "";
+  const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
+  const serviceLabel =
+    LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
+    input.serviceRequested ??
+    "proteção e personalização";
+  const vehiclePart = input.vehicleText?.trim()
+    ? ` para o teu ${input.vehicleText.trim()}`
+    : "";
+
+  const message = `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart} e gostaríamos de preparar uma recomendação rigorosa. Tens 2 minutos para falarmos ou enviar umas fotos da viatura?`;
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function makeLeadReference(
+  channel: "meta_lead_ad" | "website" | "instagram_dm" | "gmail" | "manual",
+  seedId: string
+): string {
+  const year = new Date().getUTCFullYear();
+  const short = seedId.replace(/[^a-zA-Z0-9]/g, "").slice(-8).toUpperCase().padStart(6, "0");
+  const prefix =
+    channel === "meta_lead_ad"
+      ? "META"
+      : channel === "website"
+      ? "WEB"
+      : channel === "instagram_dm"
+      ? "IG"
+      : channel === "gmail"
+      ? "MAIL"
+      : "MAN";
+  return `${prefix}-${year}-${short}`;
+}
