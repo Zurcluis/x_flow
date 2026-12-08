@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Target,
   User,
   UserPlus,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import {
   getInboxThreadDetailAction,
   linkInboxCustomerAction,
   listCustomerShareableQuotesAction,
+  promoteInboxThreadToLeadAction,
   syncInboxAction,
   updateInboxThreadAction,
 } from "@/app/actions/inbox";
@@ -418,6 +420,30 @@ export function InboxView({
       router.refresh();
     } finally {
       setUpdatingMeta(false);
+    }
+  }
+
+  const [promotingLead, setPromotingLead] = useState(false);
+
+  async function handlePromoteToLeadCenter(thread: InboxThreadRecord) {
+    if (promotingLead) return;
+    setPromotingLead(true);
+    setFeedback(null);
+    try {
+      const res = await promoteInboxThreadToLeadAction(thread.id);
+      if (!res.ok) {
+        setFeedback({ tone: "error", message: res.error });
+        return;
+      }
+      setThreads((prev) =>
+        prev.map((t) => (t.id === thread.id ? { ...t, category: "lead" } : t))
+      );
+      setFeedback({
+        tone: "success",
+        message: `Conversa enviada para o Centro de Leads (${res.reference}).`,
+      });
+    } finally {
+      setPromotingLead(false);
     }
   }
 
@@ -1027,6 +1053,18 @@ export function InboxView({
                 ) : (
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <Button
+                        variant="secondary"
+                        disabled={promotingLead}
+                        onClick={() => handlePromoteToLeadCenter(activeThread)}
+                        className="min-h-[42px]"
+                      >
+                        <Target className="h-4 w-4 text-[#d3a548]" aria-hidden="true" />
+                        <span>
+                          {promotingLead ? "A enviar..." : "Enviar para Centro de Leads"}
+                        </span>
+                      </Button>
+
                       <Button
                         variant="primary"
                         onClick={() => openConvertPanel(activeThread)}

@@ -1,6 +1,7 @@
 import { isAuthorizedCronRequest } from "@/domains/inbox/cron";
 import { enrichUnprocessedInboxThreads } from "@/server/inbox/ai";
 import { syncOrganizationInbox } from "@/server/inbox/sync";
+import { syncQualifiedInboxLeads } from "@/server/leads/inbox-bridge";
 import { getPrimaryOrganizationId } from "@/server/org";
 
 export const runtime = "nodejs";
@@ -30,6 +31,7 @@ async function handleCronSync(request: Request) {
     const enrichedCount = await enrichUnprocessedInboxThreads(organizationId, { limit: 5 }).catch(
       () => 0
     );
+    await syncQualifiedInboxLeads(organizationId).catch(() => null);
 
     return json({ ok: true, report, enrichedCount }, 200);
   } catch (error) {

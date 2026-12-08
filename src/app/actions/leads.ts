@@ -23,6 +23,7 @@ import {
   upsertLeadSource,
 } from "@/server/leads/repository";
 import { syncOrganizationMetaLeads } from "@/server/leads/sync";
+import { syncQualifiedInboxLeads } from "@/server/leads/inbox-bridge";
 
 export async function syncMetaLeadsAction(): Promise<{
   ok: boolean;
@@ -31,7 +32,10 @@ export async function syncMetaLeadsAction(): Promise<{
 }> {
   try {
     const auth = await requireRole(MANAGEMENT_ROLES);
-    const report = await syncOrganizationMetaLeads(auth.organizationId);
+    const [report] = await Promise.all([
+      syncOrganizationMetaLeads(auth.organizationId),
+      syncQualifiedInboxLeads(auth.organizationId).catch(() => ({ checked: 0, inserted: 0 })),
+    ]);
     revalidatePath("/leads");
     return { ok: true, report };
   } catch (error) {

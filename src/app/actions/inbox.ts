@@ -33,6 +33,10 @@ import {
 } from "@/server/inbox/ai";
 import { sendInboxReply } from "@/server/inbox/send";
 import { syncOrganizationInbox } from "@/server/inbox/sync";
+import {
+  promoteInboxThreadToLead,
+  syncQualifiedInboxLeads,
+} from "@/server/leads/inbox-bridge";
 
 export async function syncInboxAction(): Promise<
   | {
@@ -48,6 +52,7 @@ export async function syncInboxAction(): Promise<
   try {
     const report = await syncOrganizationInbox(auth.organizationId);
     await enrichUnprocessedInboxThreads(auth.organizationId, { limit: 3 }).catch(() => 0);
+    await syncQualifiedInboxLeads(auth.organizationId).catch(() => null);
     const [accounts, threads, counts] = await Promise.all([
       listInboxChannelAccounts(auth.organizationId),
       listInboxThreads(auth.organizationId, { limit: 150 }),
@@ -244,6 +249,27 @@ export async function analyzeInboxThreadAction(
   } catch (error) {
     console.error("[inbox] falha ao analisar conversa:", error);
     return { ok: false, error: "Não foi possível analisar esta conversa com IA." };
+  }
+}
+
+export async function promoteInboxThreadToLeadAction(threadId: string): Promise<
+  | { ok: true; leadId: string; reference: string }
+  | { ok: false; error: string }
+> {
+  const auth = await requireRole(MANAGEMENT_ROLES);
+  try {
+    const res = await promoteInboxThreadToLead(auth.organizationId, threadId, {
+      markThreadAsLead: true,
+    });
+    if (!res) {
+      return { ok: false, error: "Conversa não encontrada." };
+    }
+    revalidatePath("/inbox");
+    revalidatePath("/leads");
+    return { ok: true, leadId: res.lead.id, reference: res.lead.reference };
+  } catch (error) {
+    console.error("[inbox] falha ao enviar para centro de leads:", error);
+    return { ok: false, error: "Não foi possível enviar a conversa para o Centro de Leads." };
   }
 }
 

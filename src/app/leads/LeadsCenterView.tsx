@@ -701,7 +701,9 @@ export function LeadsCenterView({
             >
               <option value="all">Todas as origens</option>
               <option value="meta_lead_ad">Meta Ads</option>
+              <option value="instagram_dm">Instagram DM</option>
               <option value="website">Site</option>
+              <option value="gmail">Email</option>
               <option value="manual">Manual</option>
             </select>
           </div>
@@ -983,6 +985,17 @@ export function LeadsCenterView({
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Abrir WhatsApp</span>
                 </Button>
+              )}
+
+              {selectedLead.inboxThreadId && (
+                <Link
+                  href={`/inbox?thread=${selectedLead.inboxThreadId}`}
+                  className="inline-flex h-9 items-center gap-2 rounded-md border border-[#d3a548]/40 bg-[#1f1b14] px-3.5 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] transition-colors"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Responder no /inbox</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
               )}
 
               {selectedLead.convertedCustomerId && selectedLead.convertedVehicleId ? (

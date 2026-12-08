@@ -10,6 +10,7 @@ import {
   parseVehicleText,
 } from "@/domains/leads/rules";
 import { verifyMetaWebhookSignature } from "@/domains/leads/webhook-security";
+import { hasCommercialLeadIntent } from "@/server/leads/inbox-bridge";
 
 describe("leads/rules", () => {
   it("normaliza telefones PT e gera número WhatsApp válido", () => {
@@ -126,5 +127,12 @@ describe("leads/rules", () => {
     expect(decodedWithColor).toContain("Preto acetinado");
     expect(decodedWithColor).toContain("fotos da viatura");
     expect(decodedWithColor).not.toContain("que cor ou acabamento procuras");
+  });
+
+  it("deteta intenção comercial em mensagens de Instagram DM / Email", () => {
+    expect(hasCommercialLeadIntent("Boa tarde, quanto fica PPF num Porsche Macan?")).toBe(true);
+    expect(hasCommercialLeadIntent("Queria orçamento para Car Wrap completo")).toBe(true);
+    expect(hasCommercialLeadIntent("🔥🔥 top")).toBe(false);
+    expect(hasCommercialLeadIntent("Fatura de fornecedor em anexo")).toBe(false);
   });
 });

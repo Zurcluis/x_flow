@@ -1,6 +1,7 @@
 import { GMAIL_REPLY_MAX_CHARS, INSTAGRAM_DM_MAX_CHARS } from "@/domains/inbox/rules";
 import type { InboxCategory, InboxMessageRecord, InboxThreadRecord } from "@/domains/inbox/types";
 import { isGeminiConfigured } from "@/server/ai/gemini";
+import { promoteInboxThreadToLead } from "@/server/leads/inbox-bridge";
 import {
   getInboxThreadWithMessages,
   listThreadsNeedingAiEnrichment,
@@ -148,12 +149,16 @@ export async function analyzeInboxThreadWithAi(
       ? (parsed.suggestedCategory as InboxCategory)
       : null;
 
-    return await saveThreadAiInsights(organizationId, threadId, {
+    const saved = await saveThreadAiInsights(organizationId, threadId, {
       summary: parsed.summary.trim(),
       extractedVehicle: parsed.extractedVehicle?.trim() || null,
       extractedService: parsed.extractedService?.trim() || null,
       suggestedCategory,
     });
+    if (saved && suggestedCategory === "lead") {
+      await promoteInboxThreadToLead(organizationId, threadId).catch(() => null);
+    }
+    return saved;
   } catch {
     return null;
   }
