@@ -241,6 +241,7 @@ export function LeadsCenterView({
           vehicleText: selectedLead.vehicleText,
           serviceRequested: selectedLead.serviceRequested,
           urgencyWindow: selectedLead.urgencyWindow,
+          qualificationAnswers: selectedLead.qualificationAnswers,
         })
       : ""
   );
@@ -317,6 +318,7 @@ export function LeadsCenterView({
         vehicleText: lead.vehicleText,
         serviceRequested: lead.serviceRequested,
         urgencyWindow: lead.urgencyWindow,
+        qualificationAnswers: lead.qualificationAnswers,
       })
     );
     setLoadingActivities(true);
@@ -412,6 +414,7 @@ export function LeadsCenterView({
       vehicleText: lead.vehicleText,
       serviceRequested: lead.serviceRequested,
       urgencyWindow: lead.urgencyWindow,
+      qualificationAnswers: lead.qualificationAnswers,
       customMessage: whatsappDraft,
     });
     if (!url) return;
@@ -951,6 +954,7 @@ export function LeadsCenterView({
                           vehicleText: selectedLead.vehicleText,
                           serviceRequested: selectedLead.serviceRequested,
                           urgencyWindow: selectedLead.urgencyWindow,
+                          qualificationAnswers: selectedLead.qualificationAnswers,
                         })
                       )
                     }

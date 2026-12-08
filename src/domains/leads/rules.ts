@@ -319,11 +319,31 @@ export function computeLeadPriorityScore(input: {
   return Math.max(0, Math.min(100, score));
 }
 
+function extractColorFinishAnswer(
+  answers?: Record<string, string | string[]> | null
+): string | undefined {
+  if (!answers) return undefined;
+  for (const [rawKey, rawVal] of Object.entries(answers)) {
+    const key = rawKey.trim().toLowerCase();
+    if (
+      key.includes("cor") ||
+      key.includes("color") ||
+      key.includes("acabamento") ||
+      key.includes("finish")
+    ) {
+      const val = Array.isArray(rawVal) ? rawVal.join(", ").trim() : String(rawVal ?? "").trim();
+      if (val) return val;
+    }
+  }
+  return undefined;
+}
+
 export function buildWhatsAppLeadReplyMessage(input: {
   contactName: string;
   vehicleText?: string | null;
   serviceRequested?: string | null;
   urgencyWindow?: LeadUrgencyWindow;
+  qualificationAnswers?: Record<string, string | string[]> | null;
 }): string {
   const firstName = input.contactName.trim().split(/\s+/)[0] || "";
   const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
@@ -338,8 +358,12 @@ export function buildWhatsAppLeadReplyMessage(input: {
     input.urgencyWindow === "este_mes"
       ? " Vi que pretendes avançar ainda este mês."
       : "";
+  const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
+  const askPart = colorFinish
+    ? `Para prepararmos uma recomendação rigorosa em ${colorFinish}, tens 2 minutos para falarmos ou enviar umas fotos da viatura?`
+    : "Tens 2 minutos para nos dizeres que cor ou acabamento procuras e enviar umas fotos da viatura, para te prepararmos uma proposta rigorosa?";
 
-  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.${urgencyPart} Tens 2 minutos para falarmos ou enviar umas fotos da viatura para te prepararmos uma recomendação rigorosa?`;
+  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.${urgencyPart} ${askPart}`;
 }
 
 export function buildWhatsAppLeadReplyUrl(input: {
@@ -348,6 +372,7 @@ export function buildWhatsAppLeadReplyUrl(input: {
   vehicleText?: string | null;
   serviceRequested?: string | null;
   urgencyWindow?: LeadUrgencyWindow;
+  qualificationAnswers?: Record<string, string | string[]> | null;
   customMessage?: string | null;
 }): string | null {
   const digits = formatWhatsAppDigits(input.phone);
@@ -360,6 +385,7 @@ export function buildWhatsAppLeadReplyUrl(input: {
       vehicleText: input.vehicleText,
       serviceRequested: input.serviceRequested,
       urgencyWindow: input.urgencyWindow,
+      qualificationAnswers: input.qualificationAnswers,
     });
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

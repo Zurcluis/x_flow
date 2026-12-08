@@ -98,7 +98,7 @@ describe("leads/rules", () => {
     expect(verifyMetaWebhookSignature(body, sig, "")).toBe(false);
   });
 
-  it("gera link WhatsApp em pt-PT sem emojis e sem mencionar atelier", () => {
+  it("gera link WhatsApp em pt-PT pedindo cor/acabamento e fotos quando não respondido", () => {
     const url = buildWhatsAppLeadReplyUrl({
       phone: "910000000",
       contactName: "Tiago Silva",
@@ -111,6 +111,20 @@ describe("leads/rules", () => {
     expect(decoded).toContain("Olá Tiago,");
     expect(decoded).toContain("Car Wrap");
     expect(decoded).toContain("Porsche Macan 2016");
+    expect(decoded).toContain("que cor ou acabamento procuras");
+    expect(decoded).toContain("fotos da viatura");
     expect(decoded.toLowerCase()).not.toContain("atelier");
+
+    const urlWithColor = buildWhatsAppLeadReplyUrl({
+      phone: "910000000",
+      contactName: "Tiago Silva",
+      vehicleText: "Porsche GT3",
+      serviceRequested: "color_ppf",
+      qualificationAnswers: { cor_acabamento: "Preto acetinado" },
+    });
+    const decodedWithColor = decodeURIComponent((urlWithColor ?? "").split("?text=")[1]);
+    expect(decodedWithColor).toContain("Preto acetinado");
+    expect(decodedWithColor).toContain("fotos da viatura");
+    expect(decodedWithColor).not.toContain("que cor ou acabamento procuras");
   });
 });
