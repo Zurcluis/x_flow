@@ -18,6 +18,7 @@ vi.mock("@/app/actions/leads", () => ({
   logLeadWhatsappAction: vi.fn(async () => ({ ok: true })),
   convertLeadAction: vi.fn(async () => ({ ok: true })),
   createManualLeadAction: vi.fn(async () => ({ ok: true })),
+  linkLeadQuoteAction: vi.fn(async () => ({ ok: true })),
   loadLeadActivitiesAction: vi.fn(async () => ({ ok: true, activities: [] })),
 }));
 
@@ -47,6 +48,20 @@ const DEMO_LEADS: LeadItem[] = [
     leadCreatedAt: "2026-12-08T09:00:00.000Z",
     createdAt: "2026-12-08T09:00:00.000Z",
     updatedAt: "2026-12-08T09:00:00.000Z",
+    linkedQuotes: [
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        quoteNumber: "ORC-2026-999",
+        status: "sent",
+        publicToken: "tok-demo-999",
+        customerId: "44444444-4444-4444-8444-444444444444",
+        customerName: "Cliente Demo 1",
+        vehicleId: "55555555-5555-4555-8555-555555555555",
+        vehicleLabel: "Porsche Macan",
+        totalWithVat: 2460,
+        createdAt: "2026-12-08T09:30:00.000Z",
+      },
+    ],
   },
   {
     id: "22222222-2222-4222-8222-222222222222",
@@ -121,6 +136,8 @@ describe("Centro de Leads RBAC & UI", () => {
     expect(screen.getByRole("button", { name: /Contactadas.*\(0\)/i })).toBeInTheDocument();
 
     expect(screen.getByText("Respostas do Formulário")).toBeInTheDocument();
+    expect(screen.getByText("Orçamentos Enviados / Associados")).toBeInTheDocument();
+    expect(screen.getByText("ORC-2026-999")).toBeInTheDocument();
     expect(screen.getByLabelText(/Mensagem WhatsApp/i)).toBeInTheDocument();
     expect(screen.getByText("Abrir WhatsApp")).toBeInTheDocument();
 

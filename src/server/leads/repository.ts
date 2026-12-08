@@ -24,6 +24,7 @@ import type {
   LeadActivityType,
   LeadCustomerMatch,
   LeadItem,
+  LeadQuoteSummary,
   LeadSourceChannel,
   LeadSourceItem,
   LeadStatus,
@@ -86,7 +87,11 @@ function optIso(value: unknown): string | undefined {
   return iso(value);
 }
 
-function mapLeadRow(row: Row, matchedCustomer?: LeadCustomerMatch): LeadItem {
+function mapLeadRow(
+  row: Row,
+  matchedCustomer?: LeadCustomerMatch,
+  linkedQuotes?: LeadQuoteSummary[]
+): LeadItem {
   let answers: Record<string, string | string[]> = {};
   if (row.qualification_answers && typeof row.qualification_answers === "object") {
     answers = row.qualification_answers as Record<string, string | string[]>;
@@ -133,6 +138,7 @@ function mapLeadRow(row: Row, matchedCustomer?: LeadCustomerMatch): LeadItem {
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     matchedCustomer,
+    linkedQuotes,
   };
 }
 
@@ -240,12 +246,13 @@ export async function listLeadsOverview(
   leads: LeadItem[];
   sources: LeadSourceItem[];
   summary: LeadSummaryMetrics;
+  recentQuotes: LeadQuoteSummary[];
 }> {
   assertUuid(organizationId, "Organização");
   const limit = Math.max(1, Math.min(300, options?.limit ?? 200));
 
   return withOrgTx(organizationId, async (client) => {
-    const [leadRes, sourceRes, customerRes] = await Promise.all([
+    const [leadRes, sourceRes, customerRes, quoteRes] = await Promise.all([
       client.query<Row>(
         `SELECT *
          FROM leads
@@ -267,7 +274,51 @@ export async function listLeadsOverview(
          WHERE organization_id = $1 AND status <> 'archived'`,
         [organizationId]
       ),
+      client.query<Row>(
+        `SELECT q.id, q.quote_number, q.status, q.public_token, q.customer_id, q.vehicle_id, q.created_at,
+                c.name AS customer_name,
+                v.make AS vehicle_make, v.model AS vehicle_model, v.plate_display AS vehicle_plate,
+                COALESCE(
+                  (SELECT qo.total_with_vat FROM quote_options qo WHERE qo.id = q.selected_option_id LIMIT 1),
+                  (SELECT MAX(qo.total_with_vat) FROM quote_options qo WHERE qo.quote_id = q.id)
+                ) AS total_with_vat
+         FROM quotes q
+         JOIN customers c ON c.id = q.customer_id
+         JOIN vehicles v ON v.id = q.vehicle_id
+         WHERE q.organization_id = $1
+         ORDER BY q.created_at DESC
+         LIMIT 60`,
+        [organizationId]
+      ),
     ]);
+
+    const recentQuotes: LeadQuoteSummary[] = quoteRes.rows.map((qr) => ({
+      id: String(qr.id),
+      quoteNumber: String(qr.quote_number),
+      status: String(qr.status ?? "draft"),
+      publicToken: String(qr.public_token),
+      customerId: String(qr.customer_id),
+      customerName: String(qr.customer_name ?? ""),
+      vehicleId: String(qr.vehicle_id),
+      vehicleLabel: [qr.vehicle_make, qr.vehicle_model, qr.vehicle_plate]
+        .filter((x) => typeof x === "string" && x.trim().length > 0)
+        .join(" "),
+      totalWithVat: qr.total_with_vat != null ? Number(qr.total_with_vat) : undefined,
+      createdAt: iso(qr.created_at),
+    }));
+
+    const quotesById = new Map(recentQuotes.map((q) => [q.id, q]));
+    const quotesByCustomer = new Map<string, LeadQuoteSummary[]>();
+    const quotesByVehicle = new Map<string, LeadQuoteSummary[]>();
+    for (const q of recentQuotes) {
+      const custArr = quotesByCustomer.get(q.customerId) ?? [];
+      custArr.push(q);
+      quotesByCustomer.set(q.customerId, custArr);
+
+      const vehArr = quotesByVehicle.get(q.vehicleId) ?? [];
+      vehArr.push(q);
+      quotesByVehicle.set(q.vehicleId, vehArr);
+    }
 
     const phoneMap = new Map<string, { id: string; name: string }>();
     const emailMap = new Map<string, { id: string; name: string }>();
@@ -305,12 +356,33 @@ export async function listLeadsOverview(
           }
         }
       }
-      return mapLeadRow(row, matched);
+
+      const linkedMap = new Map<string, LeadQuoteSummary>();
+      const convQuoteId = row.converted_quote_id ? String(row.converted_quote_id) : null;
+      if (convQuoteId && quotesById.has(convQuoteId)) {
+        linkedMap.set(convQuoteId, quotesById.get(convQuoteId)!);
+      }
+      const custId = row.converted_customer_id
+        ? String(row.converted_customer_id)
+        : matched?.customerId;
+      if (custId) {
+        for (const q of quotesByCustomer.get(custId) ?? []) {
+          linkedMap.set(q.id, q);
+        }
+      }
+      const vehId = row.converted_vehicle_id ? String(row.converted_vehicle_id) : null;
+      if (vehId) {
+        for (const q of quotesByVehicle.get(vehId) ?? []) {
+          linkedMap.set(q.id, q);
+        }
+      }
+
+      return mapLeadRow(row, matched, Array.from(linkedMap.values()));
     });
 
     const sources = sourceRes.rows.map(mapLeadSourceRow);
     const summary = computeLeadsSummary(leads);
-    return { leads, sources, summary };
+    return { leads, sources, summary, recentQuotes };
   });
 }
 
@@ -916,4 +988,97 @@ export async function createManualLead(
   }
 
   return lead;
+}
+
+export async function linkLeadToQuote(
+  organizationId: string,
+  leadId: string,
+  profileId: string | undefined,
+  quoteId: string
+): Promise<{ lead: LeadItem; quote: LeadQuoteSummary }> {
+  assertUuid(leadId, "Lead");
+  assertUuid(quoteId, "Orçamento");
+
+  return withOrgTx(organizationId, async (client) => {
+    const { rows: quoteRows } = await client.query<Row>(
+      `SELECT q.id, q.quote_number, q.status, q.public_token, q.customer_id, q.vehicle_id, q.created_at,
+              c.name AS customer_name,
+              v.make AS vehicle_make, v.model AS vehicle_model, v.plate_display AS vehicle_plate,
+              COALESCE(
+                (SELECT qo.total_with_vat FROM quote_options qo WHERE qo.id = q.selected_option_id LIMIT 1),
+                (SELECT MAX(qo.total_with_vat) FROM quote_options qo WHERE qo.quote_id = q.id)
+              ) AS total_with_vat
+       FROM quotes q
+       JOIN customers c ON c.id = q.customer_id
+       JOIN vehicles v ON v.id = q.vehicle_id
+       WHERE q.organization_id = $1 AND q.id = $2
+       LIMIT 1`,
+      [organizationId, quoteId]
+    );
+    const qr = quoteRows[0];
+    if (!qr) {
+      throw new LeadValidationError("Orçamento não encontrado nesta organização.");
+    }
+
+    const quote: LeadQuoteSummary = {
+      id: String(qr.id),
+      quoteNumber: String(qr.quote_number),
+      status: String(qr.status ?? "draft"),
+      publicToken: String(qr.public_token),
+      customerId: String(qr.customer_id),
+      customerName: String(qr.customer_name ?? ""),
+      vehicleId: String(qr.vehicle_id),
+      vehicleLabel: [qr.vehicle_make, qr.vehicle_model, qr.vehicle_plate]
+        .filter((x) => typeof x === "string" && x.trim().length > 0)
+        .join(" "),
+      totalWithVat: qr.total_with_vat != null ? Number(qr.total_with_vat) : undefined,
+      createdAt: iso(qr.created_at),
+    };
+
+    const { rows: updatedRows } = await client.query<Row>(
+      `UPDATE leads
+       SET converted_quote_id = $1,
+           converted_customer_id = COALESCE(converted_customer_id, $2),
+           converted_vehicle_id = COALESCE(converted_vehicle_id, $3),
+           status = CASE WHEN status = 'won' THEN 'won' ELSE 'quoted' END,
+           first_response_at = COALESCE(first_response_at, NOW()),
+           updated_at = NOW()
+       WHERE organization_id = $4 AND id = $5
+       RETURNING *`,
+      [quote.id, quote.customerId, quote.vehicleId, organizationId, leadId]
+    );
+    const updated = updatedRows[0];
+    if (!updated) {
+      throw new LeadValidationError("Lead não encontrada.");
+    }
+
+    if (updated.website_lead_id) {
+      await client.query(
+        `UPDATE website_leads
+         SET converted_quote_id = $1,
+             converted_customer_id = COALESCE(converted_customer_id, $2),
+             converted_vehicle_id = COALESCE(converted_vehicle_id, $3),
+             status = CASE WHEN status = 'won' THEN 'won' ELSE 'quoted' END,
+             first_response_at = COALESCE(first_response_at, NOW()),
+             updated_at = NOW()
+         WHERE organization_id = $4 AND id = $5`,
+        [quote.id, quote.customerId, quote.vehicleId, organizationId, updated.website_lead_id]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO lead_activities (
+         organization_id, lead_id, actor_profile_id, activity_type, summary, metadata
+       ) VALUES ($1, $2, $3, 'converted_quote', $4, $5::jsonb)`,
+      [
+        organizationId,
+        leadId,
+        profileId ?? null,
+        `Orçamento associado: ${quote.quoteNumber}`,
+        JSON.stringify({ quoteId: quote.id, quoteNumber: quote.quoteNumber }),
+      ]
+    );
+
+    return { lead: mapLeadRow(updated, undefined, [quote]), quote };
+  });
 }

@@ -33,6 +33,7 @@ import {
   addMetaFormSourceAction,
   convertLeadAction,
   createManualLeadAction,
+  linkLeadQuoteAction,
   loadLeadActivitiesAction,
   logLeadWhatsappAction,
   syncMetaLeadsAction,
@@ -53,21 +54,33 @@ import {
   LEAD_URGENCY_LABELS,
   type LeadActivityItem,
   type LeadItem,
+  type LeadQuoteSummary,
   type LeadSourceChannel,
   type LeadSourceItem,
   type LeadStatus,
   type LeadSummaryMetrics,
   type LeadUrgencyWindow,
 } from "@/domains/leads/types";
+import { formatCurrency } from "@/lib/formatting";
 import type { BodyType } from "@/domains/vehicles/types";
 
 interface LeadsCenterViewProps {
   initialLeads: LeadItem[];
   initialSources: LeadSourceItem[];
   initialSummary: LeadSummaryMetrics;
+  initialRecentQuotes?: LeadQuoteSummary[];
   initialSelectedLeadId: string | null;
   initialActivities: LeadActivityItem[];
 }
+
+const QUOTE_STATUS_LABELS: Record<string, string> = {
+  draft: "Rascunho",
+  sent: "Enviado",
+  viewed: "Visto",
+  approved: "Aprovado",
+  rejected: "Rejeitado",
+  expired: "Expirado",
+};
 
 type StatusFilter = "all" | "active" | LeadStatus;
 type ChannelFilter = "all" | LeadSourceChannel;
@@ -202,6 +215,7 @@ function computeSummaryFromList(leads: LeadItem[]): LeadSummaryMetrics {
 export function LeadsCenterView({
   initialLeads,
   initialSources,
+  initialRecentQuotes = [],
   initialSelectedLeadId,
   initialActivities,
 }: LeadsCenterViewProps) {
@@ -270,6 +284,7 @@ export function LeadsCenterView({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [newFormId, setNewFormId] = useState("");
   const [newFormName, setNewFormName] = useState("");
+  const [selectedQuoteToLink, setSelectedQuoteToLink] = useState("");
 
   const baseFilteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -411,6 +426,39 @@ export function LeadsCenterView({
       setFeedback({
         type: "success",
         text: `Estado atualizado para ${LEAD_STATUS_LABELS[nextStatus]}.`,
+      });
+      const actRes = await loadLeadActivitiesAction(selectedLead.id);
+      if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    });
+  }
+
+  function handleLinkQuote() {
+    if (!selectedLead || !selectedQuoteToLink) return;
+    setFeedback(null);
+    startSave(async () => {
+      const res = await linkLeadQuoteAction(selectedLead.id, selectedQuoteToLink);
+      if (!res.ok || !res.lead || !res.quote) {
+        setFeedback({ type: "error", text: res.error ?? "Erro ao associar orçamento." });
+        return;
+      }
+      setLeads((prev) =>
+        prev.map((item) => {
+          if (item.id !== res.lead!.id) return item;
+          const prevQuotes = item.linkedQuotes ?? [];
+          const merged = prevQuotes.some((q) => q.id === res.quote!.id)
+            ? prevQuotes
+            : [res.quote!, ...prevQuotes];
+          return {
+            ...res.lead!,
+            matchedCustomer: item.matchedCustomer,
+            linkedQuotes: merged,
+          };
+        })
+      );
+      setSelectedQuoteToLink("");
+      setFeedback({
+        type: "success",
+        text: `Orçamento ${res.quote.quoteNumber} associado à lead.`,
       });
       const actRes = await loadLeadActivitiesAction(selectedLead.id);
       if (actRes.ok && actRes.activities) setActivities(actRes.activities);
@@ -854,6 +902,20 @@ export function LeadsCenterView({
                       <span>Cliente existente: {lead.matchedCustomer.customerName}</span>
                     </div>
                   )}
+
+                  {(lead.linkedQuotes?.length ?? 0) > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {lead.linkedQuotes!.slice(0, 2).map((q) => (
+                        <span
+                          key={q.id}
+                          className="inline-flex items-center gap-1 rounded bg-[#142018] border border-[#68a46b]/30 px-2 py-0.5 text-[10px] font-medium text-[#9ed3a0]"
+                        >
+                          <FilePlus2 className="h-2.5 w-2.5" aria-hidden="true" />
+                          {q.quoteNumber} · {QUOTE_STATUS_LABELS[q.status] ?? q.status}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               );
             })
@@ -1070,6 +1132,101 @@ export function LeadsCenterView({
                 </Button>
               )}
             </div>
+
+            {/* Orçamentos Associados / Enviados */}
+            {((selectedLead.linkedQuotes?.length ?? 0) > 0 || initialRecentQuotes.length > 0) && (
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
+                    Orçamentos Enviados / Associados
+                  </h3>
+                  <span className="text-[11px] text-[#8a9092] tabular-nums">
+                    {selectedLead.linkedQuotes?.length ?? 0} associado(s)
+                  </span>
+                </div>
+
+                {(selectedLead.linkedQuotes?.length ?? 0) > 0 ? (
+                  <div className="space-y-2">
+                    {selectedLead.linkedQuotes!.map((q) => (
+                      <div
+                        key={q.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#0d1011] px-3 py-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-semibold text-[#f7d46d]">
+                            {q.quoteNumber}
+                          </span>
+                          <Badge
+                            variant={
+                              q.status === "approved" || q.status === "sent" || q.status === "viewed"
+                                ? "success"
+                                : "outline"
+                            }
+                            className="text-[10px]"
+                          >
+                            {QUOTE_STATUS_LABELS[q.status] ?? q.status}
+                          </Badge>
+                          <span className="text-[#a9adae]">{q.vehicleLabel}</span>
+                          {q.totalWithVat != null && (
+                            <span className="font-semibold text-[#f1ede5] tabular-nums">
+                              {formatCurrency(q.totalWithVat)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/quotes/${q.id}`}
+                            className="inline-flex items-center gap-1 text-[#d3a548] hover:underline"
+                          >
+                            <span>Abrir</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                          <Link
+                            href={`/quotes/public/${q.publicToken}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 text-[#9ed3a0] hover:underline"
+                          >
+                            <span>Link cliente</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#8a9092]">
+                    Ainda não existe orçamento associado a esta lead.
+                  </p>
+                )}
+
+                {initialRecentQuotes.length > 0 && (
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                    <select
+                      aria-label="Associar orçamento existente"
+                      value={selectedQuoteToLink}
+                      onChange={(e) => setSelectedQuoteToLink(e.target.value)}
+                      className="h-9 flex-1 rounded-md bg-[#080a0b] border border-white/[0.08] px-3 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                    >
+                      <option value="">Associar orçamento já criado/enviado...</option>
+                      {initialRecentQuotes.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.quoteNumber} · {q.customerName} · {q.vehicleLabel} (
+                          {QUOTE_STATUS_LABELS[q.status] ?? q.status})
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!selectedQuoteToLink || saving}
+                      onClick={handleLinkQuote}
+                    >
+                      Associar orçamento
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Contactos & Origem Meta */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

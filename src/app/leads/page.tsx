@@ -32,6 +32,7 @@ export default async function LeadsPage({
       initialLeads={overview.leads}
       initialSources={overview.sources}
       initialSummary={overview.summary}
+      initialRecentQuotes={overview.recentQuotes}
       initialSelectedLeadId={initialLeadId}
       initialActivities={initialActivities}
     />

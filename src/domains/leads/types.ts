@@ -48,6 +48,19 @@ export interface LeadCustomerMatch {
   matchedBy: "phone" | "email";
 }
 
+export interface LeadQuoteSummary {
+  id: string;
+  quoteNumber: string;
+  status: string;
+  publicToken: string;
+  customerId: string;
+  customerName: string;
+  vehicleId: string;
+  vehicleLabel: string;
+  totalWithVat?: number;
+  createdAt: string;
+}
+
 export interface LeadItem {
   id: string;
   organizationId: string;
@@ -89,6 +102,7 @@ export interface LeadItem {
   createdAt: string;
   updatedAt: string;
   matchedCustomer?: LeadCustomerMatch;
+  linkedQuotes?: LeadQuoteSummary[];
 }
 
 export interface LeadActivityItem {

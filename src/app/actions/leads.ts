@@ -7,6 +7,7 @@ import type { BodyType } from "@/domains/vehicles/types";
 import type {
   LeadActivityItem,
   LeadItem,
+  LeadQuoteSummary,
   LeadSourceItem,
   LeadStatus,
   LeadSyncReport,
@@ -17,6 +18,7 @@ import {
   convertLeadToCustomerAndVehicle,
   createManualLead,
   LeadValidationError,
+  linkLeadToQuote,
   listLeadActivities,
   logLeadWhatsappOpened,
   updateLeadStatusAndNotes,
@@ -182,6 +184,37 @@ export async function createManualLeadAction(input: {
         error instanceof LeadValidationError || error instanceof Error
           ? error.message
           : "Erro ao criar lead manual.",
+    };
+  }
+}
+
+export async function linkLeadQuoteAction(
+  leadId: string,
+  quoteId: string
+): Promise<{
+  ok: boolean;
+  lead?: LeadItem;
+  quote?: LeadQuoteSummary;
+  error?: string;
+}> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+    const result = await linkLeadToQuote(
+      auth.organizationId,
+      leadId,
+      auth.profileId,
+      quoteId
+    );
+    revalidatePath("/leads");
+    revalidatePath("/quotes");
+    return { ok: true, ...result };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof LeadValidationError || error instanceof Error
+          ? error.message
+          : "Erro ao associar orçamento à lead.",
     };
   }
 }
