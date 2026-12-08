@@ -130,6 +130,7 @@ function formatAnswerKey(rawKey: string): string {
   const k = rawKey.trim().toLowerCase();
   if (k === "veiculo" || k === "vehicle" || k === "viatura") return "Viatura indicada";
   if (k === "servico" || k === "service") return "Serviço pretendido";
+  if (k === "cor_acabamento" || k === "cor" || k === "color") return "Cor / acabamento";
   if (k === "prazo" || k === "timeline") return "Prazo pretendido";
   return rawKey.replace(/_/g, " ");
 }
