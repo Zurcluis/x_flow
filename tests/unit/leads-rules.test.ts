@@ -5,6 +5,8 @@ import {
   buildWhatsAppLeadReplyUrl,
   computeLeadPriorityScore,
   formatWhatsAppDigits,
+  getNonWorkingDayLabel,
+  isLeadSlaOverdue,
   normalizeMetaFieldData,
   normalizePtPhone,
   parseVehicleText,
@@ -134,5 +136,24 @@ describe("leads/rules", () => {
     expect(hasCommercialLeadIntent("Queria orçamento para Car Wrap completo")).toBe(true);
     expect(hasCommercialLeadIntent("🔥🔥 top")).toBe(false);
     expect(hasCommercialLeadIntent("Fatura de fornecedor em anexo")).toBe(false);
+  });
+
+  it("ignora domingos e feriados portugueses no cálculo de SLA de 2h", () => {
+    // 2026-12-06 é domingo; 2026-12-07 é segunda-feira; 2026-12-08 é feriado (Imaculada Conceição)
+    expect(
+      isLeadSlaOverdue("2026-12-06T10:00:00.000Z", new Date("2026-12-06T18:00:00.000Z"))
+    ).toBe(false);
+
+    expect(
+      isLeadSlaOverdue("2026-12-08T08:00:00.000Z", new Date("2026-12-08T15:00:00.000Z"))
+    ).toBe(false);
+
+    expect(
+      isLeadSlaOverdue("2026-12-07T09:00:00.000Z", new Date("2026-12-07T12:00:00.000Z"))
+    ).toBe(true);
+
+    expect(getNonWorkingDayLabel(new Date("2026-12-08T12:00:00.000Z"))).toContain(
+      "Imaculada Conceição"
+    );
   });
 });

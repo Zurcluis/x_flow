@@ -42,6 +42,8 @@ import {
   buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
   formatWhatsAppDigits,
+  getNonWorkingDayLabel,
+  isLeadSlaOverdue,
   parseVehicleText,
 } from "@/domains/leads/rules";
 import {
@@ -160,8 +162,7 @@ function formatLisbonDate(iso: string): string {
 }
 
 function computeSummaryFromList(leads: LeadItem[]): LeadSummaryMetrics {
-  const twoHoursMs = 2 * 60 * 60 * 1000;
-  const nowMs = Date.now();
+  const now = new Date();
   let newCount = 0;
   let slaAlertCount = 0;
   let urgentThisMonthCount = 0;
@@ -171,8 +172,7 @@ function computeSummaryFromList(leads: LeadItem[]): LeadSummaryMetrics {
   for (const lead of leads) {
     if (lead.status === "new") {
       newCount += 1;
-      const age = nowMs - Date.parse(lead.leadCreatedAt);
-      if (Number.isFinite(age) && age > twoHoursMs) slaAlertCount += 1;
+      if (isLeadSlaOverdue(lead.leadCreatedAt, now)) slaAlertCount += 1;
     }
     if (
       lead.urgencyWindow === "este_mes" &&
@@ -271,19 +271,9 @@ export function LeadsCenterView({
   const [newFormId, setNewFormId] = useState("");
   const [newFormName, setNewFormName] = useState("");
 
-  const summary = useMemo(() => computeSummaryFromList(leads), [leads]);
-
-  const filteredLeads = useMemo(() => {
+  const baseFilteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return leads.filter((lead) => {
-      if (statusFilter === "active") {
-        if (lead.status === "lost" || lead.status === "spam" || lead.status === "duplicate") {
-          return false;
-        }
-      } else if (statusFilter !== "all" && lead.status !== statusFilter) {
-        return false;
-      }
-
       if (channelFilter !== "all" && lead.sourceChannel !== channelFilter) return false;
       if (serviceFilter !== "all" && lead.serviceRequested !== serviceFilter) return false;
 
@@ -306,7 +296,46 @@ export function LeadsCenterView({
 
       return true;
     });
-  }, [leads, statusFilter, channelFilter, serviceFilter, searchQuery]);
+  }, [leads, channelFilter, serviceFilter, searchQuery]);
+
+  const summary = useMemo(() => computeSummaryFromList(baseFilteredLeads), [baseFilteredLeads]);
+  const nonWorkingDayLabel = useMemo(() => getNonWorkingDayLabel(), []);
+
+  const statusTabCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = {
+      active: 0,
+      new: 0,
+      contacted: 0,
+      qualified: 0,
+      quoted: 0,
+      won: 0,
+      lost: 0,
+      spam: 0,
+      duplicate: 0,
+      all: baseFilteredLeads.length,
+    };
+
+    for (const lead of baseFilteredLeads) {
+      counts[lead.status] += 1;
+      if (lead.status !== "lost" && lead.status !== "spam" && lead.status !== "duplicate") {
+        counts.active += 1;
+      }
+    }
+
+    return counts;
+  }, [baseFilteredLeads]);
+
+  const filteredLeads = useMemo(() => {
+    return baseFilteredLeads.filter((lead) => {
+      if (statusFilter === "active") {
+        return lead.status !== "lost" && lead.status !== "spam" && lead.status !== "duplicate";
+      }
+      if (statusFilter !== "all") {
+        return lead.status === statusFilter;
+      }
+      return true;
+    });
+  }, [baseFilteredLeads, statusFilter]);
 
   async function selectLead(lead: LeadItem) {
     setSelectedLeadId(lead.id);
@@ -553,6 +582,12 @@ export function LeadsCenterView({
             <h1 className="text-2xl font-bold tracking-tight text-[#f1ede5]">
               Centro de Leads
             </h1>
+            {nonWorkingDayLabel && (
+              <Badge variant="outline" className="gap-1.5 text-[#a9adae]">
+                <Clock className="h-3 w-3 text-[#d3a548]" aria-hidden="true" />
+                <span>{nonWorkingDayLabel}</span>
+              </Badge>
+            )}
             {summary.slaAlertCount > 0 && (
               <Badge variant="danger" className="gap-1.5">
                 <Clock className="h-3 w-3" aria-hidden="true" />
@@ -664,13 +699,14 @@ export function LeadsCenterView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setStatusFilter(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548] ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548] ${
                   active
                     ? "bg-[#1f1b14] text-[#f7d46d] border border-[#d3a548]/40"
                     : "text-[#a9adae] hover:text-[#f1ede5] border border-transparent hover:bg-[#15191a]"
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                <span className="tabular-nums opacity-80">({statusTabCounts[tab.id]})</span>
               </button>
             );
           })}

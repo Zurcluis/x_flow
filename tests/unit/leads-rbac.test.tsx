@@ -111,6 +111,15 @@ describe("Centro de Leads RBAC & UI", () => {
 
     expect(screen.getAllByText("Porsche Macan 2016").length).toBeGreaterThan(0);
     expect(screen.getAllByText("BMW X5 2023").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Ativas.*\(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Novas.*\(1\)/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filtrar por origem"), {
+      target: { value: "meta_lead_ad" },
+    });
+    expect(screen.getByRole("button", { name: /Ativas.*\(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Contactadas.*\(0\)/i })).toBeInTheDocument();
+
     expect(screen.getByText("Respostas do Formulário")).toBeInTheDocument();
     expect(screen.getByLabelText(/Mensagem WhatsApp/i)).toBeInTheDocument();
     expect(screen.getByText("Abrir WhatsApp")).toBeInTheDocument();

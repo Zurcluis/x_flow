@@ -1,4 +1,10 @@
 import { normalizePhoneForLookup } from "@/domains/crm/duplicate-detector";
+import { workshopDateKey } from "@/domains/calendar/datetime";
+import {
+  getPortugalHolidayName,
+  isPortugalHoliday,
+  isSundayDay,
+} from "@/domains/calendar/holidays-pt";
 import type {
   LeadPlatform,
   LeadUrgencyWindow,
@@ -408,4 +414,47 @@ export function makeLeadReference(
       ? "MAIL"
       : "MAN";
   return `${prefix}-${year}-${short}`;
+}
+
+export function getNonWorkingDayLabel(date = new Date()): string | null {
+  const key = workshopDateKey(date);
+  if (isSundayDay(key)) return "Domingo — sem SLA de resposta";
+  const holiday = getPortugalHolidayName(key);
+  if (holiday) return `Feriado (${holiday}) — SLA pausado`;
+  return null;
+}
+
+/**
+ * Calcula se o SLA de primeira resposta (por omissão 2h) foi ultrapassado,
+ * ignorando domingos e feriados portugueses (em Europe/Lisbon).
+ */
+export function isLeadSlaOverdue(
+  leadCreatedAt: string | Date,
+  now = new Date(),
+  thresholdMs = 2 * 60 * 60 * 1000
+): boolean {
+  const start = leadCreatedAt instanceof Date ? leadCreatedAt : new Date(leadCreatedAt);
+  const startMs = start.getTime();
+  const endMs = now.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return false;
+  }
+
+  // Avançar dia a dia (UTC civil aproximado via workshopDateKey em passos de 1h ou bloco diário)
+  // Para janelas curtas de SLA (2h), somar apenas os blocos horários dentro de dias úteis.
+  const HOUR_MS = 60 * 60 * 1000;
+  let workingMs = 0;
+  let cursor = startMs;
+
+  while (cursor < endMs) {
+    const next = Math.min(endMs, cursor + HOUR_MS);
+    const midKey = workshopDateKey(new Date(cursor + (next - cursor) / 2));
+    if (!isSundayDay(midKey) && !isPortugalHoliday(midKey)) {
+      workingMs += next - cursor;
+      if (workingMs > thresholdMs) return true;
+    }
+    cursor = next;
+  }
+
+  return workingMs > thresholdMs;
 }

@@ -10,6 +10,7 @@ import {
 import type { BodyType } from "@/domains/vehicles/types";
 import {
   computeLeadPriorityScore,
+  isLeadSlaOverdue,
   makeLeadReference,
   normalizeEmailValue,
   normalizeLeadPlatform,
@@ -192,7 +193,6 @@ async function withOrgTx<T>(
 }
 
 export function computeLeadsSummary(leads: LeadItem[], now = new Date()): LeadSummaryMetrics {
-  const twoHoursMs = 2 * 60 * 60 * 1000;
   let newCount = 0;
   let slaAlertCount = 0;
   let urgentThisMonthCount = 0;
@@ -202,8 +202,7 @@ export function computeLeadsSummary(leads: LeadItem[], now = new Date()): LeadSu
   for (const lead of leads) {
     if (lead.status === "new") {
       newCount += 1;
-      const age = now.getTime() - Date.parse(lead.leadCreatedAt);
-      if (Number.isFinite(age) && age > twoHoursMs) {
+      if (isLeadSlaOverdue(lead.leadCreatedAt, now)) {
         slaAlertCount += 1;
       }
     }
