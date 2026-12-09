@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageIntro } from "@/components/page-intro";
 import { PortfolioSection } from "@/components/portfolio-section";
+import { ReelsSection } from "@/components/reels-section";
 import { getWebsiteCms } from "@/lib/cms";
 
 export const metadata: Metadata = {
@@ -41,6 +42,7 @@ export default async function ProjetosPage() {
         section={cms.projectsSection}
         instagramUrl={cms.contact.instagramUrl}
       />
+      <ReelsSection instagramUrl={cms.contact.instagramUrl} />
     </main>
   );
 }

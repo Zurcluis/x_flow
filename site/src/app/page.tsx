@@ -6,6 +6,7 @@ import { Hero } from "@/components/hero";
 import { HomeContactCta } from "@/components/home-contact-cta";
 import { HomeServices } from "@/components/home-services";
 import { ProcessSection } from "@/components/process-section";
+import { ReelsSection } from "@/components/reels-section";
 import { getWebsiteCms } from "@/lib/cms";
 
 export const metadata: Metadata = {
@@ -22,6 +23,7 @@ export default async function HomePage() {
       <Hero config={cms.hero} />
       <HomeServices config={cms.services} />
       <FeaturedProjects section={cms.projectsSection} projects={cms.projects} />
+      <ReelsSection instagramUrl={cms.contact.instagramUrl} />
       <AtelierSection
         config={cms.atelier}
         teaser
