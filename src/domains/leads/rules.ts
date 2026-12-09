@@ -360,16 +360,12 @@ export function buildWhatsAppLeadReplyMessage(input: {
   const vehiclePart = input.vehicleText?.trim()
     ? ` para o teu ${input.vehicleText.trim()}`
     : "";
-  const urgencyPart =
-    input.urgencyWindow === "este_mes"
-      ? " Vi que pretendes avançar ainda este mês."
-      : "";
   const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
   const askPart = colorFinish
-    ? `Para prepararmos uma recomendação rigorosa em ${colorFinish}, tens 2 minutos para falarmos ou enviar umas fotos da viatura?`
-    : "Tens 2 minutos para nos dizeres que cor ou acabamento procuras e enviar umas fotos da viatura, para te prepararmos uma proposta rigorosa?";
+    ? `Para prepararmos um orçamento em ${colorFinish}, tens 2 minutos para falarmos ou enviar umas fotos da viatura?`
+    : "Para prepararmos um orçamento, tens 2 minutos para nos dizeres que cor ou acabamento procuras e enviar umas fotos da viatura?";
 
-  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.${urgencyPart} ${askPart}`;
+  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}. ${askPart}`;
 }
 
 export function buildWhatsAppLeadReplyUrl(input: {

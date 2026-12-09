@@ -120,15 +120,15 @@ describe("leads/rules", () => {
 
     const urlWithColor = buildWhatsAppLeadReplyUrl({
       phone: "910000000",
-      contactName: "Tiago Silva",
-      vehicleText: "Porsche GT3",
-      serviceRequested: "color_ppf",
-      qualificationAnswers: { cor_acabamento: "Preto acetinado" },
+      contactName: "Gonçalo",
+      vehicleText: "BMW Ix3 2023",
+      serviceRequested: "ppf",
+      qualificationAnswers: { cor_acabamento: "Transparente" },
     });
     const decodedWithColor = decodeURIComponent((urlWithColor ?? "").split("?text=")[1]);
-    expect(decodedWithColor).toContain("Preto acetinado");
-    expect(decodedWithColor).toContain("fotos da viatura");
-    expect(decodedWithColor).not.toContain("que cor ou acabamento procuras");
+    expect(decodedWithColor).toBe(
+      "Olá Gonçalo, daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre PPF para o teu BMW Ix3 2023. Para prepararmos um orçamento em Transparente, tens 2 minutos para falarmos ou enviar umas fotos da viatura?"
+    );
   });
 
   it("deteta intenção comercial em mensagens de Instagram DM / Email", () => {
