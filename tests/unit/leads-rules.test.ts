@@ -171,6 +171,9 @@ describe("leads/rules", () => {
     expect(withColor.body).toContain("em Transparente");
     expect(withColor.body).toContain("fotos da viatura");
     expect(withColor.mailtoUrl).toContain("mailto:goncalo@example.test?subject=");
+    expect(withColor.gmailUrl).toContain("https://mail.google.com/mail/?");
+    expect(withColor.gmailUrl).toContain("authuser=xmotionwrap%40gmail.com");
+    expect(withColor.gmailUrl).toContain("to=goncalo%40example.test");
 
     const withoutColor = buildEmailLeadReply({
       email: "tiago@example.test",

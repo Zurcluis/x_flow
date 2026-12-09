@@ -393,13 +393,33 @@ export function buildWhatsAppLeadReplyUrl(input: {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildGmailComposeUrl(input: {
+  email?: string | null;
+  subject: string;
+  body: string;
+}): string | null {
+  const cleanEmail = normalizeEmailValue(input.email);
+  if (!cleanEmail) return null;
+
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    authuser: "xmotionwrap@gmail.com",
+    to: cleanEmail,
+    su: input.subject,
+    body: input.body,
+  });
+
+  return `https://mail.google.com/mail/?${params.toString()}`;
+}
+
 export function buildEmailLeadReply(input: {
   email?: string | null;
   contactName: string;
   vehicleText?: string | null;
   serviceRequested?: string | null;
   qualificationAnswers?: Record<string, string | string[]> | null;
-}): { subject: string; body: string; mailtoUrl: string | null } {
+}): { subject: string; body: string; mailtoUrl: string | null; gmailUrl: string | null } {
   const firstName = input.contactName.trim().split(/\s+/)[0] || "";
   const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
   const serviceLabel =
@@ -428,8 +448,9 @@ export function buildEmailLeadReply(input: {
   const mailtoUrl = cleanEmail
     ? `mailto:${cleanEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
     : null;
+  const gmailUrl = buildGmailComposeUrl({ email: cleanEmail, subject, body });
 
-  return { subject, body, mailtoUrl };
+  return { subject, body, mailtoUrl, gmailUrl };
 }
 
 export function makeLeadReference(

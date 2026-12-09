@@ -42,6 +42,7 @@ import {
 } from "@/app/actions/leads";
 import {
   buildEmailLeadReply,
+  buildGmailComposeUrl,
   buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
   formatWhatsAppDigits,
@@ -541,11 +542,13 @@ export function LeadsCenterView({
   }
 
   async function handleEmailClick(lead: LeadItem) {
-    if (!lead.contactEmail) return;
-    const mailtoUrl = `mailto:${lead.contactEmail}?subject=${encodeURIComponent(
-      emailSubjectDraft
-    )}&body=${encodeURIComponent(emailBodyDraft)}`;
-    window.open(mailtoUrl, "_self");
+    const gmailUrl = buildGmailComposeUrl({
+      email: lead.contactEmail,
+      subject: emailSubjectDraft,
+      body: emailBodyDraft,
+    });
+    if (!gmailUrl) return;
+    window.open(gmailUrl, "_blank", "noopener,noreferrer");
     const res = await logLeadEmailAction(lead.id);
     if (res.ok && res.lead) {
       mergeUpdatedLead(res.lead);
