@@ -35,11 +35,13 @@ import {
   createManualLeadAction,
   linkLeadQuoteAction,
   loadLeadActivitiesAction,
+  logLeadEmailAction,
   logLeadWhatsappAction,
   syncMetaLeadsAction,
   updateLeadStatusAction,
 } from "@/app/actions/leads";
 import {
+  buildEmailLeadReply,
   buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
   formatWhatsAppDigits,
@@ -285,6 +287,29 @@ export function LeadsCenterView({
   const [newFormId, setNewFormId] = useState("");
   const [newFormName, setNewFormName] = useState("");
   const [selectedQuoteToLink, setSelectedQuoteToLink] = useState("");
+  const [showEmailPanel, setShowEmailPanel] = useState(false);
+  const [emailSubjectDraft, setEmailSubjectDraft] = useState<string>(() =>
+    selectedLead
+      ? buildEmailLeadReply({
+          email: selectedLead.contactEmail,
+          contactName: selectedLead.contactName,
+          vehicleText: selectedLead.vehicleText,
+          serviceRequested: selectedLead.serviceRequested,
+          qualificationAnswers: selectedLead.qualificationAnswers,
+        }).subject
+      : ""
+  );
+  const [emailBodyDraft, setEmailBodyDraft] = useState<string>(() =>
+    selectedLead
+      ? buildEmailLeadReply({
+          email: selectedLead.contactEmail,
+          contactName: selectedLead.contactName,
+          vehicleText: selectedLead.vehicleText,
+          serviceRequested: selectedLead.serviceRequested,
+          qualificationAnswers: selectedLead.qualificationAnswers,
+        }).body
+      : ""
+  );
 
   const baseFilteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -365,6 +390,16 @@ export function LeadsCenterView({
         qualificationAnswers: lead.qualificationAnswers,
       })
     );
+    const emailReply = buildEmailLeadReply({
+      email: lead.contactEmail,
+      contactName: lead.contactName,
+      vehicleText: lead.vehicleText,
+      serviceRequested: lead.serviceRequested,
+      qualificationAnswers: lead.qualificationAnswers,
+    });
+    setEmailSubjectDraft(emailReply.subject);
+    setEmailBodyDraft(emailReply.body);
+    setShowEmailPanel(false);
     setLoadingActivities(true);
     const res = await loadLeadActivitiesAction(lead.id);
     setLoadingActivities(false);
@@ -502,6 +537,29 @@ export function LeadsCenterView({
       mergeUpdatedLead(res.lead);
       const actRes = await loadLeadActivitiesAction(lead.id);
       if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    }
+  }
+
+  async function handleEmailClick(lead: LeadItem) {
+    if (!lead.contactEmail) return;
+    const mailtoUrl = `mailto:${lead.contactEmail}?subject=${encodeURIComponent(
+      emailSubjectDraft
+    )}&body=${encodeURIComponent(emailBodyDraft)}`;
+    window.open(mailtoUrl, "_self");
+    const res = await logLeadEmailAction(lead.id);
+    if (res.ok && res.lead) {
+      mergeUpdatedLead(res.lead);
+      const actRes = await loadLeadActivitiesAction(lead.id);
+      if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    }
+  }
+
+  async function handleCopyEmail() {
+    try {
+      await navigator.clipboard.writeText(`${emailSubjectDraft}\n\n${emailBodyDraft}`);
+      setFeedback({ type: "success", text: "Texto do email copiado." });
+    } catch {
+      setFeedback({ type: "error", text: "Não foi possível copiar o email." });
     }
   }
 
@@ -1085,6 +1143,17 @@ export function LeadsCenterView({
                 </Button>
               )}
 
+              {selectedLead.contactEmail && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowEmailPanel((prev) => !prev)}
+                >
+                  <Mail className="h-4 w-4 text-[#d3a548]" aria-hidden="true" />
+                  <span>{showEmailPanel ? "Fechar Email" : "Preparar Email"}</span>
+                </Button>
+              )}
+
               {selectedLead.inboxThreadId && (
                 <Link
                   href={`/inbox?thread=${selectedLead.inboxThreadId}`}
@@ -1132,6 +1201,54 @@ export function LeadsCenterView({
                 </Button>
               )}
             </div>
+
+            {showEmailPanel && selectedLead.contactEmail && (
+              <div className="rounded-md border border-[#d3a548]/30 bg-[#15191a] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[#f7d46d]">
+                    Email alternativo (sem resposta no WhatsApp)
+                  </span>
+                  <span className="text-[11px] text-[#8a9092]">{selectedLead.contactEmail}</span>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="lead-email-subject" className="text-[11px] text-[#8a9092]">
+                    Assunto
+                  </label>
+                  <input
+                    id="lead-email-subject"
+                    type="text"
+                    value={emailSubjectDraft}
+                    onChange={(e) => setEmailSubjectDraft(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="lead-email-body" className="text-[11px] text-[#8a9092]">
+                    Mensagem
+                  </label>
+                  <textarea
+                    id="lead-email-body"
+                    rows={6}
+                    value={emailBodyDraft}
+                    onChange={(e) => setEmailBodyDraft(e.target.value)}
+                    className="w-full rounded-md bg-[#080a0b] border border-white/[0.08] p-2.5 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={handleCopyEmail}>
+                    Copiar email
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleEmailClick(selectedLead)}
+                  >
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                    <span>Abrir no Email</span>
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {/* Orçamentos Associados / Enviados */}
             {((selectedLead.linkedQuotes?.length ?? 0) > 0 || initialRecentQuotes.length > 0) && (

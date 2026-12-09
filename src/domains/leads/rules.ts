@@ -393,6 +393,45 @@ export function buildWhatsAppLeadReplyUrl(input: {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildEmailLeadReply(input: {
+  email?: string | null;
+  contactName: string;
+  vehicleText?: string | null;
+  serviceRequested?: string | null;
+  qualificationAnswers?: Record<string, string | string[]> | null;
+}): { subject: string; body: string; mailtoUrl: string | null } {
+  const firstName = input.contactName.trim().split(/\s+/)[0] || "";
+  const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
+  const serviceLabel =
+    LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
+    input.serviceRequested ??
+    "proteção e personalização";
+  const vehicleClean = input.vehicleText?.trim() || "";
+  const vehiclePart = vehicleClean ? ` para o teu ${vehicleClean}` : "";
+  const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
+
+  const subject = [
+    "X-Motion Barcelos — Orçamento",
+    serviceLabel,
+    vehicleClean || undefined,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const askLine = colorFinish
+    ? `Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso em ${colorFinish}, podes responder a este email com algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?`
+    : "Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso, podes responder a este email a indicar que cor ou acabamento procuras e enviar algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?";
+
+  const body = `${greeting}\n\nDaqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.\n\n${askLine}\n\nCom os melhores cumprimentos,\nEquipa X-Motion · Barcelos`;
+
+  const cleanEmail = normalizeEmailValue(input.email);
+  const mailtoUrl = cleanEmail
+    ? `mailto:${cleanEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    : null;
+
+  return { subject, body, mailtoUrl };
+}
+
 export function makeLeadReference(
   channel: "meta_lead_ad" | "website" | "instagram_dm" | "gmail" | "manual",
   seedId: string

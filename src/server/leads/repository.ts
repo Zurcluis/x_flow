@@ -748,6 +748,50 @@ export async function logLeadWhatsappOpened(
   });
 }
 
+export async function logLeadEmailOpened(
+  organizationId: string,
+  leadId: string,
+  profileId: string | undefined
+): Promise<LeadItem> {
+  assertUuid(leadId, "Lead");
+
+  return withOrgTx(organizationId, async (client) => {
+    const { rows } = await client.query<Row>(
+      `UPDATE leads
+       SET status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END,
+           first_response_at = COALESCE(first_response_at, NOW()),
+           updated_at = NOW()
+       WHERE organization_id = $1 AND id = $2
+       RETURNING *`,
+      [organizationId, leadId]
+    );
+    const updated = rows[0];
+    if (!updated) {
+      throw new LeadValidationError("Lead não encontrada.");
+    }
+
+    if (updated.website_lead_id) {
+      await client.query(
+        `UPDATE website_leads
+         SET status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END,
+             first_response_at = COALESCE(first_response_at, NOW()),
+             updated_at = NOW()
+         WHERE organization_id = $1 AND id = $2`,
+        [organizationId, updated.website_lead_id]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO lead_activities (
+         organization_id, lead_id, actor_profile_id, activity_type, summary, metadata
+       ) VALUES ($1, $2, $3, 'note_added', 'Contacto por Email iniciado', '{"channel":"email"}'::jsonb)`,
+      [organizationId, leadId, profileId ?? null]
+    );
+
+    return mapLeadRow(updated);
+  });
+}
+
 export async function convertLeadToCustomerAndVehicle(
   organizationId: string,
   leadId: string,

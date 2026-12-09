@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildEmailLeadReply,
   buildWhatsAppLeadReplyUrl,
   computeLeadPriorityScore,
   formatWhatsAppDigits,
@@ -155,5 +156,28 @@ describe("leads/rules", () => {
     expect(getNonWorkingDayLabel(new Date("2026-12-08T12:00:00.000Z"))).toContain(
       "Imaculada Conceição"
     );
+  });
+
+  it("prepara email alternativo para leads sem contacto no WhatsApp", () => {
+    const withColor = buildEmailLeadReply({
+      email: "goncalo@example.test",
+      contactName: "Gonçalo",
+      vehicleText: "BMW Ix3 2023",
+      serviceRequested: "ppf",
+      qualificationAnswers: { cor_acabamento: "Transparente" },
+    });
+    expect(withColor.subject).toBe("X-Motion Barcelos — Orçamento PPF BMW Ix3 2023");
+    expect(withColor.body).toContain("Tentámos contactar por WhatsApp");
+    expect(withColor.body).toContain("em Transparente");
+    expect(withColor.body).toContain("fotos da viatura");
+    expect(withColor.mailtoUrl).toContain("mailto:goncalo@example.test?subject=");
+
+    const withoutColor = buildEmailLeadReply({
+      email: "tiago@example.test",
+      contactName: "Tiago",
+      vehicleText: "Porsche Macan 2016",
+      serviceRequested: "car_wrap",
+    });
+    expect(withoutColor.body).toContain("que cor ou acabamento procuras");
   });
 });

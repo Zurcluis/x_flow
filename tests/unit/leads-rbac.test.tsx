@@ -20,6 +20,7 @@ vi.mock("@/app/actions/leads", () => ({
   createManualLeadAction: vi.fn(async () => ({ ok: true })),
   linkLeadQuoteAction: vi.fn(async () => ({ ok: true })),
   loadLeadActivitiesAction: vi.fn(async () => ({ ok: true, activities: [] })),
+  logLeadEmailAction: vi.fn(async () => ({ ok: true })),
 }));
 
 const DEMO_LEADS: LeadItem[] = [

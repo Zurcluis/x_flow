@@ -20,6 +20,7 @@ import {
   LeadValidationError,
   linkLeadToQuote,
   listLeadActivities,
+  logLeadEmailOpened,
   logLeadWhatsappOpened,
   updateLeadStatusAndNotes,
   upsertLeadSource,
@@ -116,6 +117,24 @@ export async function logLeadWhatsappAction(leadId: string): Promise<{
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Erro ao registar contacto WhatsApp.",
+    };
+  }
+}
+
+export async function logLeadEmailAction(leadId: string): Promise<{
+  ok: boolean;
+  lead?: LeadItem;
+  error?: string;
+}> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+    const lead = await logLeadEmailOpened(auth.organizationId, leadId, auth.profileId);
+    revalidatePath("/leads");
+    return { ok: true, lead };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Erro ao registar contacto por Email.",
     };
   }
 }
