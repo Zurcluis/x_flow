@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SATURDAY_HOURS,
   WORKDAY_HOURS,
+  appointmentAppearsOnDay,
   calculatePortugalWorkHours,
   calculatePortugalWorkingHoursBetween,
   computeEasterSundayKey,
@@ -120,5 +121,30 @@ describe("Portugal national holidays and workshop schedule (Seg-Sex 8h, Sáb 4h,
     const dec8Span = summarizePortugalWorkingSpan("2026-12-07", "2026-12-12");
     expect(dec8Span.workingDays).toBe(5);
     expect(dec8Span.hours).toBe(36);
+  });
+
+  it("hides multi-day appointments on Sundays and Portuguese holidays, showing only manual bookings on those days", () => {
+    // Marcação multi-dia 07/12 a 09/12/2026 (08/12 é feriado Imaculada Conceição)
+    const multiStart = workshopIsoFromWallTime("2026-12-07", "08:30")!;
+    const multiEnd = workshopIsoFromWallTime("2026-12-09", "17:30")!;
+    expect(appointmentAppearsOnDay(multiStart, multiEnd, "2026-12-07", "2026-12-07")).toBe(true);
+    expect(appointmentAppearsOnDay(multiStart, multiEnd, "2026-12-07", "2026-12-08")).toBe(false);
+    expect(appointmentAppearsOnDay(multiStart, multiEnd, "2026-12-07", "2026-12-09")).toBe(true);
+
+    // Marcação multi-dia que atravessa domingo 11/12 (sex) a 14/12 (seg)
+    const wkndStart = workshopIsoFromWallTime("2026-12-11", "08:30")!;
+    const wkndEnd = workshopIsoFromWallTime("2026-12-14", "17:30")!;
+    expect(appointmentAppearsOnDay(wkndStart, wkndEnd, "2026-12-11", "2026-12-12")).toBe(true); // Sábado
+    expect(appointmentAppearsOnDay(wkndStart, wkndEnd, "2026-12-11", "2026-12-13")).toBe(false); // Domingo
+    expect(appointmentAppearsOnDay(wkndStart, wkndEnd, "2026-12-11", "2026-12-14")).toBe(true); // Segunda
+
+    // Marcação manual especificamente num domingo (13/12) ou num feriado (08/12) deve aparecer
+    const manualSunStart = workshopIsoFromWallTime("2026-12-13", "09:00")!;
+    const manualSunEnd = workshopIsoFromWallTime("2026-12-13", "13:00")!;
+    expect(appointmentAppearsOnDay(manualSunStart, manualSunEnd, "2026-12-13", "2026-12-13")).toBe(true);
+
+    const manualHolStart = workshopIsoFromWallTime("2026-12-08", "09:00")!;
+    const manualHolEnd = workshopIsoFromWallTime("2026-12-08", "17:30")!;
+    expect(appointmentAppearsOnDay(manualHolStart, manualHolEnd, "2026-12-08", "2026-12-08")).toBe(true);
   });
 });

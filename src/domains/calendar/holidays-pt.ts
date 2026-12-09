@@ -3,7 +3,9 @@ import {
   civilDateFromKey,
   civilDateKey,
   durationHoursBetween,
+  itemCoversDay,
   parseDateKey,
+  resolveInclusiveDaySpan,
 } from "./datetime";
 
 export const WORKDAY_HOURS = 8;
@@ -244,4 +246,22 @@ export function calculatePortugalWorkHours(params: {
     hours: capped,
     summary,
   };
+}
+
+/**
+ * Indica se uma marcação deve ser exibida no dia `dayKey` do calendário:
+ * - Em dias úteis (Seg-Sex + Sáb não feriado), aparece sempre que o intervalo cubra o dia.
+ * - Em domingos e feriados de Portugal, não aparece por arrastamento de marcações multi-dia;
+ *   apenas aparece se tiver sido marcada manualmente nesse(s) dia(s) sem dias úteis no intervalo.
+ */
+export function appointmentAppearsOnDay(
+  startIso: string | undefined,
+  endIso: string | undefined,
+  fallbackDate: string,
+  dayKey: string
+): boolean {
+  if (!itemCoversDay(startIso, endIso, fallbackDate, dayKey)) return false;
+  if (isPortugalWorkingDay(dayKey)) return true;
+  const span = resolveInclusiveDaySpan(startIso, endIso, fallbackDate);
+  return summarizePortugalWorkingSpan(span.startKey, span.endKey).workingDays === 0;
 }

@@ -4,9 +4,19 @@ import {
   civilDateFromKey,
   civilDateKey,
   todayWorkshopDateKey,
+  workshopDateKey,
   workshopIsoFromWallTime,
   workshopTime,
 } from "@/domains/calendar/datetime";
+import {
+  appointmentAppearsOnDay,
+  getPortugalHolidayName,
+  isSundayDay,
+} from "@/domains/calendar/holidays-pt";
+import { listExternalCalendarEventsBetween } from "@/server/calendar/sync-repository";
+import { listNotes } from "@/server/notes";
+import type { ExternalCalendarEvent } from "@/domains/calendar/types";
+import type { NoteItem } from "@/domains/notes/types";
 
 type Row = Record<string, unknown>;
 
@@ -49,17 +59,45 @@ export interface MyDayTask {
 export interface MyDayAppointment {
   id: string;
   time: string;
+  endTime: string;
   vehicleModel: string;
   plate: string;
+  serviceTitle: string;
+  customerName: string;
   bayName: string;
   estimatedHours: number;
   status: string;
 }
 
+export interface MyDayUpcomingNext {
+  id: string;
+  dateKey: string;
+  time: string;
+  title: string;
+  customerName: string;
+  bayName: string;
+}
+
+export interface MyDayAdminSummary {
+  draftQuotesCount: number;
+  sentQuotesCount: number;
+  newLeadsCount: number;
+  pendingInvoicesCount: number;
+  criticalStockCount: number;
+  hasMorningRoutineBlock: boolean;
+}
+
 export interface MyDayData {
+  todayKey: string;
+  todayHolidayName: string | null;
+  todayIsSunday: boolean;
   technicianName: string;
   activeTask: MyDayTask | null;
   upcoming: MyDayAppointment[];
+  nextDays: MyDayUpcomingNext[];
+  calendarEvents: ExternalCalendarEvent[];
+  notes: NoteItem[];
+  adminSummary: MyDayAdminSummary;
 }
 
 export async function getMyDayData(
@@ -144,34 +182,137 @@ export async function getMyDayData(
   }
 
   const todayKey = todayWorkshopDateKey();
-  const startIso = workshopIsoFromWallTime(todayKey, "00:00");
+  const startIso = workshopIsoFromWallTime(todayKey, "00:00") ?? `${todayKey}T00:00:00Z`;
   const tomorrowKey = civilDateKey(addCivilDays(civilDateFromKey(todayKey), 1));
-  const endIso = workshopIsoFromWallTime(tomorrowKey, "00:00");
+  const endIso = workshopIsoFromWallTime(tomorrowKey, "00:00") ?? `${tomorrowKey}T00:00:00Z`;
+  const nextHorizonKey = civilDateKey(addCivilDays(civilDateFromKey(todayKey), 4));
+  const nextHorizonIso =
+    workshopIsoFromWallTime(nextHorizonKey, "00:00") ?? `${nextHorizonKey}T00:00:00Z`;
 
-  const { rows: apptRows } = await db.query<Row>(
-    `SELECT a.id, a.start_time, a.estimated_hours, a.status,
-            v.make || ' ' || v.model AS vehicle_model, v.plate_display AS plate, b.name AS bay_name
-     FROM appointments a
-     LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
-     LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
-     WHERE a.organization_id = $1
-       AND a.technician_id = $2
-       AND a.start_time >= $3
-       AND a.start_time < $4
-       AND a.status <> 'cancelled'
-     ORDER BY a.start_time`,
-    [organizationId, technicianId, startIso, endIso]
-  );
+  const [apptRes, nextApptRes, calendarEvents, allNotes, adminRes] = await Promise.all([
+    db.query<Row>(
+      `SELECT a.id, a.start_time, a.end_time, a.estimated_hours, a.status, a.notes,
+              v.make || ' ' || v.model AS vehicle_model, v.plate_display AS plate,
+              c.name AS customer_name, b.name AS bay_name
+       FROM appointments a
+       LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+       LEFT JOIN customers c ON c.id = a.customer_id AND c.organization_id = a.organization_id
+       LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+       WHERE a.organization_id = $1
+         AND (a.technician_id = $2 OR a.technician_id IS NULL)
+         AND a.start_time < $4
+         AND a.end_time > $3
+         AND a.status <> 'cancelled'
+       ORDER BY a.start_time`,
+      [organizationId, technicianId, startIso, endIso]
+    ),
+    db.query<Row>(
+      `SELECT a.id, a.start_time, a.end_time, a.notes,
+              v.make || ' ' || v.model AS vehicle_model, v.plate_display AS plate,
+              c.name AS customer_name, b.name AS bay_name
+       FROM appointments a
+       LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+       LEFT JOIN customers c ON c.id = a.customer_id AND c.organization_id = a.organization_id
+       LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+       WHERE a.organization_id = $1
+         AND (a.technician_id = $2 OR a.technician_id IS NULL)
+         AND a.start_time >= $3
+         AND a.start_time < $4
+         AND a.status <> 'cancelled'
+       ORDER BY a.start_time
+       LIMIT 12`,
+      [organizationId, technicianId, endIso, nextHorizonIso]
+    ),
+    listExternalCalendarEventsBetween(organizationId, new Date(startIso), new Date(endIso)),
+    listNotes(organizationId, technicianId),
+    db.query<{
+      draft_quotes: number;
+      sent_quotes: number;
+      new_leads: number;
+      pending_invoices: number;
+      critical_stock: number;
+    }>(
+      `SELECT
+         (SELECT count(*)::int FROM quotes WHERE organization_id = $1 AND status = 'draft') AS draft_quotes,
+         (SELECT count(*)::int FROM quotes WHERE organization_id = $1 AND status = 'sent') AS sent_quotes,
+         (SELECT count(*)::int FROM website_leads WHERE organization_id = $1 AND status = 'new') AS new_leads,
+         (SELECT count(*)::int FROM invoices WHERE organization_id = $1 AND payment_status IN ('pending', 'partial', 'overdue')) AS pending_invoices,
+         (SELECT count(*)::int FROM materials WHERE organization_id = $1 AND current_stock_meters < minimum_stock_alert_meters) AS critical_stock`,
+      [organizationId]
+    ),
+  ]);
 
-  const upcoming: MyDayAppointment[] = apptRows.map((r) => ({
-    id: String(r.id),
-    time: workshopTime(new Date(r.start_time as string)),
-    vehicleModel: r.vehicle_model ? String(r.vehicle_model) : "Serviço sem viatura",
-    plate: r.plate ? String(r.plate) : "",
-    bayName: String(r.bay_name),
-    estimatedHours: Number(r.estimated_hours),
-    status: APPOINTMENT_STATUS_PT[String(r.status)] ?? String(r.status),
-  }));
+  const upcoming: MyDayAppointment[] = apptRes.rows
+    .filter((r) => {
+      const sIso = new Date(r.start_time as string).toISOString();
+      const eIso = new Date(r.end_time as string).toISOString();
+      return appointmentAppearsOnDay(sIso, eIso, workshopDateKey(new Date(sIso)), todayKey);
+    })
+    .map((r) => ({
+      id: String(r.id),
+      time: workshopTime(new Date(r.start_time as string)),
+      endTime: workshopTime(new Date(r.end_time as string)),
+      vehicleModel: r.vehicle_model ? String(r.vehicle_model) : "Serviço sem viatura",
+      plate: r.plate ? String(r.plate) : "",
+      serviceTitle: r.notes ? String(r.notes) : "Marcação oficina",
+      customerName: r.customer_name ? String(r.customer_name) : "",
+      bayName: r.bay_name ? String(r.bay_name) : "Externo (fora das instalações)",
+      estimatedHours: Number(r.estimated_hours ?? 0),
+      status: APPOINTMENT_STATUS_PT[String(r.status)] ?? String(r.status),
+    }));
 
-  return { technicianName, activeTask, upcoming };
+  const nextDays: MyDayUpcomingNext[] = nextApptRes.rows
+    .filter((r) => {
+      const sIso = new Date(r.start_time as string).toISOString();
+      const eIso = new Date(r.end_time as string).toISOString();
+      const dKey = workshopDateKey(new Date(sIso));
+      return appointmentAppearsOnDay(sIso, eIso, dKey, dKey);
+    })
+    .slice(0, 6)
+    .map((r) => {
+      const startDate = new Date(r.start_time as string);
+      const plate = r.plate ? String(r.plate) : "";
+      const model = r.vehicle_model ? String(r.vehicle_model) : "";
+      const title = plate ? `${model} (${plate})` : (r.notes ? String(r.notes) : "Serviço agendado");
+      return {
+        id: String(r.id),
+        dateKey: workshopDateKey(startDate),
+        time: workshopTime(startDate),
+        title,
+        customerName: r.customer_name ? String(r.customer_name) : "",
+        bayName: r.bay_name ? String(r.bay_name) : "Externo",
+      };
+    });
+
+  const notes = allNotes.filter((n) => !n.deletedAt).slice(0, 6);
+  const adminRow = adminRes.rows[0];
+  const hasMorningRoutineBlock = calendarEvents.some((ev) => {
+    const title = ev.title.toLowerCase();
+    return (
+      title.includes("orçament") ||
+      title.includes("orcament") ||
+      title.includes("admin") ||
+      title.includes("rotina")
+    );
+  });
+
+  return {
+    todayKey,
+    todayHolidayName: getPortugalHolidayName(todayKey),
+    todayIsSunday: isSundayDay(todayKey),
+    technicianName,
+    activeTask,
+    upcoming,
+    nextDays,
+    calendarEvents,
+    notes,
+    adminSummary: {
+      draftQuotesCount: Number(adminRow?.draft_quotes ?? 0),
+      sentQuotesCount: Number(adminRow?.sent_quotes ?? 0),
+      newLeadsCount: Number(adminRow?.new_leads ?? 0),
+      pendingInvoicesCount: Number(adminRow?.pending_invoices ?? 0),
+      criticalStockCount: Number(adminRow?.critical_stock ?? 0),
+      hasMorningRoutineBlock,
+    },
+  };
 }

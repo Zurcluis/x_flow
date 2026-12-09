@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  Car,
+  CheckSquare,
   Camera,
   Layers,
   Menu,
@@ -231,14 +231,14 @@ export function AppShell({
             <span>Início</span>
           </Link>
           <Link
-            href="/vehicles"
+            href="/my-day"
             className={cn(
               "flex flex-col items-center gap-1 p-2 rounded-lg text-[11px] font-medium min-w-[56px]",
-              pathname === "/vehicles" ? "text-[#f7d46d]" : "text-[#8a9092] hover:text-[#f1ede5]"
+              pathname === "/my-day" ? "text-[#f7d46d]" : "text-[#8a9092] hover:text-[#f1ede5]"
             )}
           >
-            <Car className="h-5 w-5" />
-            <span>Viaturas</span>
+            <CheckSquare className="h-5 w-5" />
+            <span>Meu Dia</span>
           </Link>
           <Link
             href="/checkins/new"

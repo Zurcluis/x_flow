@@ -16,6 +16,7 @@ import {
   todayWorkshopDateKey,
   workshopIsoFromWallTime,
 } from "@/domains/calendar/datetime";
+import { countPortugalWorkingDaysBetween } from "@/domains/calendar/holidays-pt";
 
 const mockRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -355,7 +356,8 @@ describe("CalendarEngine Google Calendar UI integration", () => {
       />
     );
 
-    // Na vista Semana (3 dias cobertos: dia 1, dia 2, dia 3), a viatura aparece em 3 colunas
-    expect(screen.getAllByText("Porsche 911 GT3")).toHaveLength(3);
+    // Na vista Semana, aparece apenas nos dias úteis (excluindo feriados em Portugal / domingos)
+    const expectedVisibleDays = countPortugalWorkingDaysBetween(day1, day3);
+    expect(screen.getAllByText("Porsche 911 GT3")).toHaveLength(expectedVisibleDays);
   });
 });
