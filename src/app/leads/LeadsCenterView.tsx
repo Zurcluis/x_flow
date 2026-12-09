@@ -11,6 +11,7 @@ import {
   Clock,
   ExternalLink,
   FilePlus2,
+  FileText,
   Filter,
   Globe,
   Mail,
@@ -29,6 +30,7 @@ import {
 
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LeadQuickQuoteModal } from "./LeadQuickQuoteModal";
 import {
   addMetaFormSourceAction,
   convertLeadAction,
@@ -288,6 +290,7 @@ export function LeadsCenterView({
   const [newFormId, setNewFormId] = useState("");
   const [newFormName, setNewFormName] = useState("");
   const [selectedQuoteToLink, setSelectedQuoteToLink] = useState("");
+  const [quickQuoteOpen, setQuickQuoteOpen] = useState(false);
   const [showEmailPanel, setShowEmailPanel] = useState(false);
   const [emailSubjectDraft, setEmailSubjectDraft] = useState<string>(() =>
     selectedLead
@@ -1168,6 +1171,15 @@ export function LeadsCenterView({
                 </Link>
               )}
 
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setQuickQuoteOpen(true)}
+              >
+                <FileText className="h-4 w-4 text-[#d3a548]" aria-hidden="true" />
+                <span>Gerar Orçamento PDF</span>
+              </Button>
+
               {selectedLead.convertedCustomerId && selectedLead.convertedVehicleId ? (
                 <>
                   <Link
@@ -1830,6 +1842,32 @@ export function LeadsCenterView({
             </form>
           </div>
         </div>
+      )}
+
+      {quickQuoteOpen && selectedLead && (
+        <LeadQuickQuoteModal
+          lead={selectedLead}
+          onClose={() => setQuickQuoteOpen(false)}
+          onQuoteLinked={(updatedLead, linkedQuote) => {
+            setLeads((prev) =>
+              prev.map((item) => {
+                if (item.id !== updatedLead.id) return item;
+                const prevQuotes = item.linkedQuotes ?? [];
+                const merged = prevQuotes.some((q) => q.id === linkedQuote.id)
+                  ? prevQuotes
+                  : [linkedQuote, ...prevQuotes];
+                return {
+                  ...updatedLead,
+                  linkedQuotes: merged,
+                };
+              })
+            );
+            setFeedback({
+              type: "success",
+              text: `Orçamento ${linkedQuote.quoteNumber} guardado e associado à lead.`,
+            });
+          }}
+        />
       )}
     </div>
   );

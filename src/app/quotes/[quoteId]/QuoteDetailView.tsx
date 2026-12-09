@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Share2,
   ExternalLink,
+  FileText,
   MessageCircle,
   CheckCircle2,
   Check,
@@ -34,6 +35,12 @@ import {
   emitQuoteAction,
   registerQuoteDepositAction,
 } from "@/app/actions/quotes";
+import {
+  buildOfficialQuoteHtml,
+  inferQuickQuoteServiceKey,
+  QUICK_QUOTE_SERVICE_PRESETS,
+  type QuickQuoteTierKind,
+} from "@/domains/quotes/official-pdf-template";
 
 const DEPOSIT_PAYMENT_METHODS: Array<{ value: string; label: string }> = [
   { value: "bank_transfer", label: "Transferência" },
@@ -52,11 +59,12 @@ function normalizeWhatsAppPhone(phone?: string): string {
 
 interface QuoteDetailViewProps {
   quote: Quote;
+  linkedLead?: { id: string; reference: string; contactName: string } | null;
 }
 
 const subscribeToOrigin = () => () => {};
 
-export function QuoteDetailView({ quote: initialQuote }: QuoteDetailViewProps) {
+export function QuoteDetailView({ quote: initialQuote, linkedLead }: QuoteDetailViewProps) {
   const router = useRouter();
   const quote = initialQuote;
   const [copied, setCopied] = useState(false);
@@ -158,19 +166,86 @@ export function QuoteDetailView({ quote: initialQuote }: QuoteDetailViewProps) {
 
   const publicQuoteUrl = `${appOrigin}/quotes/public/${quote.publicToken}`;
   const depositLine = quote.depositRequired
-    ? `\n\n📌 Sinal de adjudicação (${depositPercentage}%): ${formatCurrency(computedDepositAmount)} para reserva de material e vaga na agenda.`
+    ? `\n\nSinal de adjudicação (${depositPercentage}%): ${formatCurrency(computedDepositAmount)} para reserva de material e agendamento.`
     : "";
   const whatsappMessage = encodeURIComponent(
-    `Olá, ${quote.customerName}! Foi um gosto recebê-lo hoje na X-Motion.\n\nPreparei a sua proposta para o ${quote.vehicleModel} (${quote.vehiclePlate}), detalhando os materiais, as fases do trabalho e as opções que analisámos.\n\nPode consultar a proposta completa e interativa aqui:\n👉 ${publicQuoteUrl}${depositLine}\n\nQualquer dúvida ou ajuste que pretenda fazer, basta dizer. Um abraço, Luís | X-Motion`
+    `Olá ${quote.customerName},\n\nPreparei a tua proposta para ${quote.vehicleModel} com as opções analisadas.\n\nPodes consultar e aprovar a proposta aqui:\n${publicQuoteUrl}${depositLine}\n\nQualquer dúvida, basta responder por aqui.\n\nLuís Cruz · X-Motion · Barcelos`
   );
   const whatsappDigits = normalizeWhatsAppPhone(quote.customerPhone);
   const whatsappHref = whatsappDigits
     ? `https://wa.me/${whatsappDigits}?text=${whatsappMessage}`
     : `https://wa.me/?text=${whatsappMessage}`;
 
+  function handleOpenOfficialPdf() {
+    if (!activeOption) return;
+    const serviceKey = inferQuickQuoteServiceKey(activeOption.name);
+    const preset = QUICK_QUOTE_SERVICE_PRESETS[serviceKey];
+    const tierKind: QuickQuoteTierKind =
+      activeOption.tier === "essential"
+        ? "essencial"
+        : activeOption.tier === "premium"
+          ? "premium"
+          : "single";
+
+    const itemBullets = Array.from(
+      new Set(
+        (activeOption.items ?? [])
+          .map((item) =>
+            item.bodyPartName && item.bodyPartName.trim() !== ""
+              ? `${item.serviceName} — ${item.bodyPartName}`
+              : item.serviceName
+          )
+          .map((line) => line.trim())
+          .filter(Boolean)
+      )
+    );
+    const bullets =
+      itemBullets.length > 0
+        ? itemBullets
+        : tierKind === "essencial"
+          ? preset.defaultBulletsEssencial
+          : tierKind === "premium"
+            ? preset.defaultBulletsUpper
+            : preset.defaultBulletsSingle;
+
+    const logoUrl = `${window.location.origin}/logo/logo-xmotion-completo.png`;
+    const html = buildOfficialQuoteHtml({
+      logoUrl,
+      clientName: quote.customerName,
+      vehicleLabel: quote.vehicleYear
+        ? `${quote.vehicleModel} (${quote.vehicleYear})`
+        : quote.vehicleModel,
+      contactPhone: quote.customerPhone,
+      tierKind,
+      tierEyebrowLabel:
+        tierKind === "essencial"
+          ? "Orçamento Prestação de Serviços · Opção Essencial"
+          : tierKind === "premium"
+            ? "Orçamento Prestação de Serviços · Opção Premium"
+            : "Orçamento Prestação de Serviços",
+      serviceHeading: activeOption.name,
+      serviceRefSubtitle: activeOption.description || preset.defaultScopeLine,
+      bullets,
+      filmSpecLabel:
+        tierKind === "essencial" ? preset.defaultFilmStandard : preset.defaultFilmUpper,
+      qualitySpecLabel:
+        tierKind === "essencial"
+          ? preset.defaultQualityStandard
+          : preset.defaultQualityUpper,
+      priceInput: String(activeOption.taxableBase),
+      notes: quote.notes ? [quote.notes] : [],
+      includeDepositClause: Boolean(quote.depositRequired),
+    });
+
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   return (
     <div className="flex flex-col gap-6 pb-12">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/quotes"
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#a9adae] hover:text-[#f7d46d] transition-colors"
@@ -178,6 +253,16 @@ export function QuoteDetailView({ quote: initialQuote }: QuoteDetailViewProps) {
           <ArrowLeft className="h-4 w-4" />
           <span>Voltar a Orçamentos</span>
         </Link>
+
+        {linkedLead && (
+          <Link
+            href={`/leads?lead=${linkedLead.id}`}
+            className="inline-flex items-center gap-2 rounded-md border border-[#d3a548]/40 bg-[#1f1b14] px-3 py-1.5 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] transition-colors"
+          >
+            <span>Lead associada: {linkedLead.reference}</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        )}
       </div>
 
       {copied && (
@@ -226,6 +311,17 @@ export function QuoteDetailView({ quote: initialQuote }: QuoteDetailViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {activeOption && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleOpenOfficialPdf}
+            >
+              <FileText className="h-4 w-4 text-[#d3a548]" />
+              <span>PDF Oficial</span>
+            </Button>
+          )}
           {quote.status === "draft" && (
             <>
               <Button

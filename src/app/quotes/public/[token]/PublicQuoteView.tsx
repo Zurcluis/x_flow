@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   FileCheck,
   MessageCircle,
-  ShieldCheck,
   Star,
 } from "lucide-react";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -38,13 +37,6 @@ function vatPercentLabel(rate: number): string {
 }
 
 function displayLineLabel(line: PublicQuoteOptionLine): string {
-  if (line.kind === "material") {
-    const suffix =
-      line.quantity && line.quantity > 1 && line.unitLabel
-        ? ` — ${line.quantity} ${line.unitLabel}`
-        : "";
-    return `Fornecimento de ${line.name}${suffix}`;
-  }
   return line.name;
 }
 
@@ -99,20 +91,17 @@ function PublicOptionCard({
             </span>
             <h3 className="font-extrabold text-lg text-[#f1ede5] mt-1">{option.name}</h3>
           </div>
-
-          <div className="flex items-center gap-1 text-[12px] font-semibold text-[#68a46b] bg-[#68a46b]/10 px-2 py-0.5 rounded-full border border-[#68a46b]/20 shrink-0">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{option.warrantyYears} Anos</span>
-          </div>
         </div>
 
         {option.description && (
           <p className="text-xs text-[#a9adae] mt-2.5 leading-relaxed">{option.description}</p>
         )}
 
-        {option.displayLines.length > 0 && (
+        {option.displayLines.some((l) => l.kind !== "material") && (
           <ul className="flex flex-col gap-2 mt-4">
-            {option.displayLines.map((line, index) => (
+            {option.displayLines
+              .filter((line) => line.kind !== "material")
+              .map((line, index) => (
               <li key={`${line.kind}-${index}`} className="flex items-start gap-2 text-xs">
                 <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#d3a548]/15 text-[#f7d46d] mt-0.5">
                   <Check className="h-3 w-3 stroke-[3]" />
@@ -221,9 +210,8 @@ export function PublicQuoteView({
   const depositPercentage =
     quote.depositPercentage && quote.depositPercentage > 0
       ? quote.depositPercentage
-      : 30;
-  const showDepositCondition =
-    Boolean(quote.depositRequired) || (quote.depositPercentage ?? 0) > 0;
+      : 20;
+  const showDepositCondition = Boolean(quote.depositRequired);
 
   const canRespond =
     !expired && (quote.status === "sent" || quote.status === "viewed");
@@ -284,7 +272,7 @@ export function PublicQuoteView({
                 </span>
                 <span className="text-xs text-[#a9adae]">
                   Opção selecionada: <strong className="text-[#f7d46d]">{selectedOption.name}</strong>{" "}
-                  ({formatCurrency(selectedOption.totalWithVat)} c/ IVA). A oficina tem registo
+                  ({formatCurrency(selectedOption.totalWithVat)} c/ IVA). A X-Motion tem registo
                   desta aprovação.
                 </span>
               </div>
@@ -298,7 +286,7 @@ export function PublicQuoteView({
                 className={buttonStyles({ variant: "primary", size: "sm" })}
               >
                 <MessageCircle className="h-4 w-4" />
-                <span>Contactar Oficina</span>
+                <span>Contactar X-Motion</span>
               </a>
             )}
           </div>
@@ -314,11 +302,13 @@ export function PublicQuoteView({
               <span className="text-xs text-[#8a9092]">Proposta preparada para:</span>
               <h2 className="text-xl sm:text-2xl font-bold text-[#f1ede5]">{quote.customerName}</h2>
               <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-[#a9adae]">
-                {/* Plate Badge */}
-                <div className="inline-flex items-center rounded-[6px] border border-white/20 bg-[#080a0b] px-2.5 py-0.5 font-mono font-bold text-[#f1ede5]">
-                  <span className="text-[#6e93b5] mr-1 text-[11px] font-sans">P</span>
-                  <span>{quote.vehiclePlate}</span>
-                </div>
+                {quote.vehiclePlate &&
+                  !/^(sem-?mat|n\/?a|por-?definir|-)$/i.test(quote.vehiclePlate.trim()) && (
+                    <div className="inline-flex items-center rounded-[6px] border border-white/20 bg-[#080a0b] px-2.5 py-0.5 font-mono font-bold text-[#f1ede5]">
+                      <span className="text-[#6e93b5] mr-1 text-[11px] font-sans">P</span>
+                      <span>{quote.vehiclePlate}</span>
+                    </div>
+                  )}
                 <span className="font-semibold text-[#f1ede5]">
                   {quote.vehicleModel}
                   {quote.vehicleYear ? ` (${quote.vehicleYear})` : ""}
@@ -345,10 +335,10 @@ export function PublicQuoteView({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col">
             <h2 className="text-2xl font-bold text-[#f1ede5]">
-              Escolhe o Nível de Proteção Ideal
+              Escolhe a Opção Ideal
             </h2>
             <p className="text-xs text-[#a9adae] mt-1">
-              Todas as opções incluem aplicações certificadas com garantia oficial.
+              Seleciona a proposta pretendida abaixo para avançar com a adjudicação.
             </p>
           </div>
 
@@ -394,7 +384,7 @@ export function PublicQuoteView({
                     Math.round(selectedOption.totalWithVat * (depositPercentage / 100) * 100) / 100
                   )}
                 </span>{" "}
-                para reserva de material e vaga na agenda
+                para reserva de material e agendamento
               </p>
             </div>
             <div className="flex flex-col sm:items-end text-xs text-[#a9adae] bg-[#080a0b] px-3.5 py-2.5 rounded-md border border-white/[0.06]">
@@ -417,7 +407,7 @@ export function PublicQuoteView({
             <CheckCircle2 className="h-4 w-4 text-[#d3a548]" />
             <span>
               Esta proposta está {quoteStatusLabel(quote.status).toLowerCase()} e já não pode
-              ser respondida neste link. Contacta a oficina para mais informações.
+              ser respondida neste link. Contacta a X-Motion para mais informações.
             </span>
           </div>
         )}
@@ -452,7 +442,7 @@ export function PublicQuoteView({
           <span>{quote.organizationName}</span>
           {quote.organizationPhone && <span>{quote.organizationPhone}</span>}
           {quote.organizationEmail && <span>{quote.organizationEmail}</span>}
-          <span>Proposta sujeita aos termos e condições da oficina.</span>
+          <span>Proposta sujeita aos termos e condições da X-Motion.</span>
         </footer>
       </div>
 

@@ -27,6 +27,9 @@ import {
 } from "@/server/leads/repository";
 import { syncOrganizationMetaLeads } from "@/server/leads/sync";
 import { syncQualifiedInboxLeads } from "@/server/leads/inbox-bridge";
+import { createQuote, QuoteError } from "@/server/quotes";
+import { parseVehicleText } from "@/domains/leads/rules";
+import type { QuoteOptionInput } from "@/domains/quotes/types";
 
 export async function syncMetaLeadsAction(): Promise<{
   ok: boolean;
@@ -251,6 +254,136 @@ export async function loadLeadActivitiesAction(leadId: string): Promise<{
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Erro ao carregar histórico.",
+    };
+  }
+}
+
+export async function createAndLinkLeadQuickQuoteAction(input: {
+  leadId: string;
+  existingCustomerId?: string;
+  existingVehicleId?: string;
+  matchedCustomerId?: string;
+  clientName: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  vehicleLabel: string;
+  originalColor?: string;
+  targetColor?: string;
+  serviceHeading: string;
+  isLargeJob: boolean;
+  notes?: string;
+  options: Array<{
+    tier: "essential" | "recommended" | "premium";
+    name: string;
+    description?: string;
+    isRecommended?: boolean;
+    priceBeforeVat: number;
+  }>;
+}): Promise<{
+  ok: boolean;
+  lead?: LeadItem;
+  quote?: LeadQuoteSummary;
+  error?: string;
+}> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+
+    if (!input.options || input.options.length === 0) {
+      return { ok: false, error: "Indica pelo menos uma opção com valor válido." };
+    }
+
+    let customerId = input.existingCustomerId;
+    let vehicleId = input.existingVehicleId;
+
+    if (!customerId || !vehicleId) {
+      const parsedVehicle = parseVehicleText(input.vehicleLabel);
+      const make = parsedVehicle.make?.trim() || input.vehicleLabel.trim() || "Viatura";
+      const model = parsedVehicle.model?.trim() || input.vehicleLabel.trim() || "Modelo";
+
+      const converted = await convertLeadToCustomerAndVehicle(
+        auth.organizationId,
+        input.leadId,
+        auth.profileId,
+        {
+          existingCustomerId: input.matchedCustomerId,
+          customerName: input.clientName.trim() || undefined,
+          customerEmail: input.contactEmail?.trim() || undefined,
+          customerPhone: input.contactPhone?.trim() || undefined,
+          vehicleMake: make,
+          vehicleModel: model,
+          vehicleYear: parsedVehicle.year,
+        }
+      );
+      customerId = converted.customerId;
+      vehicleId = converted.vehicleId;
+    }
+
+    const mode = input.isLargeJob ? "complete" : "spot";
+    const defaultHours = input.isLargeJob ? 16 : 4;
+    const serviceTitle = input.targetColor?.trim()
+      ? `${input.serviceHeading.trim()} (${input.targetColor.trim()})`
+      : input.serviceHeading.trim();
+
+    const quoteOptions: QuoteOptionInput[] = input.options.map((opt, index) => ({
+      tier: opt.tier,
+      name: opt.name.trim(),
+      description: opt.description?.trim() || null,
+      isRecommended: opt.isRecommended ?? index === input.options.length - 1,
+      kind: "flexible",
+      serviceLines: [
+        {
+          name: serviceTitle,
+          description: opt.description?.trim() || null,
+          mode,
+          hours: defaultHours,
+          sortOrder: 0,
+        },
+      ],
+      costLines: [],
+      adjustKind: "manual_price",
+      manualPriceBeforeVat: Math.round(opt.priceBeforeVat * 100) / 100,
+    }));
+
+    const noteParts = [
+      input.originalColor?.trim() ? `Cor original: ${input.originalColor.trim()}` : null,
+      input.targetColor?.trim() ? `Cor pretendida: ${input.targetColor.trim()}` : null,
+      input.notes?.trim() || null,
+    ].filter(Boolean);
+
+    const createdQuote = await createQuote(
+      auth.organizationId,
+      {
+        customerId,
+        vehicleId,
+        intent: "send",
+        notes: noteParts.length > 0 ? noteParts.join(" · ") : null,
+        options: quoteOptions,
+      },
+      auth.profileId
+    );
+
+    const linked = await linkLeadToQuote(
+      auth.organizationId,
+      input.leadId,
+      auth.profileId,
+      createdQuote.id
+    );
+
+    revalidatePath("/leads");
+    revalidatePath("/quotes");
+    revalidatePath("/customers");
+    revalidatePath("/vehicles");
+
+    return { ok: true, lead: linked.lead, quote: linked.quote };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof LeadValidationError ||
+        error instanceof QuoteError ||
+        error instanceof Error
+          ? error.message
+          : "Erro ao guardar e associar orçamento à lead.",
     };
   }
 }

@@ -135,3 +135,10 @@ Ordem exata da esquerda para a direita (ordem de decisão de cliente):
 3. Validar sempre visualmente as imagens finais antes de aprovar ou publicar (verificar contraste, alinhamento, pt-PT e ausência de bugs de texto/unidades).
 4. **Nunca publicar automaticamente** sem confirmação explícita do utilizador.
 
+---
+
+## 7. Regras de Orçamentos e Propostas Comerciais
+
+- **Sinal de 20% apenas em trabalhos grandes:** a cláusula de adjudicação de **20%** só se aplica a **trabalhos grandes** (ex.: **PPF** ou **Car Wrap / Color PPF**). Em trabalhos menores ou parciais (Chrome Delete isolado, óticas, detalhes), **não incluir** a cláusula dos 20%.
+- **Finalidade dos 20%:** quando aplicada, indicar explicitamente que os **20% na adjudicação** servem para **reserva de material e agendamento**, sendo os restantes **80%** pagos aquando da entrega.
+

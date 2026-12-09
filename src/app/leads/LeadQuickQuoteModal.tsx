@@ -1,0 +1,703 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Printer,
+  X,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { createAndLinkLeadQuickQuoteAction } from "@/app/actions/leads";
+import type { LeadItem, LeadQuoteSummary } from "@/domains/leads/types";
+import {
+  buildOfficialQuoteBaseName,
+  buildOfficialQuoteHtml,
+  buildSimpleSendMessage,
+  formatQuotePricePt,
+  inferQuickQuoteServiceKey,
+  parseQuotePriceNumber,
+  QUICK_QUOTE_SERVICE_PRESETS,
+  type QuickQuoteMode,
+  type QuickQuoteServiceKey,
+  type QuickQuoteTierKind,
+} from "@/domains/quotes/official-pdf-template";
+
+interface LeadQuickQuoteModalProps {
+  lead: LeadItem;
+  onClose: () => void;
+  onQuoteLinked?: (lead: LeadItem, quote: LeadQuoteSummary) => void;
+}
+
+const inputCls =
+  "w-full rounded-md border border-white/[0.08] bg-[#15191a] px-3 py-2 text-sm text-[#f1ede5] placeholder:text-[#6e7476] focus:border-[#d3a548] focus:outline-none";
+
+const SERVICE_OPTIONS = Object.values(QUICK_QUOTE_SERVICE_PRESETS);
+
+export function LeadQuickQuoteModal({
+  lead,
+  onClose,
+  onQuoteLinked,
+}: LeadQuickQuoteModalProps) {
+  const initialServiceKey = useMemo(
+    () => inferQuickQuoteServiceKey(lead.serviceRequested),
+    [lead.serviceRequested],
+  );
+  const initialPreset = QUICK_QUOTE_SERVICE_PRESETS[initialServiceKey];
+
+  const [clientName, setClientName] = useState(lead.contactName);
+  const [vehicleLabel, setVehicleLabel] = useState(lead.vehicleText);
+  const [contactPhone, setContactPhone] = useState(lead.contactPhone ?? "");
+  const [originalColor, setOriginalColor] = useState("");
+  const [targetColor, setTargetColor] = useState("");
+  const [serviceKey, setServiceKey] = useState<QuickQuoteServiceKey>(initialServiceKey);
+  const [mode, setMode] = useState<QuickQuoteMode>(
+    initialPreset.isLargeJob ? "dual_essencial_premium" : "single",
+  );
+  const [includeDepositClause, setIncludeDepositClause] = useState(
+    initialPreset.isLargeJob,
+  );
+  const [priceSingle, setPriceSingle] = useState(
+    initialPreset.isLargeJob ? "2000" : "295",
+  );
+  const [priceEssencial, setPriceEssencial] = useState("2000");
+  const [priceUpper, setPriceUpper] = useState("2200");
+  const [notePhysicalSample, setNotePhysicalSample] = useState(
+    initialPreset.key === "car_wrap" || initialPreset.key === "color_ppf",
+  );
+  const [noteInspection, setNoteInspection] = useState(initialPreset.isLargeJob);
+  const [customNote, setCustomNote] = useState("");
+  const [autoSaveAndLink, setAutoSaveAndLink] = useState(true);
+  const [savingQuote, setSavingQuote] = useState(false);
+  const [savedQuoteSummary, setSavedQuoteSummary] = useState<LeadQuoteSummary | null>(null);
+  const [copiedMessage, setCopiedMessage] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const preset = QUICK_QUOTE_SERVICE_PRESETS[serviceKey];
+  const isDual = mode !== "single";
+  const upperLabel = mode === "dual_essencial_supremo" ? "Supremo" : "Premium";
+  const upperTierKind: QuickQuoteTierKind =
+    mode === "dual_essencial_supremo" ? "supremo" : "premium";
+
+  function handleServiceChange(nextKey: QuickQuoteServiceKey) {
+    const nextPreset = QUICK_QUOTE_SERVICE_PRESETS[nextKey];
+    setServiceKey(nextKey);
+    setIncludeDepositClause(nextPreset.isLargeJob);
+    setMode(nextPreset.isLargeJob ? "dual_essencial_premium" : "single");
+    setNotePhysicalSample(nextKey === "car_wrap" || nextKey === "color_ppf");
+    setNoteInspection(nextPreset.isLargeJob);
+  }
+
+  function buildNotesList(): string[] {
+    const notes: string[] = [];
+    if (notePhysicalSample && targetColor.trim()) {
+      notes.push(
+        `Nota: A cor ${targetColor.trim()} foi tomada como referência. A tonalidade e o acabamento finais serão confirmados presencialmente através de amostra física no nosso espaço em Barcelos.`,
+      );
+    } else if (notePhysicalSample) {
+      notes.push(
+        "Nota: A tonalidade e o acabamento finais serão confirmados presencialmente através de amostra física no nosso espaço em Barcelos.",
+      );
+    }
+    if (noteInspection) {
+      notes.push(
+        "O orçamento definitivo pressupõe inspeção presencial ao estado da pintura/verniz e confirmação de eventuais pormenores antes da adjudicação.",
+      );
+    }
+    if (customNote.trim()) {
+      notes.push(customNote.trim());
+    }
+    return notes;
+  }
+
+  function buildHtmlForTier(tierKind: QuickQuoteTierKind): { html: string; fileName: string } {
+    const logoUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/logo/logo-xmotion-completo.png`
+        : "/logo/logo-xmotion-completo.png";
+
+    const baseName = buildOfficialQuoteBaseName(clientName, vehicleLabel, tierKind);
+    const notes = buildNotesList();
+
+    if (tierKind === "single") {
+      return {
+        fileName: `${baseName}.html`,
+        html: buildOfficialQuoteHtml({
+          logoUrl,
+          clientName,
+          vehicleLabel,
+          originalColor,
+          targetColor,
+          contactPhone,
+          tierKind,
+          tierEyebrowLabel: "Orçamento Prestação de Serviços",
+          serviceHeading: preset.defaultHeading,
+          serviceRefSubtitle: preset.defaultScopeLine,
+          bullets: preset.defaultBulletsSingle,
+          filmSpecLabel: preset.defaultFilmUpper,
+          qualitySpecLabel: preset.defaultQualityUpper,
+          priceInput: priceSingle,
+          notes,
+          includeDepositClause,
+        }),
+      };
+    }
+
+    if (tierKind === "essencial") {
+      return {
+        fileName: `${baseName}.html`,
+        html: buildOfficialQuoteHtml({
+          logoUrl,
+          clientName,
+          vehicleLabel,
+          originalColor,
+          targetColor,
+          contactPhone,
+          tierKind,
+          tierEyebrowLabel: "Orçamento Prestação de Serviços · Opção Essencial",
+          serviceHeading: preset.defaultHeading,
+          serviceRefSubtitle: `Película ${preset.defaultFilmStandard}`,
+          bullets: preset.defaultBulletsEssencial,
+          filmSpecLabel: preset.defaultFilmStandard,
+          qualitySpecLabel: preset.defaultQualityStandard,
+          priceInput: priceEssencial,
+          notes,
+          includeDepositClause,
+          extraTermNote: `Esta opção utiliza película de gama standard, com menor durabilidade e estabilidade face à gama ${upperLabel.toLowerCase()}.`,
+        }),
+      };
+    }
+
+    return {
+      fileName: `${baseName}.html`,
+      html: buildOfficialQuoteHtml({
+        logoUrl,
+        clientName,
+        vehicleLabel,
+        originalColor,
+        targetColor,
+        contactPhone,
+        tierKind,
+        tierEyebrowLabel: `Orçamento Prestação de Serviços · Opção ${upperLabel}`,
+        serviceHeading: preset.defaultHeading,
+        serviceRefSubtitle: `Película de Gama ${upperLabel}`,
+        bullets: preset.defaultBulletsUpper,
+        filmSpecLabel: `Gama ${upperLabel}`,
+        qualitySpecLabel: preset.defaultQualityUpper,
+        priceInput: priceUpper,
+        notes,
+        includeDepositClause,
+        extraTermNote: `Esta opção utiliza película de gama ${upperLabel.toLowerCase()}, com maior durabilidade, estabilidade de cor e acabamento nos contornos.`,
+      }),
+    };
+  }
+
+  async function persistAndLinkQuoteIfNeeded() {
+    if (!autoSaveAndLink || savedQuoteSummary || savingQuote) return;
+
+    const optionsToSave: Array<{
+      tier: "essential" | "recommended" | "premium";
+      name: string;
+      description?: string;
+      isRecommended?: boolean;
+      priceBeforeVat: number;
+    }> = [];
+
+    if (mode === "single") {
+      const val = parseQuotePriceNumber(priceSingle);
+      if (val && val > 0) {
+        optionsToSave.push({
+          tier: "recommended",
+          name: preset.defaultHeading,
+          description: preset.defaultScopeLine,
+          isRecommended: true,
+          priceBeforeVat: val,
+        });
+      }
+    } else {
+      const essVal = parseQuotePriceNumber(priceEssencial);
+      const upVal = parseQuotePriceNumber(priceUpper);
+      if (essVal && essVal > 0) {
+        optionsToSave.push({
+          tier: "essential",
+          name: `${preset.defaultHeading} — Opção Essencial`,
+          description: preset.defaultFilmStandard,
+          isRecommended: false,
+          priceBeforeVat: essVal,
+        });
+      }
+      if (upVal && upVal > 0) {
+        optionsToSave.push({
+          tier: "premium",
+          name: `${preset.defaultHeading} — Opção ${upperLabel}`,
+          description: `Película de Gama ${upperLabel}`,
+          isRecommended: true,
+          priceBeforeVat: upVal,
+        });
+      }
+    }
+
+    if (optionsToSave.length === 0) {
+      setActionError("Indica um valor válido (> 0 €) para guardar o orçamento na lead.");
+      return;
+    }
+
+    setSavingQuote(true);
+    try {
+      const res = await createAndLinkLeadQuickQuoteAction({
+        leadId: lead.id,
+        existingCustomerId: lead.convertedCustomerId,
+        existingVehicleId: lead.convertedVehicleId,
+        matchedCustomerId: lead.matchedCustomer?.customerId,
+        clientName,
+        contactEmail: lead.contactEmail,
+        contactPhone,
+        vehicleLabel,
+        originalColor,
+        targetColor,
+        serviceHeading: preset.defaultHeading,
+        isLargeJob: preset.isLargeJob,
+        notes: buildNotesList().join(" "),
+        options: optionsToSave,
+      });
+
+      if (!res.ok || !res.lead || !res.quote) {
+        setActionError(res.error ?? "Não foi possível guardar e associar o orçamento à lead.");
+        return;
+      }
+
+      setSavedQuoteSummary(res.quote);
+      onQuoteLinked?.(res.lead, res.quote);
+    } finally {
+      setSavingQuote(false);
+    }
+  }
+
+  function openQuotePreview(tierKind: QuickQuoteTierKind) {
+    setActionError(null);
+    const { html } = buildHtmlForTier(tierKind);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const popup = window.open(url, "_blank", "noopener");
+    if (!popup) {
+      setActionError("O navegador bloqueou a janela do orçamento. Permite popups para este site.");
+      URL.revokeObjectURL(url);
+      return;
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    void persistAndLinkQuoteIfNeeded();
+  }
+
+  function downloadQuoteHtml(tierKind: QuickQuoteTierKind) {
+    setActionError(null);
+    const { html, fileName } = buildHtmlForTier(tierKind);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5_000);
+    void persistAndLinkQuoteIfNeeded();
+  }
+
+  async function handleCopyMessage() {
+    const message = buildSimpleSendMessage({
+      clientName,
+      vehicleLabel,
+      serviceLabel: preset.label,
+      isDual,
+    });
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 2500);
+    } catch {
+      setActionError("Não foi possível copiar automaticamente para a área de transferência.");
+    }
+  }
+
+  const singleFileBase = buildOfficialQuoteBaseName(clientName, vehicleLabel, "single");
+  const essencialFileBase = buildOfficialQuoteBaseName(clientName, vehicleLabel, "essencial");
+  const upperFileBase = buildOfficialQuoteBaseName(clientName, vehicleLabel, upperTierKind);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quick-quote-modal-title"
+    >
+      <div className="w-full max-w-2xl rounded-lg border border-white/[0.12] bg-[#101314] p-6 space-y-5 shadow-2xl my-auto">
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d3a548]">
+              Template Oficial A4 · X-Motion
+            </p>
+            <h2 id="quick-quote-modal-title" className="text-lg font-bold text-[#f1ede5] mt-0.5">
+              Gerar Orçamento PDF Rápido
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar gerador de orçamento"
+            className="text-[#8a9092] hover:text-[#f1ede5] p-1"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Dados do Cliente & Viatura */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label htmlFor="qq-client" className="text-xs text-[#a9adae]">
+              Cliente
+            </label>
+            <input
+              id="qq-client"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="qq-vehicle" className="text-xs text-[#a9adae]">
+              Viatura
+            </label>
+            <input
+              id="qq-vehicle"
+              value={vehicleLabel}
+              onChange={(e) => setVehicleLabel(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="qq-orig-color" className="text-xs text-[#a9adae]">
+              Cor original (opcional)
+            </label>
+            <input
+              id="qq-orig-color"
+              value={originalColor}
+              onChange={(e) => setOriginalColor(e.target.value)}
+              placeholder="Ex.: Branca, Preta..."
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="qq-target-color" className="text-xs text-[#a9adae]">
+              Cor / Acabamento pretendido (opcional)
+            </label>
+            <input
+              id="qq-target-color"
+              value={targetColor}
+              onChange={(e) => setTargetColor(e.target.value)}
+              placeholder="Ex.: Satin Burnt Copper"
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="qq-phone" className="text-xs text-[#a9adae]">
+              Contacto
+            </label>
+            <input
+              id="qq-phone"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="qq-service" className="text-xs text-[#a9adae]">
+              Serviço
+            </label>
+            <select
+              id="qq-service"
+              value={serviceKey}
+              onChange={(e) => handleServiceChange(e.target.value as QuickQuoteServiceKey)}
+              className={inputCls}
+            >
+              {SERVICE_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Formato & Valores */}
+        <div className="rounded-md border border-white/[0.08] bg-[#141819] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#f1ede5]">
+              Formato e Valores (+ IVA)
+            </span>
+            <div className="inline-flex rounded-md border border-white/[0.1] bg-[#0e1011] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setMode("single")}
+                className={`px-2.5 py-1 rounded transition-colors ${
+                  mode === "single"
+                    ? "bg-[#d3a548] text-[#101211] font-semibold"
+                    : "text-[#a9adae] hover:text-[#f1ede5]"
+                }`}
+              >
+                Único
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("dual_essencial_premium")}
+                className={`px-2.5 py-1 rounded transition-colors ${
+                  mode === "dual_essencial_premium"
+                    ? "bg-[#d3a548] text-[#101211] font-semibold"
+                    : "text-[#a9adae] hover:text-[#f1ede5]"
+                }`}
+              >
+                Essencial + Premium
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("dual_essencial_supremo")}
+                className={`px-2.5 py-1 rounded transition-colors ${
+                  mode === "dual_essencial_supremo"
+                    ? "bg-[#d3a548] text-[#101211] font-semibold"
+                    : "text-[#a9adae] hover:text-[#f1ede5]"
+                }`}
+              >
+                Essencial + Supremo
+              </button>
+            </div>
+          </div>
+
+          {mode === "single" ? (
+            <div className="space-y-1">
+              <label htmlFor="qq-price-single" className="text-xs text-[#a9adae]">
+                Valor (€ + IVA) — pré-visualização:{" "}
+                <strong className="text-[#f7d46d]">{formatQuotePricePt(priceSingle)} + IVA</strong>
+              </label>
+              <input
+                id="qq-price-single"
+                value={priceSingle}
+                onChange={(e) => setPriceSingle(e.target.value)}
+                placeholder="Ex.: 295"
+                className={inputCls}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="qq-price-essencial" className="text-xs text-[#a9adae]">
+                  Opção Essencial:{" "}
+                  <strong className="text-[#f7d46d]">
+                    {formatQuotePricePt(priceEssencial)} + IVA
+                  </strong>
+                </label>
+                <input
+                  id="qq-price-essencial"
+                  value={priceEssencial}
+                  onChange={(e) => setPriceEssencial(e.target.value)}
+                  placeholder="2000"
+                  className={inputCls}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="qq-price-upper" className="text-xs text-[#a9adae]">
+                  Opção {upperLabel}:{" "}
+                  <strong className="text-[#f7d46d]">
+                    {formatQuotePricePt(priceUpper)} + IVA
+                  </strong>
+                </label>
+                <input
+                  id="qq-price-upper"
+                  value={priceUpper}
+                  onChange={(e) => setPriceUpper(e.target.value)}
+                  placeholder="2200"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Regra 20% + Notas */}
+          <div className="pt-2 border-t border-white/[0.06] space-y-2 text-xs text-[#c7cbcc]">
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeDepositClause}
+                onChange={(e) => setIncludeDepositClause(e.target.checked)}
+                className="mt-0.5 accent-[#d3a548]"
+              />
+              <span>
+                Incluir sinal de <strong>20% na adjudicação</strong> (para reserva de material e
+                agendamento){" "}
+                <span className="text-[#8a9092]">
+                  {preset.isLargeJob
+                    ? "— recomendado para trabalhos grandes"
+                    : "— desligado por defeito em trabalhos parciais"}
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notePhysicalSample}
+                onChange={(e) => setNotePhysicalSample(e.target.checked)}
+                className="mt-0.5 accent-[#d3a548]"
+              />
+              <span>Incluir nota de confirmação por amostra física em Barcelos</span>
+            </label>
+
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noteInspection}
+                onChange={(e) => setNoteInspection(e.target.checked)}
+                className="mt-0.5 accent-[#d3a548]"
+              />
+              <span>Incluir nota de inspeção presencial à pintura/verniz</span>
+            </label>
+
+            <input
+              value={customNote}
+              onChange={(e) => setCustomNote(e.target.value)}
+              placeholder="Nota adicional opcional (deixar vazio se não for preciso)..."
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Estado da lead + Mensagem */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <label className="flex items-center gap-2 text-[#c7cbcc] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoSaveAndLink}
+              onChange={(e) => setAutoSaveAndLink(e.target.checked)}
+              className="accent-[#d3a548]"
+            />
+            <span>Guardar e associar automaticamente à lead</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={handleCopyMessage}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#15191a] px-3 py-1.5 text-xs font-medium text-[#f1ede5] hover:border-[#d3a548]/60 transition-colors"
+          >
+            {copiedMessage ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#9ed3a0]" />
+                <span>Mensagem copiada</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-[#d3a548]" />
+                <span>Copiar mensagem simples</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {savedQuoteSummary && (
+          <p className="rounded border border-[#9ed3a0]/35 bg-[#122015] px-3 py-2 text-xs text-[#9ed3a0]">
+            Orçamento <strong>{savedQuoteSummary.quoteNumber}</strong> guardado e associado automaticamente à lead.
+          </p>
+        )}
+
+        {savingQuote && (
+          <p className="rounded border border-[#d3a548]/30 bg-[#1f1b14] px-3 py-2 text-xs text-[#f7d46d]">
+            A guardar orçamento e a associar à lead...
+          </p>
+        )}
+
+        {actionError && (
+          <p className="rounded border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-200">
+            {actionError}
+          </p>
+        )}
+
+        {/* Ações principais */}
+        <div className="flex flex-col gap-2 border-t border-white/[0.08] pt-4">
+          {mode === "single" ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[#8a9092] font-mono">
+                {singleFileBase}.pdf
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => downloadQuoteHtml("single")}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>HTML</span>
+                </Button>
+                <Button type="button" size="sm" onClick={() => openQuotePreview("single")}>
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Abrir / Guardar PDF</span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#141819] px-3 py-2">
+                <span className="text-[11px] text-[#a9adae] font-mono">
+                  {essencialFileBase}.pdf
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => downloadQuoteHtml("essencial")}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>HTML</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openQuotePreview("essencial")}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Abrir PDF Essencial</span>
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#141819] px-3 py-2">
+                <span className="text-[11px] text-[#a9adae] font-mono">
+                  {upperFileBase}.pdf
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => downloadQuoteHtml(upperTierKind)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>HTML</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openQuotePreview(upperTierKind)}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Abrir PDF {upperLabel}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

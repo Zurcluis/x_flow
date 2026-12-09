@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { getDb } from "@/lib/db";
 import { workshopDateKey } from "@/domains/calendar/datetime";
 import { formatCurrency } from "@/lib/formatting";
@@ -246,6 +248,21 @@ export async function listVehicleFrontCovers(
   );
   const covers: Record<string, string> = {};
   for (const r of rows) covers[String(r.vehicle_id)] = String(r.photo_url);
+
+  try {
+    const coversDir = path.join(process.cwd(), "public", "vehicles", "covers");
+    if (fs.existsSync(coversDir)) {
+      for (const file of fs.readdirSync(coversDir)) {
+        const match = /^([0-9a-f-]{36})\.(webp|jpe?g|png)$/i.exec(file);
+        if (match && !covers[match[1]]) {
+          covers[match[1]] = `/vehicles/covers/${file}`;
+        }
+      }
+    }
+  } catch {
+    // Fallback opcional de capas locais
+  }
+
   return covers;
 }
 
@@ -264,15 +281,77 @@ export async function getVehiclePassport(
   const vehicle = await getVehicleById(organizationId, vehicleId);
   if (!vehicle) return null;
 
-  const { rows: links } = await db.query<Row>(
-    `SELECT l.id, l.vehicle_id, l.customer_id, c.name AS customer_name,
-            l.relationship_type, l.started_at, l.ended_at, l.is_current
-     FROM vehicle_customer_links l
-     JOIN customers c ON c.id = l.customer_id AND c.organization_id = $2
-     WHERE l.vehicle_id = $1 AND l.organization_id = $2
-     ORDER BY l.started_at DESC`,
-    [vehicleId, organizationId]
-  );
+  const [
+    { rows: links },
+    { rows: quoteRows },
+    { rows: woRows },
+    { rows: checkinRows },
+    { rows: warrantyRows },
+    { rows: noteRows },
+  ] = await Promise.all([
+    db.query<Row>(
+      `SELECT l.id, l.vehicle_id, l.customer_id, c.name AS customer_name,
+              l.relationship_type, l.started_at, l.ended_at, l.is_current
+       FROM vehicle_customer_links l
+       JOIN customers c ON c.id = l.customer_id AND c.organization_id = $2
+       WHERE l.vehicle_id = $1 AND l.organization_id = $2
+       ORDER BY l.started_at DESC`,
+      [vehicleId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT q.id, q.quote_number, q.status, q.created_at,
+              o.name AS option_name, o.total_with_vat
+       FROM quotes q
+       LEFT JOIN LATERAL (
+         SELECT qo.name, qo.total_with_vat
+         FROM quote_options qo
+         WHERE qo.quote_id = q.id AND qo.is_recommended
+         ORDER BY qo.created_at
+         LIMIT 1
+       ) o ON TRUE
+       WHERE q.vehicle_id = $1 AND q.organization_id = $2
+       ORDER BY q.created_at DESC`,
+      [vehicleId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT w.id, w.work_order_number, w.service_title, w.status, w.completed_at,
+              w.created_at, qc.status AS qc_status, qc.certificate_number
+       FROM work_orders w
+       LEFT JOIN LATERAL (
+         SELECT qi.status, qi.certificate_number
+         FROM qc_inspections qi
+         WHERE qi.work_order_id = w.id
+         ORDER BY qi.created_at DESC
+         LIMIT 1
+       ) qc ON TRUE
+       WHERE w.vehicle_id = $1 AND w.organization_id = $2
+       ORDER BY w.created_at DESC`,
+      [vehicleId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT id, type, mileage, status, created_at
+       FROM checkins
+       WHERE vehicle_id = $1 AND organization_id = $2
+       ORDER BY created_at DESC`,
+      [vehicleId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT id, certificate_number, material_name, warranty_years, starts_at
+       FROM warranties
+       WHERE vehicle_id = $1 AND organization_id = $2`,
+      [vehicleId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT n.id, n.vehicle_id, n.category, n.content, n.created_at,
+              p.name AS author_name
+       FROM vehicle_notes n
+       LEFT JOIN profiles p ON p.id = n.author_id
+       WHERE n.vehicle_id = $1
+       ORDER BY n.created_at DESC`,
+      [vehicleId]
+    ),
+  ]);
+
   vehicle.ownerHistory = links.map<VehicleCustomerLink>((r) => ({
     id: String(r.id),
     vehicleId: String(r.vehicle_id),
@@ -286,21 +365,6 @@ export async function getVehiclePassport(
 
   const events: VehicleTimelineEvent[] = [];
 
-  const { rows: quoteRows } = await db.query<Row>(
-    `SELECT q.id, q.quote_number, q.status, q.created_at,
-            o.name AS option_name, o.total_with_vat
-     FROM quotes q
-     LEFT JOIN LATERAL (
-       SELECT qo.name, qo.total_with_vat
-       FROM quote_options qo
-       WHERE qo.quote_id = q.id AND qo.is_recommended
-       ORDER BY qo.created_at
-       LIMIT 1
-     ) o ON TRUE
-     WHERE q.vehicle_id = $1 AND q.organization_id = $2
-     ORDER BY q.created_at DESC`,
-    [vehicleId, organizationId]
-  );
   for (const r of quoteRows) {
     const status = statusLabel(QUOTE_STATUS_LABELS, r.status);
     const optionName = r.option_name ? String(r.option_name) : null;
@@ -323,21 +387,6 @@ export async function getVehiclePassport(
     });
   }
 
-  const { rows: woRows } = await db.query<Row>(
-    `SELECT w.id, w.work_order_number, w.service_title, w.status, w.completed_at,
-            w.created_at, qc.status AS qc_status, qc.certificate_number
-     FROM work_orders w
-     LEFT JOIN LATERAL (
-       SELECT qi.status, qi.certificate_number
-       FROM qc_inspections qi
-       WHERE qi.work_order_id = w.id
-       ORDER BY qi.created_at DESC
-       LIMIT 1
-     ) qc ON TRUE
-     WHERE w.vehicle_id = $1 AND w.organization_id = $2
-     ORDER BY w.created_at DESC`,
-    [vehicleId, organizationId]
-  );
   for (const r of woRows) {
     const status = statusLabel(WORK_ORDER_STATUS_LABELS, r.status);
     events.push({
@@ -374,13 +423,6 @@ export async function getVehiclePassport(
     }
   }
 
-  const { rows: checkinRows } = await db.query<Row>(
-    `SELECT id, type, mileage, status, created_at
-     FROM checkins
-     WHERE vehicle_id = $1 AND organization_id = $2
-     ORDER BY created_at DESC`,
-    [vehicleId, organizationId]
-  );
   for (const r of checkinRows) {
     const mileage =
       r.mileage === null || r.mileage === undefined ? null : Number(r.mileage);
@@ -401,12 +443,6 @@ export async function getVehiclePassport(
     });
   }
 
-  const { rows: warrantyRows } = await db.query<Row>(
-    `SELECT id, certificate_number, material_name, warranty_years, starts_at
-     FROM warranties
-     WHERE vehicle_id = $1 AND organization_id = $2`,
-    [vehicleId, organizationId]
-  );
   for (const r of warrantyRows) {
     events.push({
       id: `wty-${r.id}`,
@@ -420,15 +456,6 @@ export async function getVehiclePassport(
     });
   }
 
-  const { rows: noteRows } = await db.query<Row>(
-    `SELECT n.id, n.vehicle_id, n.category, n.content, n.created_at,
-            p.name AS author_name
-     FROM vehicle_notes n
-     LEFT JOIN profiles p ON p.id = n.author_id
-     WHERE n.vehicle_id = $1
-     ORDER BY n.created_at DESC`,
-    [vehicleId]
-  );
   vehicle.technicalNotes = noteRows.map<VehicleNote>((r) => ({
     id: String(r.id),
     vehicleId: String(r.vehicle_id),

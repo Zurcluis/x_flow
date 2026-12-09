@@ -16,3 +16,8 @@ AI recommends; important actions require authenticated confirmation.
 Use organization_id + RLS from the first migration.
 Never use real customer data or expose secrets.
 Run lint, typecheck, tests, build and browser validation before handoff.
+
+## Regras de Orçamentos (X-Motion)
+- **Sinal de adjudicação (20%):** só pode ser incluído em **trabalhos grandes** (como **PPF** ou **Car Wrap / Color PPF**). Em trabalhos menores/parciais (ex.: Chrome Delete isolado, óticas, pequenos detalhes), **não** colocar a cláusula dos 20%.
+- **Justificação obrigatória dos 20%:** indicar sempre que o sinal de 20% na adjudicação se destina à **reserva de material e agendamento** (com os restantes 80% pagos aquando da entrega).
+- **Nomes de ficheiros:** nunca incluir o preço no nome do ficheiro do orçamento (ex.: usar `orcamento_cliente_viatura_essencial.pdf`, nunca `..._2000.pdf`).

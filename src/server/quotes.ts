@@ -268,17 +268,28 @@ export async function getQuoteById(
   if (rows.length === 0) return null;
   const quote = mapQuote(rows[0]);
 
-  const { rows: optionRows } = await db.query<Row>(
-    `SELECT o.* FROM quote_options o WHERE o.quote_id = $1 ORDER BY o.created_at`,
-    [quoteId]
-  );
+  const [
+    { rows: optionRows },
+    { rows: itemRows },
+    { rows: eventRows },
+  ] = await Promise.all([
+    db.query<Row>(
+      `SELECT o.* FROM quote_options o WHERE o.quote_id = $1 ORDER BY o.created_at`,
+      [quoteId]
+    ),
+    db.query<Row>(
+      `SELECT i.* FROM quote_option_items i JOIN quote_options o ON o.id = i.quote_option_id WHERE o.quote_id = $1`,
+      [quoteId]
+    ),
+    db.query<Row>(
+      `SELECT * FROM quote_events WHERE quote_id = $1 ORDER BY created_at DESC`,
+      [quoteId]
+    ),
+  ]);
+
   quote.options = optionRows.map(mapOption);
   finalizeQuoteDepositFields(quote);
 
-  const { rows: itemRows } = await db.query<Row>(
-    `SELECT i.* FROM quote_option_items i JOIN quote_options o ON o.id = i.quote_option_id WHERE o.quote_id = $1`,
-    [quoteId]
-  );
   for (const opt of quote.options) {
     opt.items = itemRows
       .filter((i) => String(i.quote_option_id) === opt.id)
@@ -295,10 +306,6 @@ export async function getQuoteById(
       }));
   }
 
-  const { rows: eventRows } = await db.query<Row>(
-    `SELECT * FROM quote_events WHERE quote_id = $1 ORDER BY created_at DESC`,
-    [quoteId]
-  );
   quote.events = eventRows.map<QuoteEvent>((r) => ({
     id: String(r.id),
     quoteId: String(r.quote_id),
@@ -694,7 +701,7 @@ export async function createQuote(
     const orgSettings = await getOrganizationSettings(organizationId);
     const depositRequired = orgSettings.depositRequired;
     const depositPercentage =
-      orgSettings.depositPercentage > 0 ? orgSettings.depositPercentage : 30;
+      orgSettings.depositPercentage > 0 ? orgSettings.depositPercentage : 20;
     const recOption =
       prepared.find((p) => p.input.isRecommended) ?? prepared[0];
     const recTotalWithVat = recOption ? recOption.financials.totalWithVat : 0;
@@ -1822,13 +1829,6 @@ export async function getQuoteByToken(token: string): Promise<Quote | null> {
   return getQuoteById(rows[0].organization_id, rows[0].id);
 }
 
-const UNIT_LABELS: Record<string, string> = {
-  linear_meter: "m lineares",
-  m2: "m²",
-  unit: "un.",
-  package: "pacote",
-};
-
 export async function getPublicQuoteForOrganization(
   organizationId: string,
   token: string
@@ -1883,13 +1883,6 @@ export async function getPublicQuoteForOrganization(
        ORDER BY sl.sort_order`,
       [quoteId]
     );
-    const { rows: materialRows } = await client.query<Row>(
-      `SELECT cl.* FROM quote_cost_lines cl
-       JOIN quote_options o ON o.id = cl.quote_option_id
-       WHERE o.quote_id = $1 AND cl.line_type = 'material'
-       ORDER BY cl.sort_order`,
-      [quoteId]
-    );
     const { rows: itemRows } = await client.query<Row>(
       `SELECT i.* FROM quote_option_items i
        JOIN quote_options o ON o.id = i.quote_option_id
@@ -1905,19 +1898,6 @@ export async function getPublicQuoteForOrganization(
       );
 
       if (optionServiceLines.length > 0) {
-        for (const material of materialRows.filter(
-          (l) => String(l.quote_option_id) === optionId
-        )) {
-          const quantity = Number(material.quantity);
-          const unitLabel = UNIT_LABELS[String(material.unit)] ?? null;
-          displayLines.push({
-            kind: "material",
-            name: String(material.name),
-            description: quantity > 1 ? `${quantity} ${unitLabel ?? ""}`.trim() : null,
-            quantity,
-            unitLabel,
-          });
-        }
         for (const service of optionServiceLines) {
           displayLines.push({
             kind: "service",
@@ -1930,11 +1910,10 @@ export async function getPublicQuoteForOrganization(
           (i) => String(i.quote_option_id) === optionId
         )) {
           const bodyPartName = String(item.body_part_name);
-          const materialName = String(item.material_name ?? "");
           displayLines.push({
             kind: "service",
             name: String(item.service_name),
-            description: `${bodyPartName}${materialName ? ` — ${materialName}` : ""}`,
+            description: bodyPartName,
           });
         }
       }
