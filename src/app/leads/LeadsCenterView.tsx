@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -76,6 +76,7 @@ interface LeadsCenterViewProps {
   initialRecentQuotes?: LeadQuoteSummary[];
   initialSelectedLeadId: string | null;
   initialActivities: LeadActivityItem[];
+  autoSyncNeeded?: boolean;
 }
 
 const QUOTE_STATUS_LABELS: Record<string, string> = {
@@ -223,11 +224,14 @@ export function LeadsCenterView({
   initialRecentQuotes = [],
   initialSelectedLeadId,
   initialActivities,
+  autoSyncNeeded = false,
 }: LeadsCenterViewProps) {
   const router = useRouter();
   const [leads, setLeads] = useState<LeadItem[]>(initialLeads);
   const [sources, setSources] = useState<LeadSourceItem[]>(initialSources);
+  const [recentQuotes, setRecentQuotes] = useState<LeadQuoteSummary[]>(initialRecentQuotes);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(initialSelectedLeadId);
+  const autoSyncTriggeredRef = useRef(false);
   const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
   const [loadingActivities, setLoadingActivities] = useState(false);
 
@@ -435,6 +439,9 @@ export function LeadsCenterView({
         });
         return;
       }
+      if (res.leads) setLeads(res.leads);
+      if (res.sources) setSources(res.sources);
+      if (res.recentQuotes) setRecentQuotes(res.recentQuotes);
       const r = res.report;
       if (r.errors.length > 0 && r.leadsFetched === 0) {
         setFeedback({ type: "error", text: r.errors[0] });
@@ -447,6 +454,19 @@ export function LeadsCenterView({
       router.refresh();
     });
   }
+
+  useEffect(() => {
+    if (!autoSyncNeeded || autoSyncTriggeredRef.current) return;
+    autoSyncTriggeredRef.current = true;
+    startSync(async () => {
+      const res = await syncMetaLeadsAction();
+      if (res.ok) {
+        if (res.leads) setLeads(res.leads);
+        if (res.sources) setSources(res.sources);
+        if (res.recentQuotes) setRecentQuotes(res.recentQuotes);
+      }
+    });
+  }, [autoSyncNeeded]);
 
   function handleStatusChange(nextStatus: LeadStatus) {
     if (!selectedLead) return;
@@ -1266,7 +1286,7 @@ export function LeadsCenterView({
             )}
 
             {/* Orçamentos Associados / Enviados */}
-            {((selectedLead.linkedQuotes?.length ?? 0) > 0 || initialRecentQuotes.length > 0) && (
+            {((selectedLead.linkedQuotes?.length ?? 0) > 0 || recentQuotes.length > 0) && (
               <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8a9092]">
@@ -1331,7 +1351,7 @@ export function LeadsCenterView({
                   </p>
                 )}
 
-                {initialRecentQuotes.length > 0 && (
+                {recentQuotes.length > 0 && (
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
                     <select
                       aria-label="Associar orçamento existente"
@@ -1340,7 +1360,7 @@ export function LeadsCenterView({
                       className="h-9 flex-1 rounded-md bg-[#080a0b] border border-white/[0.08] px-3 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
                     >
                       <option value="">Associar orçamento já criado/enviado...</option>
-                      {initialRecentQuotes.map((q) => (
+                      {recentQuotes.map((q) => (
                         <option key={q.id} value={q.id}>
                           {q.quoteNumber} · {q.customerName} · {q.vehicleLabel} (
                           {QUOTE_STATUS_LABELS[q.status] ?? q.status})

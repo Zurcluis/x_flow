@@ -27,6 +27,14 @@ export default async function LeadsPage({
     ? await listLeadActivities(auth.organizationId, initialLeadId)
     : [];
 
+  const nowMs = Date.now();
+  const metaSources = overview.sources.filter((s) => s.provider === "meta_lead_ads" && s.status === "active");
+  const autoSyncNeeded =
+    metaSources.length === 0 ||
+    metaSources.some(
+      (s) => !s.lastSyncedAt || nowMs - Date.parse(s.lastSyncedAt) > 2 * 60 * 1000
+    );
+
   return (
     <LeadsCenterView
       initialLeads={overview.leads}
@@ -35,6 +43,7 @@ export default async function LeadsPage({
       initialRecentQuotes={overview.recentQuotes}
       initialSelectedLeadId={initialLeadId}
       initialActivities={initialActivities}
+      autoSyncNeeded={autoSyncNeeded}
     />
   );
 }

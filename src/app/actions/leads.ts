@@ -10,6 +10,7 @@ import type {
   LeadQuoteSummary,
   LeadSourceItem,
   LeadStatus,
+  LeadSummaryMetrics,
   LeadSyncReport,
   LeadUrgencyWindow,
 } from "@/domains/leads/types";
@@ -20,6 +21,7 @@ import {
   LeadValidationError,
   linkLeadToQuote,
   listLeadActivities,
+  listLeadsOverview,
   logLeadEmailOpened,
   logLeadWhatsappOpened,
   updateLeadStatusAndNotes,
@@ -34,6 +36,10 @@ import type { QuoteOptionInput } from "@/domains/quotes/types";
 export async function syncMetaLeadsAction(): Promise<{
   ok: boolean;
   report?: LeadSyncReport;
+  leads?: LeadItem[];
+  sources?: LeadSourceItem[];
+  summary?: LeadSummaryMetrics;
+  recentQuotes?: LeadQuoteSummary[];
   error?: string;
 }> {
   try {
@@ -42,8 +48,16 @@ export async function syncMetaLeadsAction(): Promise<{
       syncOrganizationMetaLeads(auth.organizationId),
       syncQualifiedInboxLeads(auth.organizationId).catch(() => ({ checked: 0, inserted: 0 })),
     ]);
+    const overview = await listLeadsOverview(auth.organizationId, { limit: 200 });
     revalidatePath("/leads");
-    return { ok: true, report };
+    return {
+      ok: true,
+      report,
+      leads: overview.leads,
+      sources: overview.sources,
+      summary: overview.summary,
+      recentQuotes: overview.recentQuotes,
+    };
   } catch (error) {
     return {
       ok: false,
