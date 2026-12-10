@@ -1,3 +1,5 @@
+import type { StudioDocument } from "./studio";
+
 export type SocialFormat = "reel" | "carousel" | "static" | "story";
 
 export type SocialPillar = "ppf" | "wrap" | "process" | "details" | "institutional";
@@ -15,6 +17,7 @@ export interface SocialMediaItem {
   dataUrl: string;
   mimeType: string;
   alt: string;
+  studioDoc?: StudioDocument;
 }
 
 export interface SocialInstagramProfile {

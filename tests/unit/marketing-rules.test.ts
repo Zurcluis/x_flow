@@ -189,21 +189,28 @@ describe("marketing rules", () => {
     expect(matrix[0].dateKey).toBe("2026-11-30"); // 1 Dec 2026 is Tuesday -> Monday is Nov 30
     expect(matrix[0].inCurrentMonth).toBe(false);
     expect(matrix[1].dateKey).toBe("2026-12-01");
-    expect(matrix[1].posts).toHaveLength(1);
+    expect(matrix[1].posts).toHaveLength(0);
+    expect(matrix[7].dateKey).toBe("2026-12-07");
+    expect(matrix[7].posts).toHaveLength(2); // First Story + First Post both launch Presentation week
 
     const stats = computeMonthlyPlanStats(records, 2026, 11);
-    expect(stats.total).toBe(24);
-    expect(stats.byFormat.reel).toBe(4);
-    expect(stats.byFormat.carousel).toBe(2);
+    expect(stats.total).toBe(26);
+    expect(stats.byFormat.reel).toBe(3);
+    expect(stats.byFormat.carousel).toBe(4);
     expect(stats.byFormat.static).toBe(4);
-    expect(stats.byFormat.story).toBe(14);
-    expect(stats.withCtaCount).toBe(24);
+    expect(stats.byFormat.story).toBe(15);
+    expect(stats.withCtaCount).toBe(26);
   });
 
   it("seed posts pass strict validation, contain no emojis, never use atelier, and use direct tu form", () => {
     const seed = buildDecember2026SeedPosts();
-    expect(seed).toHaveLength(25);
-    expect(seed[0].mediaItems).toHaveLength(5);
+    expect(seed).toHaveLength(26);
+    expect(seed[0].format).toBe("story");
+    expect(seed[0].scheduledFor).toBe("2026-12-07");
+    expect(seed[1].format).toBe("carousel");
+    expect(seed[1].scheduledFor).toBe("2026-12-07");
+    expect(seed[0].mediaItems).toHaveLength(2);
+    expect(seed[1].mediaItems).toHaveLength(2);
     const emojiRegex = /\p{Extended_Pictographic}/u;
     const forbiddenPlaceRegex = /ateli[eê]/i;
     const formalThirdPersonRegex = /\b(gostaria|preferia|o seu carro|peça a sua|envie-nos|partilhe|comente|guarde)\b/i;

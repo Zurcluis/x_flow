@@ -1,4 +1,5 @@
 import { sanitizeHttpUrl } from "@/lib/safe-url";
+import type { StudioDocument } from "./studio";
 import type {
   CalendarDayCell,
   MonthlyPlanStats,
@@ -35,6 +36,26 @@ export class MarketingValidationError extends Error {
   }
 }
 
+const PRESET_SET = new Set(["story", "feed", "square"]);
+
+function sanitizeStudioDoc(rawDoc: unknown): StudioDocument | undefined {
+  if (!rawDoc || typeof rawDoc !== "object") return undefined;
+  const d = rawDoc as Record<string, unknown>;
+  const preset = typeof d.preset === "string" && PRESET_SET.has(d.preset) ? d.preset : null;
+  const width = typeof d.width === "number" ? d.width : 0;
+  const height = typeof d.height === "number" ? d.height : 0;
+  if (!preset || width < 300 || width > 2400 || height < 300 || height > 2400) {
+    return undefined;
+  }
+  if (!d.background || typeof d.background !== "object" || !Array.isArray(d.layers)) {
+    return undefined;
+  }
+  if (d.layers.length > 40) {
+    throw new MarketingValidationError("O projeto visual excede o máximo de 40 camadas.");
+  }
+  return rawDoc as StudioDocument;
+}
+
 export function validateMediaItems(items: unknown): SocialMediaItem[] {
   if (!Array.isArray(items)) {
     throw new MarketingValidationError("Lista de imagens inválida.");
@@ -52,6 +73,8 @@ export function validateMediaItems(items: unknown): SocialMediaItem[] {
       throw new MarketingValidationError("Imagem inválida na publicação.");
     }
     const dataUrl = typeof raw.dataUrl === "string" ? raw.dataUrl.trim() : "";
+    const studioDoc = sanitizeStudioDoc(raw.studioDoc);
+
     const localMatch = !dataUrl.includes("..") ? LOCAL_CONTENT_IMAGE_RE.exec(dataUrl) : null;
     if (localMatch) {
       const ext = localMatch[1].toLowerCase();
@@ -61,6 +84,7 @@ export function validateMediaItems(items: unknown): SocialMediaItem[] {
         dataUrl,
         mimeType,
         alt: typeof raw.alt === "string" ? raw.alt.trim().slice(0, 200) : "",
+        ...(studioDoc ? { studioDoc } : {}),
       });
       continue;
     }
@@ -87,6 +111,7 @@ export function validateMediaItems(items: unknown): SocialMediaItem[] {
       dataUrl,
       mimeType,
       alt: typeof raw.alt === "string" ? raw.alt.trim().slice(0, 200) : "",
+      ...(studioDoc ? { studioDoc } : {}),
     });
   }
 

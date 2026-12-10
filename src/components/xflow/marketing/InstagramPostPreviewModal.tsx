@@ -16,6 +16,7 @@ import {
   Pin,
   ShieldAlert,
   ShieldCheck,
+  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ interface InstagramPostPreviewModalProps {
   onEditPlanned: (post: SocialPostRecord) => void;
   onMarkPublished: (post: SocialPostRecord) => void;
   onOpenInStoriesPlayer?: (post: SocialPostRecord) => void;
+  onOpenInStudio?: (post: SocialPostRecord, slideIndex: number) => void;
 }
 
 export function InstagramPostPreviewModal({
@@ -45,6 +47,7 @@ export function InstagramPostPreviewModal({
   onEditPlanned,
   onMarkPublished,
   onOpenInStoriesPlayer,
+  onOpenInStudio,
 }: InstagramPostPreviewModalProps) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -323,6 +326,16 @@ export function InstagramPostPreviewModal({
                   <Pencil className="h-3.5 w-3.5" />
                   Editar peça
                 </button>
+                {onOpenInStudio ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInStudio(item.post, safeIndex)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#d3a548]/45 bg-[#1f1b14] px-3 py-2 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] cursor-pointer"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    {slides.length > 0 ? "Editar imagem no Estúdio" : "Criar no Estúdio"}
+                  </button>
+                ) : null}
                 {isStory && onOpenInStoriesPlayer && (
                   <button
                     type="button"

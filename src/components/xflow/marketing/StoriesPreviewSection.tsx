@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import {
   SOCIAL_PILLAR_LABELS,
@@ -32,6 +33,7 @@ interface StoriesPreviewSectionProps {
   onEditStory: (post: SocialPostRecord) => void;
   onMarkPublished: (post: SocialPostRecord) => void;
   onCreateStory: () => void;
+  onOpenInStudio?: (post: SocialPostRecord, slideIndex: number) => void;
 }
 
 type StoryFilter = "all" | "with-media" | "video-idea";
@@ -59,6 +61,7 @@ export function StoriesPreviewSection({
   onEditStory,
   onMarkPublished,
   onCreateStory,
+  onOpenInStudio,
 }: StoriesPreviewSectionProps) {
   const allStories = useMemo(() => {
     return posts
@@ -617,6 +620,19 @@ export function StoriesPreviewSection({
                 <Pencil className="h-3.5 w-3.5" />
                 Editar Story
               </button>
+
+              {onOpenInStudio ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenInStudio(activeStory, safeSlideIdx)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d3a548]/45 bg-[#1f1b14] px-3 py-2 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  {activeStory.mediaItems.length > 0
+                    ? "Editar imagem no Estúdio"
+                    : "Criar imagem no Estúdio"}
+                </button>
+              ) : null}
 
               {activeStory.status !== "published" ? (
                 <button

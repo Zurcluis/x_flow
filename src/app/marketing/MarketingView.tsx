@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import {
   importDecemberPlanAction,
@@ -21,6 +22,10 @@ import {
 } from "@/app/actions/marketing";
 import { InstagramPostPreviewModal } from "@/components/xflow/marketing/InstagramPostPreviewModal";
 import { InstagramSimulator } from "@/components/xflow/marketing/InstagramSimulator";
+import {
+  MarketingImageStudio,
+  type StudioLaunchTarget,
+} from "@/components/xflow/marketing/MarketingImageStudio";
 import { MarketingPostModal } from "@/components/xflow/marketing/MarketingPostModal";
 import { MonthlyCalendar } from "@/components/xflow/marketing/MonthlyCalendar";
 import { StoriesPreviewSection } from "@/components/xflow/marketing/StoriesPreviewSection";
@@ -58,8 +63,16 @@ export function MarketingView({
   const [profile, setProfile] = useState(initialProfile);
   const [publishedPosts, setPublishedPosts] = useState(initialPublishedPosts);
   const [plannedPosts, setPlannedPosts] = useState(initialPlannedPosts);
-  const [activeTab, setActiveTab] = useState<"simulator" | "stories" | "calendar" | "list">("simulator");
+  const [activeTab, setActiveTab] = useState<
+    "simulator" | "stories" | "studio" | "calendar" | "list"
+  >("simulator");
   const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
+  const [studioLaunchTarget, setStudioLaunchTarget] = useState<StudioLaunchTarget | null>(null);
+  const [studioLaunchSeq, setStudioLaunchSeq] = useState(0);
+  const [studioMounted, setStudioMounted] = useState(false);
+  const [studioReturnTab, setStudioReturnTab] = useState<
+    "simulator" | "stories" | "calendar" | "list"
+  >("simulator");
 
   const [statusFilter, setStatusFilter] = useState<SocialPostStatus | "all">("all");
   const [formatFilter, setFormatFilter] = useState<SocialFormat | "all">("all");
@@ -138,6 +151,28 @@ export function MarketingView({
     setEditingPost(post);
     setDefaultDate(null);
     setEditorOpen(true);
+  };
+
+  const openInStudio = (post: SocialPostRecord, slideIndex?: number) => {
+    const idx = typeof slideIndex === "number" ? slideIndex : undefined;
+    const targetMedia =
+      typeof idx === "number" && post.mediaItems[idx] ? post.mediaItems[idx] : undefined;
+    setPreviewItem(null);
+    setEditorOpen(false);
+    if (activeTab !== "studio") {
+      setStudioReturnTab(activeTab);
+    }
+    setStudioLaunchTarget({
+      postId: post.id,
+      slideIndex: targetMedia ? idx : undefined,
+      imageSrc: targetMedia?.dataUrl,
+      studioDoc: targetMedia?.studioDoc,
+      format: post.format,
+      title: post.title,
+    });
+    setStudioMounted(true);
+    setStudioLaunchSeq((n) => n + 1);
+    setActiveTab("studio");
   };
 
   const handleMarkPublished = async (post: SocialPostRecord) => {
@@ -224,7 +259,7 @@ export function MarketingView({
               ) : (
                 <Sparkles className="h-3.5 w-3.5" />
               )}
-              Carregar Plano Dezembro (25)
+              Carregar Plano Dezembro (26)
             </button>
           ) : null}
 
@@ -298,6 +333,23 @@ export function MarketingView({
 
           <button
             type="button"
+            onClick={() => {
+              setStudioMounted(true);
+              setActiveTab("studio");
+            }}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
+              activeTab === "studio"
+                ? "bg-[#1f1b14] text-[#f7d46d] border border-[#d3a548]/40"
+                : "text-[#a9adae] hover:bg-white/[0.04] hover:text-[#f1ede5]"
+            )}
+          >
+            <Wand2 className="h-4 w-4" />
+            Estúdio Visual
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab("calendar")}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
@@ -351,8 +403,9 @@ export function MarketingView({
           onEditStory={openEditModal}
           onMarkPublished={handleMarkPublished}
           onCreateStory={() => openCreateModal()}
+          onOpenInStudio={openInStudio}
         />
-      ) : activeTab === "calendar" ? (
+      ) : activeTab === "studio" ? null : activeTab === "calendar" ? (
         <MonthlyCalendar
           posts={plannedPosts}
           initialYear={2026}
@@ -494,6 +547,33 @@ export function MarketingView({
         </div>
       )}
 
+      {studioMounted ? (
+        <div className={activeTab === "studio" ? "block" : "hidden"}>
+          <MarketingImageStudio
+            key={studioLaunchSeq}
+            posts={plannedPosts}
+            launchTarget={studioLaunchTarget}
+            isActive={activeTab === "studio"}
+            onBackFromStudio={() => setActiveTab(studioReturnTab)}
+            onPostSaved={(savedPost, isNew, manual = true) => {
+              setPlannedPosts((prev) =>
+                isNew
+                  ? [savedPost, ...prev]
+                  : prev.map((p) => (p.id === savedPost.id ? savedPost : p))
+              );
+              if (manual) {
+                setBanner({
+                  type: "success",
+                  text: isNew
+                    ? `Nova peça "${savedPost.title}" criada pelo Estúdio Visual.`
+                    : `Imagem guardada em "${savedPost.title}".`,
+                });
+              }
+            }}
+          />
+        </div>
+      ) : null}
+
       {/* Modals */}
       <InstagramPostPreviewModal
         key={previewItem?.key ?? "empty"}
@@ -508,6 +588,7 @@ export function MarketingView({
           setFocusedStoryId(storyPost.id);
           setActiveTab("stories");
         }}
+        onOpenInStudio={openInStudio}
       />
 
       {editorOpen ? (
@@ -519,6 +600,7 @@ export function MarketingView({
           vehicles={vehicles}
           aiEnabled={aiEnabled}
           onClose={() => setEditorOpen(false)}
+          onOpenInStudio={openInStudio}
           onSaved={(savedPost, isNew) => {
             setPlannedPosts((prev) =>
               isNew ? [savedPost, ...prev] : prev.map((p) => (p.id === savedPost.id ? savedPost : p))

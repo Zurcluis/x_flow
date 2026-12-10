@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -45,9 +46,8 @@ interface MarketingPostModalProps {
   onClose: () => void;
   onSaved: (post: SocialPostRecord, isNew: boolean) => void;
   onDeleted: (postId: string) => void;
+  onOpenInStudio?: (post: SocialPostRecord, slideIndex?: number) => void;
 }
-
-const MAX_UPLOAD_DIMENSION = 1080;
 
 async function compressUploadToDataUrl(file: File): Promise<{ dataUrl: string; mimeType: string }> {
   const rawUrl = await new Promise<string>((resolve, reject) => {
@@ -64,7 +64,7 @@ async function compressUploadToDataUrl(file: File): Promise<{ dataUrl: string; m
     image.src = rawUrl;
   });
 
-  const scale = Math.min(1, MAX_UPLOAD_DIMENSION / Math.max(img.width, img.height));
+  const scale = Math.min(1, 1080 / img.width, 1920 / img.height);
   const width = Math.max(1, Math.round(img.width * scale));
   const height = Math.max(1, Math.round(img.height * scale));
 
@@ -77,7 +77,7 @@ async function compressUploadToDataUrl(file: File): Promise<{ dataUrl: string; m
   }
   ctx.drawImage(img, 0, 0, width, height);
   return {
-    dataUrl: canvas.toDataURL("image/jpeg", 0.82),
+    dataUrl: canvas.toDataURL("image/jpeg", 0.86),
     mimeType: "image/jpeg",
   };
 }
@@ -91,6 +91,7 @@ export function MarketingPostModal({
   onClose,
   onSaved,
   onDeleted,
+  onOpenInStudio,
 }: MarketingPostModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -300,19 +301,31 @@ export function MarketingPostModal({
             <label className="text-xs font-semibold uppercase tracking-wider text-[#a9adae]">
               Capa / Slides ({mediaItems.length}/{MAX_CAROUSEL_SLIDES})
             </label>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading || mediaItems.length >= MAX_CAROUSEL_SLIDES}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d3a548]/40 bg-[#1f1b14] px-3 py-1.5 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] disabled:opacity-50 cursor-pointer"
-            >
-              {isUploading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ImagePlus className="h-3.5 w-3.5" />
-              )}
-              Carregar imagens
-            </button>
+            <div className="flex items-center gap-2">
+              {editingPost && onOpenInStudio ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenInStudio(editingPost)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-[#050606] px-3 py-1.5 text-xs font-semibold text-[#f1ede5] hover:border-[#d3a548]/50 cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5 text-[#d3a548]" />
+                  Criar no Estúdio
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading || mediaItems.length >= MAX_CAROUSEL_SLIDES}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d3a548]/40 bg-[#1f1b14] px-3 py-1.5 text-xs font-semibold text-[#f7d46d] hover:bg-[#2a2419] disabled:opacity-50 cursor-pointer"
+              >
+                {isUploading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ImagePlus className="h-3.5 w-3.5" />
+                )}
+                Carregar imagens
+              </button>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -335,6 +348,16 @@ export function MarketingPostModal({
                   <span className="absolute top-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-[#f7d46d]">
                     {idx === 0 ? "Capa" : `${idx + 1}`}
                   </span>
+                  {editingPost && onOpenInStudio ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenInStudio(editingPost, idx)}
+                      title="Editar este slide no Estúdio Visual"
+                      className="absolute top-1 right-1 rounded bg-black/80 p-1 text-[#f7d46d] hover:bg-[#d3a548] hover:text-[#050606] cursor-pointer"
+                    >
+                      <Wand2 className="h-3 w-3" />
+                    </button>
+                  ) : null}
                   <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
                     <div className="flex items-center gap-0.5">
                       <button
