@@ -359,7 +359,7 @@ export function buildOfficialQuoteHtml(input: OfficialQuoteRenderInput): string 
   <title>${escapeQuoteHtml(baseName)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
       --xm-ink: #101211;
@@ -371,7 +371,7 @@ export function buildOfficialQuoteHtml(input: OfficialQuoteRenderInput): string 
       --xm-muted-dark: #676b64;
       --xm-eyebrow-dark: #77775d;
       --xm-line: #cdd1c6;
-      --xm-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --xm-font: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     }
 
     @page {
@@ -760,6 +760,8 @@ export function buildOfficialQuoteHtml(input: OfficialQuoteRenderInput): string 
       html,
       body {
         background: var(--xm-paper);
+        -webkit-font-smoothing: auto;
+        text-rendering: geometricPrecision;
       }
 
       .screen-toolbar {
