@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
+  buildOriginalColorCareNote,
   formatQuotePricePt,
   inferQuickQuoteServiceKey,
   QUICK_QUOTE_SERVICE_PRESETS,
+  requiresExtraDisassemblyForOriginalColor,
 } from "./official-pdf-template";
 
 describe("official-pdf-template", () => {
@@ -60,5 +62,17 @@ describe("official-pdf-template", () => {
     expect(html).toContain("para reserva de material e agendamento");
     expect(html).toContain("Satin Burnt Copper");
     expect(html).not.toContain("DATA");
+  });
+
+  it("detects light, red and yellow original colors for extra disassembly note", () => {
+    expect(requiresExtraDisassemblyForOriginalColor("Branca")).toBe(true);
+    expect(requiresExtraDisassemblyForOriginalColor("Vermelho")).toBe(true);
+    expect(requiresExtraDisassemblyForOriginalColor("Amarelo")).toBe(true);
+    expect(requiresExtraDisassemblyForOriginalColor("Cinza Prata")).toBe(true);
+    expect(requiresExtraDisassemblyForOriginalColor("Preta")).toBe(false);
+
+    const note = buildOriginalColorCareNote("Branca");
+    expect(note).toContain("branca");
+    expect(note).toContain("maior desmontagem de componentes");
   });
 });

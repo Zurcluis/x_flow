@@ -141,4 +141,6 @@ Ordem exata da esquerda para a direita (ordem de decisão de cliente):
 
 - **Sinal de 20% apenas em trabalhos grandes:** a cláusula de adjudicação de **20%** só se aplica a **trabalhos grandes** (ex.: **PPF** ou **Car Wrap / Color PPF**). Em trabalhos menores ou parciais (Chrome Delete isolado, óticas, detalhes), **não incluir** a cláusula dos 20%.
 - **Finalidade dos 20%:** quando aplicada, indicar explicitamente que os **20% na adjudicação** servem para **reserva de material e agendamento**, sendo os restantes **80%** pagos aquando da entrega.
+- **Nomes de ficheiros:** nunca incluir o preço no nome do ficheiro do orçamento.
+- **Cores originais claras, vermelho e amarelo:** nos orçamentos de mudança de cor, indicar sempre qual é a **Cor Original** e, quando for clara (branco, prata, cinza claro, bege, etc.) ou viva (vermelho, amarelo, laranja), acrescentar uma nota leve indicando que requer cuidado acrescido e maior desmontagem de peças para cobrir totalmente a cor de origem.
 

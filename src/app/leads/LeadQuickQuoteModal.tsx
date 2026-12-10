@@ -16,11 +16,13 @@ import type { LeadItem, LeadQuoteSummary } from "@/domains/leads/types";
 import {
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
+  buildOriginalColorCareNote,
   buildSimpleSendMessage,
   formatQuotePricePt,
   inferQuickQuoteServiceKey,
   parseQuotePriceNumber,
   QUICK_QUOTE_SERVICE_PRESETS,
+  requiresExtraDisassemblyForOriginalColor,
   type QuickQuoteMode,
   type QuickQuoteServiceKey,
   type QuickQuoteTierKind,
@@ -68,6 +70,7 @@ export function LeadQuickQuoteModal({
   const [notePhysicalSample, setNotePhysicalSample] = useState(
     initialPreset.key === "car_wrap" || initialPreset.key === "color_ppf",
   );
+  const [noteOriginalColorCare, setNoteOriginalColorCare] = useState(false);
   const [noteInspection, setNoteInspection] = useState(initialPreset.isLargeJob);
   const [customNote, setCustomNote] = useState("");
   const [autoSaveAndLink, setAutoSaveAndLink] = useState(true);
@@ -82,6 +85,15 @@ export function LeadQuickQuoteModal({
   const upperTierKind: QuickQuoteTierKind =
     mode === "dual_essencial_supremo" ? "supremo" : "premium";
 
+  function handleOriginalColorChange(nextColor: string) {
+    setOriginalColor(nextColor);
+    const isColorChangeService =
+      serviceKey === "car_wrap" || serviceKey === "color_ppf" || serviceKey === "moto_parcial";
+    if (isColorChangeService) {
+      setNoteOriginalColorCare(requiresExtraDisassemblyForOriginalColor(nextColor));
+    }
+  }
+
   function handleServiceChange(nextKey: QuickQuoteServiceKey) {
     const nextPreset = QUICK_QUOTE_SERVICE_PRESETS[nextKey];
     setServiceKey(nextKey);
@@ -89,6 +101,11 @@ export function LeadQuickQuoteModal({
     setMode(nextPreset.isLargeJob ? "dual_essencial_premium" : "single");
     setNotePhysicalSample(nextKey === "car_wrap" || nextKey === "color_ppf");
     setNoteInspection(nextPreset.isLargeJob);
+    const isColorChange =
+      nextKey === "car_wrap" || nextKey === "color_ppf" || nextKey === "moto_parcial";
+    setNoteOriginalColorCare(
+      isColorChange && requiresExtraDisassemblyForOriginalColor(originalColor),
+    );
   }
 
   function buildNotesList(): string[] {
@@ -101,6 +118,9 @@ export function LeadQuickQuoteModal({
       notes.push(
         "Nota: A tonalidade e o acabamento finais serão confirmados presencialmente através de amostra física no nosso espaço em Barcelos.",
       );
+    }
+    if (noteOriginalColorCare) {
+      notes.push(buildOriginalColorCareNote(originalColor));
     }
     if (noteInspection) {
       notes.push(
@@ -384,8 +404,8 @@ export function LeadQuickQuoteModal({
             <input
               id="qq-orig-color"
               value={originalColor}
-              onChange={(e) => setOriginalColor(e.target.value)}
-              placeholder="Ex.: Branca, Preta..."
+              onChange={(e) => handleOriginalColorChange(e.target.value)}
+              placeholder="Ex.: Branca, Vermelho, Amarelo..."
               className={inputCls}
             />
           </div>
@@ -551,6 +571,19 @@ export function LeadQuickQuoteModal({
                 className="mt-0.5 accent-[#d3a548]"
               />
               <span>Incluir nota de confirmação por amostra física em Barcelos</span>
+            </label>
+
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noteOriginalColorCare}
+                onChange={(e) => setNoteOriginalColorCare(e.target.checked)}
+                className="mt-0.5 accent-[#d3a548]"
+              />
+              <span>
+                Incluir nota de cuidado adicional / maior desmontagem pela cor original
+                <span className="text-[#8a9092]"> (ativa automático em cores claras, vermelho e amarelo)</span>
+              </span>
             </label>
 
             <label className="flex items-start gap-2 cursor-pointer">

@@ -928,3 +928,46 @@ export function buildSimpleSendMessage(params: {
     "Luís Cruz · X-Motion · Barcelos",
   ].join("\n");
 }
+
+const LIGHT_OR_VIVID_COLOR_KEYWORDS = [
+  "branc",
+  "white",
+  "prata",
+  "silver",
+  "cinza claro",
+  "cinzento claro",
+  "bege",
+  "beige",
+  "champagne",
+  "creme",
+  "marfim",
+  "perola",
+  "nardo",
+  "vermelh",
+  "red",
+  "amarel",
+  "yellow",
+  "laranj",
+  "orange",
+  "azul claro",
+  "verde claro",
+];
+
+export function requiresExtraDisassemblyForOriginalColor(originalColor?: string): boolean {
+  if (!originalColor) return false;
+  const normalized = originalColor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (!normalized) return false;
+  return LIGHT_OR_VIVID_COLOR_KEYWORDS.some((kw) => normalized.includes(kw));
+}
+
+export function buildOriginalColorCareNote(originalColor?: string): string {
+  const trimmed = originalColor?.trim();
+  if (!trimmed) {
+    return "Pela cor original da viatura, a aplicação requer cuidado adicional e maior desmontagem de componentes para garantir cobertura completa e contornos limpos.";
+  }
+  return `Por se tratar de uma viatura de cor original ${trimmed.toLowerCase()}, a aplicação requer cuidado adicional e maior desmontagem de componentes para garantir uma cobertura completa e contornos limpos sem exposição da cor de origem.`;
+}
