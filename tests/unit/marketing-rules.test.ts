@@ -190,8 +190,8 @@ describe("marketing rules", () => {
     expect(matrix[0].inCurrentMonth).toBe(false);
     expect(matrix[1].dateKey).toBe("2026-12-01");
     expect(matrix[1].posts).toHaveLength(0);
-    expect(matrix[7].dateKey).toBe("2026-12-07");
-    expect(matrix[7].posts).toHaveLength(2); // First Story + First Post both launch Presentation week
+    expect(matrix[11].dateKey).toBe("2026-12-11");
+    expect(matrix[11].posts).toHaveLength(2); // First Story + First Post both launch Presentation week
 
     const stats = computeMonthlyPlanStats(records, 2026, 11);
     expect(stats.total).toBe(26);
@@ -206,9 +206,9 @@ describe("marketing rules", () => {
     const seed = buildDecember2026SeedPosts();
     expect(seed).toHaveLength(26);
     expect(seed[0].format).toBe("story");
-    expect(seed[0].scheduledFor).toBe("2026-12-07");
+    expect(seed[0].scheduledFor).toBe("2026-12-11");
     expect(seed[1].format).toBe("carousel");
-    expect(seed[1].scheduledFor).toBe("2026-12-07");
+    expect(seed[1].scheduledFor).toBe("2026-12-11");
     expect(seed[0].mediaItems).toHaveLength(2);
     expect(seed[1].mediaItems).toHaveLength(2);
     const emojiRegex = /\p{Extended_Pictographic}/u;
