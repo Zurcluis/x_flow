@@ -1,5 +1,7 @@
 import React from "react";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { Calendar, Calculator, CheckSquare, Lock, StickyNote } from "lucide-react";
+import { buttonStyles } from "@/components/ui/button";
 import {
   KpiCard,
   VehicleRenderSilhouette,
@@ -60,13 +62,57 @@ export default async function CentroDeComandoPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Page Header */}
-      <div className="flex flex-col pb-4 border-b border-white/[0.04]">
-        <span className="text-xs font-medium text-[#a9adae] tracking-wide">
-          Olá, {firstName}
-        </span>
-        <h1 className="text-2xl font-bold tracking-tight text-[#f1ede5]">
-          Centro de Comando
-        </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.04]">
+        <div className="flex flex-col">
+          <span className="text-xs font-medium text-[#a9adae] tracking-wide">
+            Olá, {firstName}
+          </span>
+          <h1 className="text-2xl font-bold tracking-tight text-[#f1ede5]">
+            Centro de Comando
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/my-day"
+            className={buttonStyles({
+              variant: "outline",
+              size: "sm",
+              className: "bg-[#101314] border-white/[0.08] hover:border-[#d3a548] text-[#f1ede5]",
+            })}
+          >
+            <CheckSquare className="h-3.5 w-3.5 text-[#f7d46d]" />
+            <span>O Meu Dia</span>
+          </Link>
+          <Link
+            href="/notes"
+            className={buttonStyles({
+              variant: "outline",
+              size: "sm",
+              className: "bg-[#101314] border-white/[0.08] hover:border-[#d3a548] text-[#f1ede5]",
+            })}
+          >
+            <StickyNote className="h-3.5 w-3.5 text-[#d3a548]" />
+            <span>Bloco de Notas</span>
+          </Link>
+          <Link
+            href="/calendar"
+            className={buttonStyles({
+              variant: "outline",
+              size: "sm",
+              className: "bg-[#101314] border-white/[0.08] hover:border-[#d3a548] text-[#f1ede5]",
+            })}
+          >
+            <Calendar className="h-3.5 w-3.5 text-[#9ec0df]" />
+            <span>Calendário</span>
+          </Link>
+          <Link
+            href="/quotes/calculator"
+            className={buttonStyles({ variant: "primary", size: "sm" })}
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            <span>Calculadora</span>
+          </Link>
+        </div>
       </div>
 
       {/* Top 5 KPI Cards Grid */}
@@ -114,9 +160,9 @@ export default async function CentroDeComandoPage() {
           label={data.kpis.criticalStock.label}
           linkText={data.kpis.criticalStock.linkText}
           href={data.kpis.criticalStock.href}
-          isDanger={true}
+          isDanger={data.kpis.criticalStock.count > 0}
         >
-          <StockDangerIcon />
+          <StockDangerIcon healthy={data.kpis.criticalStock.count === 0} />
         </KpiCard>
 
         {/* 5. Entregas de Hoje */}

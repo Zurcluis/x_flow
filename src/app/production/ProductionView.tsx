@@ -13,12 +13,16 @@ import {
   Plus,
   Kanban,
   List,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { updateWorkOrderStatusAction } from "@/app/actions/production";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { WorkOrder } from "@/domains/checkins/types";
+import type { ProductionCalendarItem } from "@/server/production";
 
 const KANBAN_COLUMNS: Array<{
   status: WorkOrder["status"];
@@ -49,14 +53,19 @@ function statusLabel(status: WorkOrder["status"]): string {
 
 interface ProductionViewProps {
   initialWorkOrders: WorkOrder[];
+  calendarAppointments?: ProductionCalendarItem[];
 }
 
-export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
+export function ProductionView({
+  initialWorkOrders,
+  calendarAppointments = [],
+}: ProductionViewProps) {
   const router = useRouter();
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(initialWorkOrders);
   const [activeTab, setActiveTab] = useState<"all" | "in_progress" | "waiting_parts">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
+  const [showCalendarStrip, setShowCalendarStrip] = useState(true);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropColumn, setDropColumn] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -127,7 +136,14 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
   const searchedOrders = workOrders.filter((wo) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
-    return (
+    const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
+  for (const appt of calendarAppointments) {
+    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
+      calendarByVehicleId.set(appt.vehicleId, appt);
+    }
+  }
+
+  return (
       wo.workOrderNumber.toLowerCase().includes(q) ||
       wo.vehiclePlate.toLowerCase().includes(q) ||
       wo.vehicleModel.toLowerCase().includes(q) ||
@@ -141,6 +157,13 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
     if (activeTab === "waiting_parts" && wo.status !== "waiting_parts") return false;
     return true;
   });
+
+  const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
+  for (const appt of calendarAppointments) {
+    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
+      calendarByVehicleId.set(appt.vehicleId, appt);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6 pb-12">
@@ -186,6 +209,17 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
               <span>Lista</span>
             </button>
           </div>
+          <Link
+            href="/calendar"
+            className={buttonStyles({
+              variant: "outline",
+              size: "sm",
+              className: "bg-[#101314] border-white/[0.08] hover:border-[#d3a548] text-[#f1ede5]",
+            })}
+          >
+            <Calendar className="h-4 w-4 text-[#d3a548]" />
+            <span>Agenda</span>
+          </Link>
           <Link href="/checkins/new">
             <Button variant="primary">
               <Plus className="h-4 w-4" />
@@ -272,6 +306,87 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
         </div>
       )}
 
+      {/* Agenda do Calendário ligada à Produção */}
+      {calendarAppointments.length > 0 && (
+        <div className="rounded-lg border border-white/[0.08] bg-[#101314] p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setShowCalendarStrip((prev) => !prev)}
+              className="flex items-center gap-2 text-left cursor-pointer"
+            >
+              <Calendar className="h-4 w-4 text-[#d3a548]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[#f1ede5]">
+                Agenda do Calendário ({calendarAppointments.length} próximos trabalhos)
+              </span>
+              {showCalendarStrip ? (
+                <ChevronUp className="h-4 w-4 text-[#8a9092]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[#8a9092]" />
+              )}
+            </button>
+            <Link
+              href="/calendar"
+              className="text-xs font-semibold text-[#f7d46d] hover:underline"
+            >
+              Abrir Calendário →
+            </Link>
+          </div>
+
+          {showCalendarStrip && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {calendarAppointments.slice(0, 6).map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-md border border-white/[0.08] bg-[#0b0d0e] p-3 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[#f1ede5] block truncate">
+                        {item.vehiclePlate
+                          ? `${item.vehicleModel} (${item.vehiclePlate})`
+                          : item.serviceTitle}
+                      </span>
+                      <span className="text-[11px] text-[#a9adae] block truncate">
+                        {item.customerName ? `${item.customerName} · ` : ""}
+                        {item.bayName}
+                      </span>
+                    </div>
+                    <Badge
+                      variant={item.hasActiveWorkOrder ? "success" : "outline"}
+                      className="text-[10px] shrink-0"
+                    >
+                      {item.hasActiveWorkOrder ? "Em produção" : item.status}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.05]">
+                    <span className="text-[11px] font-mono text-[#d3a548]">
+                      {item.dateKey.slice(5).split("-").reverse().join("/")} · {item.startTime} ({item.estimatedHours}h)
+                    </span>
+                    {item.vehicleId && !item.hasActiveWorkOrder ? (
+                      <Link
+                        href={`/checkins/new?vehicleId=${item.vehicleId}${item.customerId ? `&customerId=${item.customerId}` : ""}`}
+                        className="text-[11px] font-semibold text-[#8cc78f] hover:underline"
+                      >
+                        Iniciar Check-in →
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/calendar"
+                        className="text-[11px] text-[#8a9092] hover:text-[#f1ede5]"
+                      >
+                        Ver agenda
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Shared search */}
       <div className="relative w-full max-w-md">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8a9092]" />
@@ -291,7 +406,14 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
           {KANBAN_COLUMNS.map((col) => {
             const columnOrders = searchedOrders.filter((wo) => wo.status === col.status);
             const isDropTarget = dropColumn === col.status;
-            return (
+            const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
+  for (const appt of calendarAppointments) {
+    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
+      calendarByVehicleId.set(appt.vehicleId, appt);
+    }
+  }
+
+  return (
               <div
                 key={col.status}
                 onDragOver={(e) => {
@@ -323,7 +445,14 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
                 {columnOrders.map((wo) => {
                   const isWaiting = wo.status === "waiting_parts";
                   const isPending = pendingId === wo.id;
-                  return (
+                  const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
+  for (const appt of calendarAppointments) {
+    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
+      calendarByVehicleId.set(appt.vehicleId, appt);
+    }
+  }
+
+  return (
                     <div
                       key={wo.id}
                       draggable={!isPending}
@@ -352,6 +481,24 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
                       <span className="text-[11px] text-[#8a9092] block truncate">
                         {wo.serviceTitle}
                       </span>
+                      {calendarByVehicleId.get(wo.vehicleId) && (
+                        <Link
+                          href="/calendar"
+                          className="mt-1.5 inline-flex items-center gap-1 rounded bg-[#6e93b5]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#9ec0df] hover:bg-[#6e93b5]/25"
+                        >
+                          <Calendar className="h-2.5 w-2.5" />
+                          <span>
+                            {calendarByVehicleId
+                              .get(wo.vehicleId)!
+                              .dateKey.slice(5)
+                              .split("-")
+                              .reverse()
+                              .join("/")}{" "}
+                            · {calendarByVehicleId.get(wo.vehicleId)!.startTime} ·{" "}
+                            {calendarByVehicleId.get(wo.vehicleId)!.bayName}
+                          </span>
+                        </Link>
+                      )}
                       <div
                         className="relative h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden mt-2"
                         role="progressbar"
@@ -463,7 +610,14 @@ export function ProductionView({ initialWorkOrders }: ProductionViewProps) {
           const isWaiting = wo.status === "waiting_parts";
           const isPending = pendingId === wo.id;
 
-          return (
+          const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
+  for (const appt of calendarAppointments) {
+    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
+      calendarByVehicleId.set(appt.vehicleId, appt);
+    }
+  }
+
+  return (
             <Card
               key={wo.id}
               className={`flex flex-col justify-between p-5 bg-[#101314] border transition-all duration-150 ${

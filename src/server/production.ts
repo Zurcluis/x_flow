@@ -13,6 +13,16 @@ import {
   WorkOrderTimeEntry,
 } from "@/domains/production/types";
 import { initialBMWQCInspection } from "@/lib/demo-data/production-phases-data";
+import {
+  addCivilDays,
+  civilDateFromKey,
+  civilDateKey,
+  todayWorkshopDateKey,
+  workshopDateKey,
+  workshopIsoFromWallTime,
+  workshopTime,
+} from "@/domains/calendar/datetime";
+import { appointmentAppearsOnDay } from "@/domains/calendar/holidays-pt";
 
 type Row = Record<string, unknown>;
 
@@ -57,6 +67,95 @@ type PgExecutor = {
   query: (sql: string, values?: unknown[]) => Promise<{ rows: Row[] }>;
   release?: () => void;
 };
+
+export interface ProductionCalendarItem {
+  id: string;
+  dateKey: string;
+  startTime: string;
+  endTime: string;
+  estimatedHours: number;
+  status: string;
+  serviceTitle: string;
+  vehicleId: string;
+  vehicleModel: string;
+  vehiclePlate: string;
+  customerId: string;
+  customerName: string;
+  bayName: string;
+  hasActiveWorkOrder: boolean;
+}
+
+const APPT_STATUS_LABEL: Record<string, string> = {
+  scheduled: "Agendada",
+  confirmed: "Confirmada",
+  in_progress: "Em curso",
+  completed: "Concluída",
+};
+
+export async function listProductionCalendarLinks(
+  organizationId: string
+): Promise<ProductionCalendarItem[]> {
+  assertUuid(organizationId, "Organização");
+  const todayKey = todayWorkshopDateKey();
+  const startIso = workshopIsoFromWallTime(todayKey, "00:00") ?? `${todayKey}T00:00:00Z`;
+  const horizonKey = civilDateKey(addCivilDays(civilDateFromKey(todayKey), 14));
+  const endIso = workshopIsoFromWallTime(horizonKey, "00:00") ?? `${horizonKey}T00:00:00Z`;
+
+  const { rows } = await getDb().query<Row>(
+    `SELECT a.id, a.start_time, a.end_time, a.estimated_hours, a.status, a.notes,
+            a.vehicle_id, a.customer_id,
+            v.make || ' ' || v.model AS vehicle_model, v.plate_display AS plate,
+            c.name AS customer_name, b.name AS bay_name,
+            EXISTS (
+              SELECT 1 FROM work_orders w
+              WHERE w.organization_id = a.organization_id
+                AND a.vehicle_id IS NOT NULL
+                AND w.vehicle_id = a.vehicle_id
+                AND w.status <> 'completed'
+            ) AS has_active_wo
+     FROM appointments a
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+     LEFT JOIN customers c ON c.id = a.customer_id AND c.organization_id = a.organization_id
+     LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+     WHERE a.organization_id = $1
+       AND a.status <> 'cancelled'
+       AND a.end_time >= $2
+       AND a.start_time < $3
+     ORDER BY a.start_time ASC
+     LIMIT 24`,
+    [organizationId, startIso, endIso]
+  );
+
+  return rows
+    .filter((r) => {
+      const sIso = new Date(r.start_time as string).toISOString();
+      const eIso = new Date(r.end_time as string).toISOString();
+      const dKey = workshopDateKey(new Date(sIso));
+      const checkKey = dKey < todayKey ? todayKey : dKey;
+      return appointmentAppearsOnDay(sIso, eIso, dKey, checkKey);
+    })
+    .map((r) => {
+      const sDate = new Date(r.start_time as string);
+      const eDate = new Date(r.end_time as string);
+      const rawKey = workshopDateKey(sDate);
+      return {
+        id: String(r.id),
+        dateKey: rawKey < todayKey ? todayKey : rawKey,
+        startTime: workshopTime(sDate),
+        endTime: workshopTime(eDate),
+        estimatedHours: num(r.estimated_hours),
+        status: APPT_STATUS_LABEL[String(r.status)] ?? String(r.status),
+        serviceTitle: r.notes ? String(r.notes) : "Serviço agendado",
+        vehicleId: r.vehicle_id ? String(r.vehicle_id) : "",
+        vehicleModel: r.vehicle_model ? String(r.vehicle_model) : "",
+        vehiclePlate: r.plate ? String(r.plate) : "",
+        customerId: r.customer_id ? String(r.customer_id) : "",
+        customerName: r.customer_name ? String(r.customer_name) : "",
+        bayName: r.bay_name ? String(r.bay_name) : "Externo",
+        hasActiveWorkOrder: Boolean(r.has_active_wo),
+      };
+    });
+}
 
 export async function listWorkOrders(organizationId: string): Promise<WorkOrder[]> {
   const { rows } = await getDb().query<Row>(
@@ -122,27 +221,34 @@ export async function getWorkOrderDetail(
   if (rows.length === 0) return null;
   const workOrder = mapWorkOrder(rows[0]);
 
-  const { rows: phaseRows } = await db.query<Row>(
-    `SELECT * FROM work_order_phases WHERE work_order_id = $1 ORDER BY order_index`,
-    [workOrderId]
-  );
-  const { rows: checklistRows } = await db.query<Row>(
-    `SELECT ci.* FROM work_order_checklist_items ci
-     JOIN work_order_phases ph ON ph.id = ci.phase_id
-     WHERE ph.work_order_id = $1 ORDER BY ci.id`,
-    [workOrderId]
-  );
-  const { rows: entryRows } = await db.query<Row>(
-    `SELECT * FROM work_order_time_entries WHERE work_order_id = $1 ORDER BY created_at DESC`,
-    [workOrderId]
-  );
-  const { rows: usageRows } = await db.query<Row>(
-    `SELECT mu.*, m.roll_width_meters, m.cost_per_meter
-     FROM work_order_material_usages mu
-     LEFT JOIN materials m ON m.id = mu.material_id
-     WHERE mu.work_order_id = $1 ORDER BY mu.created_at DESC`,
-    [workOrderId]
-  );
+  const [
+    { rows: phaseRows },
+    { rows: checklistRows },
+    { rows: entryRows },
+    { rows: usageRows },
+  ] = await Promise.all([
+    db.query<Row>(
+      `SELECT * FROM work_order_phases WHERE work_order_id = $1 ORDER BY order_index`,
+      [workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT ci.* FROM work_order_checklist_items ci
+       JOIN work_order_phases ph ON ph.id = ci.phase_id
+       WHERE ph.work_order_id = $1 ORDER BY ci.id`,
+      [workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT * FROM work_order_time_entries WHERE work_order_id = $1 ORDER BY created_at DESC`,
+      [workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT mu.*, m.roll_width_meters, m.cost_per_meter
+       FROM work_order_material_usages mu
+       LEFT JOIN materials m ON m.id = mu.material_id
+       WHERE mu.work_order_id = $1 ORDER BY mu.created_at DESC`,
+      [workOrderId]
+    ),
+  ]);
 
   const phases: WorkOrderPhase[] = phaseRows.map((r) => {
     const phaseKey = r.phase_key as PhaseKey;

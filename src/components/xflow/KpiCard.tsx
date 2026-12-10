@@ -1,6 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, FileText, AlertTriangle } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  AlertTriangle,
+  Package,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -79,24 +84,42 @@ export function KpiCard({
 export function VehicleRenderSilhouette() {
   return (
     <svg
-      viewBox="0 0 140 70"
-      className="w-24 h-12 text-[#d3a548] opacity-80"
+      viewBox="0 0 160 64"
+      className="w-28 h-12 text-[#d3a548]"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Viatura"
+      aria-label="Viaturas na Oficina"
     >
+      {/* Sombra no chão */}
+      <ellipse cx="80" cy="54" rx="64" ry="2.5" fill="#d3a548" fillOpacity="0.12" />
+      {/* Carroçaria GT / Coupé */}
       <path
-        d="M10 48 C 20 48, 25 35, 45 28 C 60 22, 90 22, 105 28 C 120 33, 128 42, 134 48 C 138 52, 135 56, 125 56 L 15 56 C 8 56, 5 52, 10 48 Z"
+        d="M16 44 L14 39 C14 36 18 33 27 32 L50 28 C58 20 71 15 88 15 C103 15 115 21 124 29 L140 32 C145 33 147 36 147 40 L145 45 L133 45 A12 12 0 0 0 109 45 L51 45 A12 12 0 0 0 27 45 Z"
         fill="currentColor"
         fillOpacity="0.12"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
       />
-      <circle cx="35" cy="52" r="7" fill="#080a0b" stroke="currentColor" strokeWidth="2" />
-      <circle cx="108" cy="52" r="7" fill="#080a0b" stroke="currentColor" strokeWidth="2" />
-      {/* Front Light */}
-      <path d="M124 38 L134 43" stroke="#f7d46d" strokeWidth="2" strokeLinecap="round" />
+      {/* Vidros laterais */}
+      <path
+        d="M55 28 C62 21 73 18 87 18 C99 18 109 22 117 28 L55 28 Z"
+        fill="#080a0b"
+        fillOpacity="0.7"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <line x1="86" y1="18" x2="84" y2="28" stroke="currentColor" strokeWidth="1" opacity="0.6" />
+      {/* Farol e farolim */}
+      <path d="M136 33 L145 35" stroke="#f7d46d" strokeWidth="2" strokeLinecap="round" />
+      <path d="M15 35 L21 34" stroke="#f05a50" strokeWidth="1.8" strokeLinecap="round" opacity="0.8" />
+      {/* Rodas e jantes */}
+      <circle cx="39" cy="45" r="9.5" fill="#080a0b" stroke="currentColor" strokeWidth="2" />
+      <circle cx="39" cy="45" r="4" stroke="currentColor" strokeWidth="1.2" opacity="0.8" />
+      <circle cx="121" cy="45" r="9.5" fill="#080a0b" stroke="currentColor" strokeWidth="2" />
+      <circle cx="121" cy="45" r="4" stroke="currentColor" strokeWidth="1.2" opacity="0.8" />
     </svg>
   );
 }
@@ -104,22 +127,39 @@ export function VehicleRenderSilhouette() {
 export function CoveredCarSilhouette() {
   return (
     <svg
-      viewBox="0 0 140 70"
-      className="w-24 h-12 text-[#a9adae] opacity-70"
+      viewBox="0 0 160 64"
+      className="w-28 h-12 text-[#8cc78f]"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Viatura Pronta para Entrega"
+      aria-label="Prontas para Entrega"
     >
+      {/* Sombra no chão */}
+      <ellipse cx="80" cy="54" rx="64" ry="2.5" fill="#68a46b" fillOpacity="0.14" />
+      {/* Capa protetora sobre silhueta GT */}
       <path
-        d="M12 55 C 18 45, 28 30, 50 25 C 70 20, 95 20, 110 26 C 125 32, 132 45, 135 55 Z"
+        d="M14 48 C14 38 20 31 32 29 L51 26 C60 17 73 13 90 13 C106 13 118 19 127 28 L140 31 C146 33 148 39 148 48 Z"
         fill="currentColor"
-        fillOpacity="0.15"
+        fillOpacity="0.12"
         stroke="currentColor"
-        strokeWidth="1.5"
-        strokeDasharray="4 2"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
       />
-      <path d="M8 55 L138 55" stroke="currentColor" strokeWidth="1.5" />
+      {/* Vincos subtis da capa de entrega */}
+      <path
+        d="M32 34 C56 31 104 31 132 35"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeDasharray="3 3"
+        opacity="0.7"
+      />
+      <path
+        d="M10 48 L152 48"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        opacity="0.55"
+      />
     </svg>
   );
 }
@@ -164,16 +204,23 @@ export function CapacityRing({ percentage }: { percentage: number }) {
 
 export function PendingQuotesIcon() {
   return (
-    <div className="flex h-11 w-11 items-center justify-center rounded-md bg-white/[0.04] border border-white/[0.08] text-[#f1ede5]">
-      <FileText className="h-5 w-5 stroke-[1.75] text-[#a9adae]" />
+    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#6e93b5]/12 border border-[#6e93b5]/25 text-[#9ec0df] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <FileText className="h-5 w-5 stroke-[1.75]" />
     </div>
   );
 }
 
-export function StockDangerIcon() {
+export function StockDangerIcon({ healthy = false }: { healthy?: boolean }) {
+  if (healthy) {
+    return (
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#68a46b]/12 border border-[#68a46b]/25 text-[#8cc78f] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <Package className="h-5 w-5 stroke-[1.75]" />
+      </div>
+    );
+  }
   return (
-    <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#f05a50]/10 border border-[#f05a50]/20 text-[#f05a50]">
-      <AlertTriangle className="h-6 w-6 stroke-[1.75]" />
+    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f05a50]/12 border border-[#f05a50]/25 text-[#f05a50] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <AlertTriangle className="h-5 w-5 stroke-[1.75]" />
     </div>
   );
 }

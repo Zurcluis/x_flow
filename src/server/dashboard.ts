@@ -3,11 +3,19 @@ import { canSeeFinancials, type OrganizationRole } from "@/lib/roles";
 import type { DashboardData } from "@/lib/demo-data/dashboard-data";
 import {
   addCivilDays,
+  civilDateFromKey,
   civilDateKey,
   civilToday,
   startOfCivilWeek,
+  todayWorkshopDateKey,
+  workshopDateKey,
+  workshopIsoFromWallTime,
 } from "@/domains/calendar/datetime";
-import { calculatePortugalWorkingHoursBetween } from "@/domains/calendar/holidays-pt";
+import {
+  appointmentAppearsOnDay,
+  calculatePortugalWorkingHoursBetween,
+} from "@/domains/calendar/holidays-pt";
+import { listExternalCalendarEventsBetween } from "@/server/calendar/sync-repository";
 
 const ROLE_LABELS: Record<OrganizationRole, string> = {
   admin: "Administrador",
@@ -53,103 +61,124 @@ export async function getDashboardData(
   const db = getDb();
   const showFinancials = canSeeFinancials(viewer.role);
 
-  const kpiRes = await db.query<{
-    today_vehicles: number;
-    pending_quotes: number;
-    critical_stock: number;
-    ready_for_delivery: number;
-  }>(
-    `SELECT
-      (SELECT count(*)::int FROM work_orders
-        WHERE organization_id = $1 AND status IN ('in_progress','waiting_parts','quality_control')) AS today_vehicles,
-      (SELECT count(*)::int FROM quotes
-        WHERE organization_id = $1 AND status IN ('sent','viewed')) AS pending_quotes,
-      (SELECT count(*)::int FROM materials
-        WHERE organization_id = $1 AND current_stock_meters < minimum_stock_alert_meters) AS critical_stock,
-      (SELECT count(*)::int FROM work_orders w
-        WHERE w.organization_id = $1 AND w.status = 'completed'
-          AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.work_order_id = w.id)) AS ready_for_delivery`,
-    [organizationId]
-  );
-  const k = kpiRes.rows[0];
+  type RevenueRow = { month: Date; total: string };
+  type MarginRow = { month: Date; total: string; cost: string };
 
-  const baysRes = await db.query<{ active_bays: number }>(
-    `SELECT count(*) FILTER (WHERE status <> 'maintenance')::int AS active_bays
-     FROM bays WHERE organization_id = $1`,
-    [organizationId]
-  );
-  const activeBays = Number(baysRes.rows[0]?.active_bays ?? 0);
-  const weekStart = startOfCivilWeek(civilToday());
-  const weekStartKey = civilDateKey(weekStart);
-  const weekEndKey = civilDateKey(addCivilDays(weekStart, 6));
-  const weeklyHoursPerBay = calculatePortugalWorkingHoursBetween(weekStartKey, weekEndKey);
-  const weeklyCapacityHours = activeBays * weeklyHoursPerBay;
+  const todayKey = todayWorkshopDateKey();
+  const todayStartIso = workshopIsoFromWallTime(todayKey, "00:00") ?? `${todayKey}T00:00:00Z`;
+  const tomorrowKey = civilDateKey(addCivilDays(civilDateFromKey(todayKey), 1));
+  const todayEndIso =
+    workshopIsoFromWallTime(tomorrowKey, "00:00") ?? `${tomorrowKey}T00:00:00Z`;
 
-  const capacityRes = await db.query<{ booked: string | null }>(
-    `SELECT SUM(estimated_hours) AS booked FROM appointments
-     WHERE organization_id = $1
-       AND start_time >= (date_trunc('week', NOW() AT TIME ZONE 'Europe/Lisbon') AT TIME ZONE 'Europe/Lisbon')
-       AND start_time < ((date_trunc('week', NOW() AT TIME ZONE 'Europe/Lisbon') + interval '7 days') AT TIME ZONE 'Europe/Lisbon')
-       AND status <> 'cancelled'`,
-    [organizationId]
-  );
-  const bookedHours = Number(capacityRes.rows[0].booked ?? 0);
-  const capacityPct =
-    weeklyCapacityHours > 0
-      ? Math.round((bookedHours / weeklyCapacityHours) * 100)
-      : 0;
-
-  const activeWorksRes = await db.query<{
-    id: string;
-    vehicle: string;
-    service_title: string;
-    status: string;
-    technician: string | null;
-    started_at: Date;
-    progress_percentage: number;
-  }>(
-    `SELECT w.id, v.model || ' ' || v.make AS vehicle, w.service_title, w.status,
-            p.name AS technician, w.started_at, w.progress_percentage
-     FROM work_orders w
-     JOIN vehicles v ON v.id = w.vehicle_id
-     LEFT JOIN profiles p ON p.id = w.primary_technician_id
-     WHERE w.organization_id = $1 AND w.status IN ('in_progress','waiting_parts','quality_control')
-     ORDER BY w.started_at`,
-    [organizationId]
-  );
-
-  const agendaRes = await db.query<{
-    id: string;
-    start_time: Date;
-    plate: string;
-    make: string;
-    model: string;
-    service_type: string;
-    technician: string | null;
-    status: string;
-  }>(
-    `SELECT a.id, a.start_time, v.plate_display AS plate, v.make, v.model,
-            b.service_type, p.name AS technician, a.status
-     FROM appointments a
-     LEFT JOIN vehicles v ON v.id = a.vehicle_id
-     LEFT JOIN bays b ON b.id = a.bay_id
-     LEFT JOIN profiles p ON p.id = a.technician_id
-     WHERE a.organization_id = $1
-       AND a.start_time >= (date_trunc('day', NOW() AT TIME ZONE 'Europe/Lisbon') AT TIME ZONE 'Europe/Lisbon')
-       AND a.start_time < ((date_trunc('day', NOW() AT TIME ZONE 'Europe/Lisbon') + interval '1 day') AT TIME ZONE 'Europe/Lisbon')
-     ORDER BY a.start_time`,
-    [organizationId]
-  );
-
-  // X-Flow Intelligence — regras determinísticas sobre estado real
-  const alertsRes = await db.query<{
-    id: string;
-    severity: "danger" | "warning" | "info";
-    title: string;
-    subtitle: string;
-    href: string;
-  }>(
-    `SELECT * FROM (
+  // Todas as queries dependem apenas de organizationId/showFinancials — correm em paralelo.
+  const [
+    kpiRes,
+    baysRes,
+    capacityRes,
+    activeWorksRes,
+    agendaRes,
+    externalTodayEvents,
+    alertsRes,
+    revenueRes,
+    marginRes,
+    qcRes,
+    satisfactionRes,
+    occupancyRes,
+  ] = await Promise.all([
+    db.query<{
+      today_vehicles: number;
+      pending_quotes: number;
+      draft_quotes: number;
+      new_leads: number;
+      critical_stock: number;
+      ready_for_delivery: number;
+    }>(
+      `SELECT
+        (SELECT count(*)::int FROM work_orders
+          WHERE organization_id = $1 AND status IN ('in_progress','waiting_parts','quality_control')) AS today_vehicles,
+        (SELECT count(*)::int FROM quotes
+          WHERE organization_id = $1 AND status IN ('sent','viewed')) AS pending_quotes,
+        (SELECT count(*)::int FROM quotes
+          WHERE organization_id = $1 AND status = 'draft') AS draft_quotes,
+        (SELECT count(*)::int FROM website_leads
+          WHERE organization_id = $1 AND status = 'new') AS new_leads,
+        (SELECT count(*)::int FROM materials
+          WHERE organization_id = $1 AND current_stock_meters < minimum_stock_alert_meters) AS critical_stock,
+        (SELECT count(*)::int FROM work_orders w
+          WHERE w.organization_id = $1 AND w.status = 'completed'
+            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.work_order_id = w.id)) AS ready_for_delivery`,
+      [organizationId]
+    ),
+    db.query<{ active_bays: number }>(
+      `SELECT count(*) FILTER (WHERE status <> 'maintenance')::int AS active_bays
+       FROM bays WHERE organization_id = $1`,
+      [organizationId]
+    ),
+    db.query<{ booked: string | null }>(
+      `SELECT SUM(estimated_hours) AS booked FROM appointments
+       WHERE organization_id = $1
+         AND start_time >= (date_trunc('week', NOW() AT TIME ZONE 'Europe/Lisbon') AT TIME ZONE 'Europe/Lisbon')
+         AND start_time < ((date_trunc('week', NOW() AT TIME ZONE 'Europe/Lisbon') + interval '7 days') AT TIME ZONE 'Europe/Lisbon')
+         AND status <> 'cancelled'`,
+      [organizationId]
+    ),
+    db.query<{
+      id: string;
+      vehicle: string;
+      service_title: string;
+      status: string;
+      technician: string | null;
+      started_at: Date;
+      progress_percentage: number;
+    }>(
+      `SELECT w.id, v.model || ' ' || v.make AS vehicle, w.service_title, w.status,
+              p.name AS technician, w.started_at, w.progress_percentage
+       FROM work_orders w
+       JOIN vehicles v ON v.id = w.vehicle_id
+       LEFT JOIN profiles p ON p.id = w.primary_technician_id
+       WHERE w.organization_id = $1 AND w.status IN ('in_progress','waiting_parts','quality_control')
+       ORDER BY w.started_at`,
+      [organizationId]
+    ),
+    db.query<{
+      id: string;
+      start_time: Date;
+      end_time: Date;
+      plate: string | null;
+      make: string | null;
+      model: string | null;
+      notes: string | null;
+      service_type: string | null;
+      technician: string | null;
+      status: string;
+    }>(
+      `SELECT a.id, a.start_time, a.end_time, v.plate_display AS plate, v.make, v.model,
+              a.notes, b.service_type, p.name AS technician, a.status
+       FROM appointments a
+       LEFT JOIN vehicles v ON v.id = a.vehicle_id
+       LEFT JOIN bays b ON b.id = a.bay_id
+       LEFT JOIN profiles p ON p.id = a.technician_id
+       WHERE a.organization_id = $1
+         AND a.status <> 'cancelled'
+         AND a.start_time < $3
+         AND a.end_time > $2
+       ORDER BY a.start_time`,
+      [organizationId, todayStartIso, todayEndIso]
+    ),
+    listExternalCalendarEventsBetween(
+      organizationId,
+      new Date(todayStartIso),
+      new Date(todayEndIso)
+    ),
+    // X-Flow Intelligence — regras determinísticas sobre estado real
+    db.query<{
+      id: string;
+      severity: "danger" | "warning" | "info";
+      title: string;
+      subtitle: string;
+      href: string;
+    }>(
+      `SELECT * FROM (
       SELECT 'st' AS id, 'danger' AS severity,
         'Material abaixo do stock mínimo' AS title,
         count(*)::text || ' materiais precisam de reposição' AS subtitle,
@@ -208,67 +237,30 @@ export async function getDashboardData(
           OR d.delivered_at <= NOW() - INTERVAL '27 days'
         )
     ) alerts LIMIT 8`,
-    [organizationId, showFinancials]
-  );
-
-  let revenueSeries: number[] = [];
-  let revenue = 0;
-  let revenueChange = 0;
-  let marginSeries: number[] = [];
-  let marginValue = 0;
-  let marginRate = 0;
-  let marginChange = 0;
-
-  if (showFinancials) {
-    const revenueRes = await db.query<{ month: Date; total: string }>(
-      `SELECT date_trunc('month', issued_at) AS month, SUM(total_amount) AS total
-       FROM invoices WHERE organization_id = $1 AND payment_status <> 'cancelled'
-       GROUP BY 1 ORDER BY 1 DESC LIMIT 6`,
-      [organizationId]
-    );
-    revenueSeries = revenueRes.rows.reverse().map((r) => Number(r.total));
-    revenue = revenueSeries.at(-1) ?? 0;
-    const prevRevenue = revenueSeries.at(-2) ?? 0;
-    revenueChange =
-      prevRevenue > 0
-        ? Math.round(((revenue - prevRevenue) / prevRevenue) * 100)
-        : 0;
-
-    const marginRes = await db.query<{
-      month: Date;
-      total: string;
-      cost: string;
-    }>(
-      `SELECT date_trunc('month', q.created_at) AS month,
-              COALESCE(SUM(o.total_with_vat), 0) AS total,
-              COALESCE(SUM(o.estimated_cost), 0) AS cost
-       FROM quote_options o
-       JOIN quotes q ON q.id = o.quote_id
-       WHERE q.organization_id = $1
-         AND o.is_recommended
-         AND q.created_at >= date_trunc('month', NOW()) - interval '5 months'
-       GROUP BY 1 ORDER BY 1 DESC`,
-      [organizationId]
-    );
-    const marginRows = marginRes.rows.reverse();
-    marginSeries = marginRows.map(
-      (r) => Number(r.total) - Number(r.cost)
-    );
-    const currentMargin = marginRows.at(-1);
-    marginValue = marginSeries.at(-1) ?? 0;
-    const currentTotal = Number(currentMargin?.total ?? 0);
-    marginRate =
-      currentTotal > 0
-        ? Math.round((marginValue / currentTotal) * 1000) / 10
-        : 0;
-    const prevMargin = marginSeries.at(-2) ?? 0;
-    marginChange =
-      prevMargin !== 0
-        ? Math.round(((marginValue - prevMargin) / Math.abs(prevMargin)) * 100)
-        : 0;
-  }
-
-  const [qcRes, satisfactionRes, occupancyRes] = await Promise.all([
+      [organizationId, showFinancials]
+    ),
+    showFinancials
+      ? db.query<RevenueRow>(
+          `SELECT date_trunc('month', issued_at) AS month, SUM(total_amount) AS total
+           FROM invoices WHERE organization_id = $1 AND payment_status <> 'cancelled'
+           GROUP BY 1 ORDER BY 1 DESC LIMIT 6`,
+          [organizationId]
+        )
+      : Promise.resolve({ rows: [] as RevenueRow[] }),
+    showFinancials
+      ? db.query<MarginRow>(
+          `SELECT date_trunc('month', q.created_at) AS month,
+                  COALESCE(SUM(o.total_with_vat), 0) AS total,
+                  COALESCE(SUM(o.estimated_cost), 0) AS cost
+           FROM quote_options o
+           JOIN quotes q ON q.id = o.quote_id
+           WHERE q.organization_id = $1
+             AND o.is_recommended
+             AND q.created_at >= date_trunc('month', NOW()) - interval '5 months'
+           GROUP BY 1 ORDER BY 1 DESC`,
+          [organizationId]
+        )
+      : Promise.resolve({ rows: [] as MarginRow[] }),
     db.query<{ passed: number; total: number }>(
       `SELECT count(*) FILTER (WHERE q.status = 'passed')::int AS passed,
               count(*)::int AS total
@@ -294,6 +286,54 @@ export async function getDashboardData(
       [organizationId]
     ),
   ]);
+
+  const k = kpiRes.rows[0];
+  const activeBays = Number(baysRes.rows[0]?.active_bays ?? 0);
+  const weekStart = startOfCivilWeek(civilToday());
+  const weekStartKey = civilDateKey(weekStart);
+  const weekEndKey = civilDateKey(addCivilDays(weekStart, 6));
+  const weeklyHoursPerBay = calculatePortugalWorkingHoursBetween(weekStartKey, weekEndKey);
+  const weeklyCapacityHours = activeBays * weeklyHoursPerBay;
+  const bookedHours = Number(capacityRes.rows[0].booked ?? 0);
+  const capacityPct =
+    weeklyCapacityHours > 0
+      ? Math.round((bookedHours / weeklyCapacityHours) * 100)
+      : 0;
+
+  let revenueSeries: number[] = [];
+  let revenue = 0;
+  let revenueChange = 0;
+  let marginSeries: number[] = [];
+  let marginValue = 0;
+  let marginRate = 0;
+  let marginChange = 0;
+
+  if (showFinancials) {
+    revenueSeries = revenueRes.rows.reverse().map((r) => Number(r.total));
+    revenue = revenueSeries.at(-1) ?? 0;
+    const prevRevenue = revenueSeries.at(-2) ?? 0;
+    revenueChange =
+      prevRevenue > 0
+        ? Math.round(((revenue - prevRevenue) / prevRevenue) * 100)
+        : 0;
+
+    const marginRows = marginRes.rows.reverse();
+    marginSeries = marginRows.map(
+      (r) => Number(r.total) - Number(r.cost)
+    );
+    const currentMargin = marginRows.at(-1);
+    marginValue = marginSeries.at(-1) ?? 0;
+    const currentTotal = Number(currentMargin?.total ?? 0);
+    marginRate =
+      currentTotal > 0
+        ? Math.round((marginValue / currentTotal) * 1000) / 10
+        : 0;
+    const prevMargin = marginSeries.at(-2) ?? 0;
+    marginChange =
+      prevMargin !== 0
+        ? Math.round(((marginValue - prevMargin) / Math.abs(prevMargin)) * 100)
+        : 0;
+  }
 
   const qcTotal = qcRes.rows[0].total;
   const qcScore = qcTotal > 0 ? qcRes.rows[0].passed / qcTotal : 0;
@@ -364,7 +404,10 @@ export async function getDashboardData(
       },
       pendingQuotes: {
         count: k.pending_quotes,
-        label: "Total",
+        label:
+          k.draft_quotes + k.new_leads > 0
+            ? `+${k.draft_quotes + k.new_leads} rasc./leads`
+            : "Enviados",
         linkText: "Ver orçamentos",
         href: "/quotes",
       },
@@ -396,19 +439,39 @@ export async function getDashboardData(
       startTime: formatLisbonTime(r.started_at),
       progress: r.progress_percentage,
     })),
-    todayAgenda: agendaRes.rows.map((r) => ({
-      id: r.id,
-      time: formatLisbonTime(r.start_time),
-      vehicle: `${r.make} ${r.model}`,
-      service: agendaService[r.service_type] ?? "Geral",
-      technician: r.technician ?? "",
-      status:
-        r.status === "completed"
-          ? "completed"
-          : r.status === "in_progress"
-            ? "in_progress"
-            : "scheduled",
-    })),
+    todayAgenda: [
+      ...externalTodayEvents.map((ev) => ({
+        id: `ext-${ev.id}`,
+        time: ev.allDay ? "Dia todo" : formatLisbonTime(ev.startIso),
+        vehicle: ev.title,
+        service: "Google Calendar",
+        technician: ev.location ?? "",
+        status: "scheduled" as const,
+      })),
+      ...agendaRes.rows
+        .filter((r) => {
+          const sIso = new Date(r.start_time).toISOString();
+          const eIso = new Date(r.end_time).toISOString();
+          return appointmentAppearsOnDay(sIso, eIso, workshopDateKey(new Date(sIso)), todayKey);
+        })
+        .map((r) => {
+          const vehicleLabel = [r.make, r.model].filter(Boolean).join(" ").trim();
+          const label = vehicleLabel || r.notes?.trim() || "Serviço agendado";
+          return {
+            id: r.id,
+            time: formatLisbonTime(r.start_time),
+            vehicle: label,
+            service: agendaService[r.service_type ?? ""] ?? "Geral",
+            technician: r.technician ?? "",
+            status:
+              r.status === "completed"
+                ? ("completed" as const)
+                : r.status === "in_progress"
+                  ? ("in_progress" as const)
+                  : ("scheduled" as const),
+          };
+        }),
+    ],
     intelligenceAlerts: alertsRes.rows,
     metrics: {
       monthlyRevenue: {
