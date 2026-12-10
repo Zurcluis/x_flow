@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileText,
   Printer,
+  Save,
   X,
 } from "lucide-react";
 
@@ -296,7 +299,7 @@ export function LeadQuickQuoteModal({
     }
   }
 
-  function openQuotePreview(tierKind: QuickQuoteTierKind) {
+  async function openQuotePreview(tierKind: QuickQuoteTierKind) {
     setActionError(null);
     const { html } = buildHtmlForTier(tierKind);
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -308,10 +311,10 @@ export function LeadQuickQuoteModal({
       return;
     }
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    void persistAndLinkQuoteIfNeeded();
+    await persistAndLinkQuoteIfNeeded();
   }
 
-  function downloadQuoteHtml(tierKind: QuickQuoteTierKind) {
+  async function downloadQuoteHtml(tierKind: QuickQuoteTierKind) {
     setActionError(null);
     const { html, fileName } = buildHtmlForTier(tierKind);
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -323,7 +326,7 @@ export function LeadQuickQuoteModal({
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5_000);
-    void persistAndLinkQuoteIfNeeded();
+    await persistAndLinkQuoteIfNeeded();
   }
 
   async function handleCopyMessage() {
@@ -637,9 +640,18 @@ export function LeadQuickQuoteModal({
         </div>
 
         {savedQuoteSummary && (
-          <p className="rounded border border-[#9ed3a0]/35 bg-[#122015] px-3 py-2 text-xs text-[#9ed3a0]">
-            Orçamento <strong>{savedQuoteSummary.quoteNumber}</strong> guardado e associado automaticamente à lead.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#9ed3a0]/35 bg-[#122015] px-3 py-2 text-xs text-[#9ed3a0]">
+            <span>
+              Orçamento <strong>{savedQuoteSummary.quoteNumber}</strong> guardado e associado à lead.
+            </span>
+            <Link
+              href={`/quotes/${savedQuoteSummary.id}`}
+              className="inline-flex items-center gap-1 font-semibold text-[#f7d46d] hover:underline"
+            >
+              <span>Ver em Orçamentos</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         )}
 
         {savingQuote && (
@@ -656,6 +668,20 @@ export function LeadQuickQuoteModal({
 
         {/* Ações principais */}
         <div className="flex flex-col gap-2 border-t border-white/[0.08] pt-4">
+          {!savedQuoteSummary && (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={savingQuote}
+                onClick={() => void persistAndLinkQuoteIfNeeded()}
+              >
+                <Save className="h-3.5 w-3.5 text-[#d3a548]" />
+                <span>{savingQuote ? "A guardar..." : "Guardar na página de Orçamentos"}</span>
+              </Button>
+            </div>
+          )}
           {mode === "single" ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-[#8a9092] font-mono">

@@ -37,7 +37,7 @@ export function QuoteCard({ quote, onCopyLink, appOrigin = "" }: QuoteCardProps)
   const depositPercentage =
     quote.depositPercentage && quote.depositPercentage > 0
       ? quote.depositPercentage
-      : 30;
+      : 20;
   const depositAmount =
     (quote.depositAmount ?? 0) > 0
       ? Number(quote.depositAmount)
@@ -65,10 +65,10 @@ export function QuoteCard({ quote, onCopyLink, appOrigin = "" }: QuoteCardProps)
 
   const publicQuoteUrl = `${appOrigin}/quotes/public/${quote.publicToken}`;
   const depositLine = quote.depositRequired
-    ? `\n\n📌 Sinal de adjudicação (${depositPercentage}%): ${formatCurrency(depositAmount)} para reserva de material e vaga na agenda.`
+    ? `\n\nSinal de adjudicação (${depositPercentage}%): ${formatCurrency(depositAmount)} para reserva de material e agendamento.`
     : "";
   const whatsappMessage = encodeURIComponent(
-    `Olá, ${quote.customerName}! Foi um gosto recebê-lo hoje na X-Motion.\n\nPreparei a sua proposta para o ${quote.vehicleModel} (${quote.vehiclePlate}), detalhando os materiais, as fases do trabalho e as opções que analisámos.\n\nPode consultar a proposta completa e interativa aqui:\n👉 ${publicQuoteUrl}${depositLine}\n\nQualquer dúvida ou ajuste que pretenda fazer, basta dizer. Um abraço, Luís | X-Motion`
+    `Olá ${quote.customerName},\n\nSegue a tua proposta para ${quote.vehicleModel}:\n${publicQuoteUrl}${depositLine}\n\nQualquer dúvida, basta responder por aqui.\n\nLuís Cruz · X-Motion · Barcelos`
   );
   const whatsappDigits = normalizeWhatsAppPhone(quote.customerPhone);
   const whatsappHref = whatsappDigits
@@ -94,11 +94,13 @@ export function QuoteCard({ quote, onCopyLink, appOrigin = "" }: QuoteCardProps)
 
         {/* Vehicle & Plate */}
         <div className="mt-3.5 flex items-start gap-3">
-          {/* Plate style badge */}
-          <div className="inline-flex items-center rounded-[6px] border border-white/20 bg-[#080a0b] px-2 py-0.5 text-xs font-bold tracking-wider text-[#f1ede5] shadow-inner font-mono shrink-0">
-            <span className="text-[#6e93b5] mr-1 text-[11px] font-sans font-black">P</span>
-            <span>{quote.vehiclePlate}</span>
-          </div>
+          {quote.vehiclePlate &&
+            !/^(sem-?mat|n\/?a|por-?definir|-)$/i.test(quote.vehiclePlate.trim()) && (
+              <div className="inline-flex items-center rounded-[6px] border border-white/20 bg-[#080a0b] px-2 py-0.5 text-xs font-bold tracking-wider text-[#f1ede5] shadow-inner font-mono shrink-0">
+                <span className="text-[#6e93b5] mr-1 text-[11px] font-sans font-black">P</span>
+                <span>{quote.vehiclePlate}</span>
+              </div>
+            )}
 
           <div className="flex flex-col min-w-0">
             <Link

@@ -36,6 +36,12 @@ export function QuotesView({
 }: QuotesViewProps) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
+  const [lastSyncedQuotes, setLastSyncedQuotes] = useState<Quote[]>(initialQuotes);
+
+  if (lastSyncedQuotes !== initialQuotes) {
+    setLastSyncedQuotes(initialQuotes);
+    setQuotes(initialQuotes);
+  }
   const [activeTab, setActiveTab] = useState<"all" | "pending" | "approved" | "draft">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -305,12 +311,12 @@ export function QuotesView({
                 appOrigin={appOrigin}
               />
 
-              {quote.status === "draft" && (
+              {quote.status !== "approved" && (
                 <div className="flex flex-col gap-2 px-1">
                   {confirmDeleteQuoteId === quote.id ? (
                     <div className="flex flex-col gap-2 p-3 rounded-md bg-[#1f1b14] border border-[#d3a548]/30">
                       <span className="text-xs font-medium text-[#f7d46d]">
-                        Eliminar este rascunho?
+                        Eliminar este orçamento?
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -334,7 +340,11 @@ export function QuotesView({
                   ) : (
                     <div className="flex items-center gap-2">
                       <Link
-                        href={`/quotes/new?draft=${quote.id}`}
+                        href={
+                          quote.status === "draft"
+                            ? `/quotes/new?draft=${quote.id}`
+                            : `/quotes/${quote.id}`
+                        }
                         className={buttonStyles({ variant: "outline", size: "sm" })}
                       >
                         <Pencil className="h-3.5 w-3.5" />

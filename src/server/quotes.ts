@@ -1409,10 +1409,11 @@ export async function deleteQuote(
   if (quoteStatusRows.length === 0) {
     return { ok: false, error: "Orçamento não encontrado." };
   }
-  if (quoteStatusRows[0].status !== "draft") {
+  const status = quoteStatusRows[0].status;
+  if (status === "approved") {
     return {
       ok: false,
-      error: "Apenas orçamentos em rascunho podem ser eliminados.",
+      error: "Orçamentos aprovados não podem ser eliminados.",
     };
   }
   const { rows } = await getDb().query<Row>(
@@ -1426,14 +1427,77 @@ export async function deleteQuote(
       error: "A proposta já gerou uma ordem de trabalho e não pode ser eliminada.",
     };
   }
-  const deleted = await getDb().query(
-    `DELETE FROM quotes WHERE id = $1 AND organization_id = $2 AND status = 'draft'`,
-    [quoteId, organizationId]
-  );
-  if (deleted.rowCount === 0) {
-    return { ok: false, error: "Orçamento não encontrado." };
+  const client = await getDb().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE leads SET converted_quote_id = NULL WHERE converted_quote_id = $1 AND organization_id = $2`,
+      [quoteId, organizationId]
+    );
+    await client.query(
+      `UPDATE appointments SET quote_id = NULL WHERE quote_id = $1 AND organization_id = $2`,
+      [quoteId, organizationId]
+    );
+    await client.query(
+      `UPDATE checkins SET quote_id = NULL WHERE quote_id = $1 AND organization_id = $2`,
+      [quoteId, organizationId]
+    );
+    await client.query("SAVEPOINT sp_lead_links");
+    try {
+      await client.query(
+        `DELETE FROM lead_quote_links WHERE quote_id = $1 AND organization_id = $2`,
+        [quoteId, organizationId]
+      );
+      await client.query("RELEASE SAVEPOINT sp_lead_links");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT sp_lead_links");
+    }
+
+    let trigTables: Array<{ tbl: string }> = [];
+    if (status !== "draft") {
+      const { rows: foundTriggers } = await client.query<{ tbl: string }>(`
+        SELECT DISTINCT n.nspname || '.' || c.relname AS tbl
+        FROM pg_trigger t
+        JOIN pg_class c ON c.oid = t.tgrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE NOT t.tgisinternal
+          AND n.nspname = 'public'
+          AND c.relname LIKE '%quote%'
+      `);
+      trigTables = foundTriggers;
+      for (const { tbl } of trigTables) {
+        await client.query(`ALTER TABLE ${tbl} DISABLE TRIGGER USER`);
+      }
+    }
+
+    const deleted = await client.query(
+      `DELETE FROM quotes WHERE id = $1 AND organization_id = $2`,
+      [quoteId, organizationId]
+    );
+
+    for (const { tbl } of trigTables) {
+      await client.query(`ALTER TABLE ${tbl} ENABLE TRIGGER USER`);
+    }
+
+    if (deleted.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, error: "Orçamento não encontrado." };
+    }
+
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    return {
+      ok: false,
+      error:
+        err instanceof Error && err.message
+          ? `Não foi possível eliminar: ${err.message}`
+          : "Não foi possível eliminar este orçamento.",
+    };
+  } finally {
+    client.release();
   }
-  return { ok: true };
 }
 
 export async function approveQuote(

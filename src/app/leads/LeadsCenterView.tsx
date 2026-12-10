@@ -1886,6 +1886,7 @@ export function LeadsCenterView({
               type: "success",
               text: `Orçamento ${linkedQuote.quoteNumber} guardado e associado à lead.`,
             });
+            router.refresh();
           }}
         />
       )}
