@@ -288,9 +288,17 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "mirror_left",
-        "M 70,192 L 94,192 L 94,218 L 70,214 Z",
-        82,
-        205
+        "M 66,188 L 94,188 L 94,218 L 66,214 Z",
+        80,
+        203,
+        "Esp. E"
+      )}
+      {renderPart(
+        "door_handles_left",
+        "M 52,248 L 88,248 L 88,274 L 52,274 Z",
+        70,
+        261,
+        "Pux. E"
       )}
       {renderPart(
         "pillars_left",
@@ -335,9 +343,9 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "rocker_left",
-        "M 56,190 L 88,190 L 88,394 L 56,394 Z",
+        "M 56,286 L 88,286 L 88,394 L 56,394 Z",
         72,
-        292,
+        340,
         "Emb. E"
       )}
 
@@ -351,9 +359,17 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "mirror_right",
-        "M 326,192 L 350,192 L 350,214 L 326,218 Z",
-        338,
-        205
+        "M 326,188 L 354,188 L 354,214 L 326,218 Z",
+        340,
+        203,
+        "Esp. D"
+      )}
+      {renderPart(
+        "door_handles_right",
+        "M 332,248 L 368,248 L 368,274 L 332,274 Z",
+        350,
+        261,
+        "Pux. D"
       )}
       {renderPart(
         "pillars_right",
@@ -398,9 +414,9 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "rocker_right",
-        "M 332,190 L 364,190 L 364,394 L 332,394 Z",
+        "M 332,286 L 364,286 L 364,394 L 332,394 Z",
         348,
-        292,
+        340,
         "Emb. D"
       )}
 
