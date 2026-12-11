@@ -120,6 +120,17 @@ export interface WorkshopClockSummary {
   serverNow: string;
 }
 
+export interface RunningPanelTimerInfo {
+  entryId: string;
+  workOrderId: string;
+  vehicleLabel: string;
+  panelCode: string;
+  panelLabel: string;
+  phaseKey: PanelPhaseKey;
+  startedAt: string;
+  serverNow: string;
+}
+
 export interface B2BVehicleEntry {
   id: string;
   plate: string;

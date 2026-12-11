@@ -9,6 +9,7 @@ import {
   clockOutWorkshop,
   deletePanelTimeEntry,
   deleteWorkshopClockEntry,
+  getActiveRunningPanelTimer,
   getWeeklyForecastForTimeBook,
   getWorkOrderPanelBoard,
   getWorkshopClockSummary,
@@ -18,6 +19,7 @@ import {
 } from "@/server/timebook";
 import type { WeeklyForecastSummary } from "@/domains/timebook/forecast";
 import type {
+  RunningPanelTimerInfo,
   WorkOrderPanelBoard,
   WorkshopClockSummary,
 } from "@/domains/timebook/types";
@@ -167,6 +169,19 @@ export async function getWeeklyForecastAction(
     return { ok: true, forecast };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erro ao carregar a semana." };
+  }
+}
+
+export async function getActiveTimerAction(): Promise<{
+  ok: boolean;
+  timer?: RunningPanelTimerInfo | null;
+}> {
+  try {
+    const auth = await authorize();
+    const timer = await getActiveRunningPanelTimer(auth.organizationId, auth.name);
+    return { ok: true, timer };
+  } catch {
+    return { ok: false, timer: null };
   }
 }
 

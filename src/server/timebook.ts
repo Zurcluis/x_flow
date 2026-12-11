@@ -19,11 +19,12 @@ import {
   todayWorkshopDateKey,
   workshopIsoFromWallTime,
 } from "@/domains/calendar/datetime";
-import { isPanelCodeForBodyType } from "@/domains/timebook/panels";
+import { isPanelCodeForBodyType, panelLabel } from "@/domains/timebook/panels";
 import type {
   PanelPhaseKey,
   PanelProgress,
   PanelTimeEntry,
+  RunningPanelTimerInfo,
   TrackableWorkOrder,
   VehicleTimeBookModel,
   WorkOrderPanelBoard,
@@ -768,6 +769,45 @@ async function ensurePanelRow(
   );
 }
 
+/**
+ * Para qualquer cronómetro aberto do mesmo técnico noutra peça ou viatura
+ * antes de iniciar um novo (evita cronómetros esquecidos em paralelo).
+ */
+async function stopOtherRunningTimersForTechnician(
+  client: PoolClient,
+  organizationId: string,
+  technicianName: string
+): Promise<void> {
+  const { rows } = await client.query<Row>(
+    `SELECT id, EXTRACT(EPOCH FROM (NOW() - started_at)) AS seconds
+     FROM work_order_panel_time_entries
+     WHERE organization_id = $1 AND technician_name = $2
+       AND source = 'timer' AND ended_at IS NULL AND minutes IS NULL
+     FOR UPDATE`,
+    [organizationId, technicianName]
+  );
+
+  for (const row of rows) {
+    const id = String(row.id);
+    const seconds = Number(row.seconds ?? 0);
+    if (seconds < 30) {
+      await client.query(
+        `DELETE FROM work_order_panel_time_entries WHERE id = $1 AND organization_id = $2`,
+        [id, organizationId]
+      );
+    } else {
+      await client.query(
+        `UPDATE work_order_panel_time_entries
+         SET ended_at = NOW(),
+             minutes = LEAST(ROUND((EXTRACT(EPOCH FROM (NOW() - started_at)) / 60)::numeric, 2), 1440),
+             updated_at = NOW()
+         WHERE id = $1 AND organization_id = $2`,
+        [id, organizationId]
+      );
+    }
+  }
+}
+
 export async function startPanelTimer(
   organizationId: string,
   jobId: string,
@@ -781,6 +821,7 @@ export async function startPanelTimer(
     const workOrderId = await withTransaction(async (client) => {
       const resolvedId = await resolveOrCreateWorkOrder(client, organizationId, jobId, panelCode);
       await assertPanelNotCompleted(client, organizationId, resolvedId, panelCode);
+      await stopOtherRunningTimersForTechnician(client, organizationId, technician);
       await ensurePanelRow(client, organizationId, resolvedId, panelCode);
       await client.query(
         `INSERT INTO work_order_panel_time_entries
@@ -794,6 +835,45 @@ export async function startPanelTimer(
   } catch (e) {
     return { ok: false, error: errorMessage(e, "Erro ao iniciar o cronómetro.") };
   }
+}
+
+export async function getActiveRunningPanelTimer(
+  organizationId: string,
+  technicianName?: string
+): Promise<RunningPanelTimerInfo | null> {
+  assertUuid(organizationId, "Organização");
+  const cleanTech = technicianName?.trim().slice(0, 100) || null;
+  const { rows } = await getDb().query<Row>(
+    `SELECT te.id AS entry_id, te.work_order_id, te.panel_code, te.phase_key,
+            te.started_at, v.make, v.model, v.plate_display, NOW() AS server_now
+     FROM work_order_panel_time_entries te
+     JOIN work_orders w ON w.id = te.work_order_id AND w.organization_id = te.organization_id
+     JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
+     WHERE te.organization_id = $1
+       AND te.source = 'timer'
+       AND te.ended_at IS NULL
+       AND te.minutes IS NULL
+     ORDER BY
+       CASE WHEN $2::text IS NOT NULL AND te.technician_name = $2 THEN 0 ELSE 1 END,
+       te.started_at DESC
+     LIMIT 1`,
+    [organizationId, cleanTech]
+  );
+
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  const plate = r.plate_display ? ` (${String(r.plate_display)})` : "";
+  const code = String(r.panel_code);
+  return {
+    entryId: String(r.entry_id),
+    workOrderId: String(r.work_order_id),
+    vehicleLabel: `${String(r.make)} ${String(r.model)}${plate}`,
+    panelCode: code,
+    panelLabel: panelLabel(code),
+    phaseKey: String(r.phase_key) as PanelPhaseKey,
+    startedAt: iso(r.started_at) ?? new Date().toISOString(),
+    serverNow: iso(r.server_now) ?? new Date().toISOString(),
+  };
 }
 
 async function stopRunningTimer(

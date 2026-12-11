@@ -24,6 +24,8 @@ import {
 } from "@/components/xflow/Sidebar";
 import { Topbar } from "@/components/xflow/Topbar";
 import { Logo } from "@/components/xflow/Logo";
+import { ActiveTimerBanner } from "@/components/xflow/timebook/ActiveTimerBanner";
+import type { RunningPanelTimerInfo } from "@/domains/timebook/types";
 import type { ShellUser } from "@/components/xflow/Topbar";
 import { canSeeFinancials, canUseAssistant } from "@/lib/roles";
 import { publicSiteUrl } from "@/lib/site-link";
@@ -60,10 +62,12 @@ export function AppShell({
   children,
   user = null,
   hiddenHrefs = [],
+  initialActiveTimer = null,
 }: {
   children: React.ReactNode;
   user?: ShellUser | null;
   hiddenHrefs?: string[];
+  initialActiveTimer?: RunningPanelTimerInfo | null;
 }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -209,6 +213,9 @@ export function AppShell({
             onOpenAssistant={assistantEnabled ? openAssistant : undefined}
           />
         </div>
+
+        {/* Global Running Time Book Timer Banner */}
+        {user && <ActiveTimerBanner initialTimer={initialActiveTimer} />}
 
         {/* Page Inner Container */}
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1680px] w-full mx-auto pb-20 lg:pb-8">

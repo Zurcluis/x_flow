@@ -25,6 +25,7 @@ import type {
 } from "@/domains/timebook/types";
 import { VehiclePanelDiagram } from "@/components/xflow/timebook/VehiclePanelDiagram";
 import { PanelInspector } from "@/components/xflow/timebook/PanelInspector";
+import { notifyTimerChanged } from "@/components/xflow/timebook/ActiveTimerBanner";
 import { formatDate, formatMinutes, replaceUrlParams } from "@/components/xflow/timebook/format";
 
 interface WorkOrderPanelTrackerProps {
@@ -58,6 +59,11 @@ export function WorkOrderPanelTracker({
 }: WorkOrderPanelTrackerProps) {
   const [jobs, setJobs] = useState<TrackableWorkOrder[]>(workOrders);
   const [board, setBoard] = useState<WorkOrderPanelBoard | null>(initialBoard);
+  const [prevInitialBoard, setPrevInitialBoard] = useState<WorkOrderPanelBoard | null>(initialBoard);
+  if (prevInitialBoard !== initialBoard) {
+    setPrevInitialBoard(initialBoard);
+    setBoard(initialBoard);
+  }
   const [selectedPanelCode, setSelectedPanelCode] = useState<string>(() =>
     defaultPanelForBoard(initialBoard, initialPanelCode)
   );
@@ -189,14 +195,14 @@ export function WorkOrderPanelTracker({
     setBusy(true);
     const res = await startPanelTimerAction(activeWorkOrder.id, panelCode, phaseKey);
     setBusy(false);
-    applyActionResult(res);
+    if (applyActionResult(res)) notifyTimerChanged();
   };
 
   const handleStopTimer = async (entryId: string) => {
     setBusy(true);
     const res = await stopPanelTimerAction(activeWorkOrder.id, entryId);
     setBusy(false);
-    applyActionResult(res);
+    if (applyActionResult(res)) notifyTimerChanged();
   };
 
   const handleAddManual = async (
@@ -228,7 +234,7 @@ export function WorkOrderPanelTracker({
     setBusy(true);
     const res = await setPanelCompletedAction(activeWorkOrder.id, panelCode, completed);
     setBusy(false);
-    applyActionResult(res);
+    if (applyActionResult(res)) notifyTimerChanged();
   };
 
   return (

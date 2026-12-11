@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { AppShell } from "@/components/xflow/AppShell";
 import { getOptionalAuth } from "@/server/auth";
+import { hasRole, SCHEDULING_ROLES } from "@/lib/roles";
+import type { RunningPanelTimerInfo } from "@/domains/timebook/types";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,6 +29,7 @@ export default async function RootLayout({
 }>) {
   const auth = await getOptionalAuth();
   let hiddenHrefs: string[] = [];
+  let initialActiveTimer: RunningPanelTimerInfo | null = null;
   if (auth?.organizationId) {
     try {
       const { getOrganizationSettings } = await import("@/server/settings");
@@ -34,6 +37,14 @@ export default async function RootLayout({
       hiddenHrefs = settings.sidebarVisibleItems;
     } catch {
       hiddenHrefs = [];
+    }
+    if (hasRole(auth.role, SCHEDULING_ROLES)) {
+      try {
+        const { getActiveRunningPanelTimer } = await import("@/server/timebook");
+        initialActiveTimer = await getActiveRunningPanelTimer(auth.organizationId, auth.name);
+      } catch {
+        initialActiveTimer = null;
+      }
     }
   }
 
@@ -43,6 +54,7 @@ export default async function RootLayout({
         <AppShell
           user={auth ? { name: auth.name, email: auth.email, role: auth.role } : null}
           hiddenHrefs={hiddenHrefs}
+          initialActiveTimer={initialActiveTimer}
         >
           {children}
         </AppShell>
