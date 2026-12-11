@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check, Clock } from "lucide-react";
+import { Check, Clock, Droplets, Layers, Sparkles } from "lucide-react";
 import {
   getPanelLayout,
   type CarShape,
@@ -563,6 +563,8 @@ export function VehiclePanelDiagram({
   const layout = getPanelLayout(bodyType);
   const panelByCode = new Map(layout.panels.map((p) => [p.code, p]));
   const progressMap = new Map(panels.map((p) => [p.panelCode, p]));
+  const generalPanels = layout.panels.filter((p) => p.general);
+  const bodyPanels = layout.panels.filter((p) => !p.general);
 
   return (
     <div className="flex flex-col gap-4">
@@ -629,9 +631,69 @@ export function VehiclePanelDiagram({
         )}
       </div>
 
+      {/* Serviços gerais da viatura: Lavagem total & Cerâmico final */}
+      {generalPanels.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+            Lavagem &amp; acabamento geral
+          </span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {generalPanels.map((panel) => {
+              const p = progressMap.get(panel.code);
+              const status = p?.status ?? "pending";
+              const isRunning = Boolean(p?.runningEntryId);
+              const isSelected = selectedPanelCode === panel.code;
+              const Icon =
+                panel.code === "full_wash"
+                  ? Droplets
+                  : panel.code === "vinyl_removal"
+                    ? Layers
+                    : Sparkles;
+
+              return (
+                <button
+                  key={panel.code}
+                  type="button"
+                  onClick={() => onSelectPanel(panel.code)}
+                  aria-pressed={isSelected}
+                  className={`flex min-h-[46px] items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition-all cursor-pointer ${
+                    isSelected
+                      ? "border-[#f7d46d] bg-[#d3a548]/15 text-[#f1ede5]"
+                      : status === "completed"
+                        ? "border-[#68a46b]/40 bg-[#68a46b]/12 text-[#f1ede5] hover:border-[#68a46b]/60"
+                        : status === "in_progress"
+                          ? "border-[#d3a548]/40 bg-[#d3a548]/10 text-[#f1ede5] hover:border-[#d3a548]/60"
+                          : "border-white/[0.08] bg-[#15191a] text-[#f1ede5] hover:border-white/20"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Icon className="h-4 w-4 shrink-0 text-[#d3a548]" />
+                    <div className="min-w-0">
+                      <span className="block truncate font-semibold">{panel.label}</span>
+                      {panel.optional && (
+                        <span className="text-[10px] text-[#8a9092]">Opcional (se necessário)</span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-1 font-mono text-[11px]">
+                    {isRunning && <span className="h-2 w-2 rounded-full bg-[#f05a50] animate-pulse" />}
+                    {status === "completed" && <Check className="h-3.5 w-3.5 text-[#68a46b]" />}
+                    {p && p.totalMinutes > 0 ? (
+                      <span className="text-[#f7d46d]">{formatMinutes(p.totalMinutes)}</span>
+                    ) : !isRunning ? (
+                      <Clock className="h-3.5 w-3.5 text-[#8a9092]/70" />
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Lista rápida acessível (útil em mobile e para peças pequenas como espelhos/pilares) */}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-        {layout.panels.map((panel) => {
+        {bodyPanels.map((panel) => {
           const p = progressMap.get(panel.code);
           const status = p?.status ?? "pending";
           const isRunning = Boolean(p?.runningEntryId);

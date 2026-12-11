@@ -28,6 +28,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import type { MyDayData } from "@/server/myday";
 import type { NoteItem } from "@/domains/notes/types";
+import type { WorkshopClockSummary } from "@/domains/timebook/types";
+import { TimeClockWidget } from "@/components/xflow/timebook/TimeClockWidget";
 import {
   countChecklistProgress,
   extractChecklistItems,
@@ -40,6 +42,7 @@ import { saveExternalCalendarEventAction } from "@/app/actions/calendar";
 
 interface MyDayViewProps {
   data: MyDayData;
+  initialClock?: WorkshopClockSummary | null;
 }
 
 const MORNING_ROUTINE_STEPS = [
@@ -50,7 +53,7 @@ const MORNING_ROUTINE_STEPS = [
   { id: "calendar", label: "Rever agenda da oficina do dia", href: "/calendar" },
 ] as const;
 
-export function MyDayView({ data }: MyDayViewProps) {
+export function MyDayView({ data, initialClock = null }: MyDayViewProps) {
   const task = data.activeTask;
   const [notes, setNotes] = useState<NoteItem[]>(data.notes);
   const [calendarEvents, setCalendarEvents] = useState(data.calendarEvents);
@@ -207,6 +210,9 @@ export function MyDayView({ data }: MyDayViewProps) {
           </Badge>
         </div>
       </div>
+
+      {/* Ponto na Oficina (Entrada / Saída) */}
+      {initialClock && <TimeClockWidget initialClock={initialClock} />}
 
       {/* Atalhos Rápidos (muito prático no telemóvel) */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">

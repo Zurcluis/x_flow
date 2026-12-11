@@ -16,6 +16,10 @@ export interface PanelDef {
   code: string;
   label: string;
   side: PanelSide;
+  /** Serviços gerais da viatura (ex.: lavagem total, cerâmico final). */
+  general?: boolean;
+  /** Opcional (ex.: cerâmico no final, só se necessário). */
+  optional?: boolean;
 }
 
 export interface PanelLayout {
@@ -45,6 +49,24 @@ function sidePanels(side: "left" | "right", withRearDoor: boolean): PanelDef[] {
   return panels;
 }
 
+const GENERAL_VEHICLE_PANELS: PanelDef[] = [
+  { code: "full_wash", label: "Lavagem total da viatura", side: "center", general: true },
+  {
+    code: "vinyl_removal",
+    label: "Remoção de vinil",
+    side: "center",
+    general: true,
+    optional: true,
+  },
+  {
+    code: "ceramic_coating",
+    label: "Cerâmico (final)",
+    side: "center",
+    general: true,
+    optional: true,
+  },
+];
+
 function carPanels(shape: CarShape): PanelDef[] {
   const withRearDoor = shape === "sedan" || shape === "hatch";
   const center: PanelDef[] = [
@@ -60,7 +82,12 @@ function carPanels(shape: CarShape): PanelDef[] {
       : { code: "trunk", label: "Tampa da mala", side: "center" },
     { code: "rear_bumper", label: "Para-choques traseiro", side: "center" }
   );
-  return [...center, ...sidePanels("left", withRearDoor), ...sidePanels("right", withRearDoor)];
+  return [
+    ...center,
+    ...sidePanels("left", withRearDoor),
+    ...sidePanels("right", withRearDoor),
+    ...GENERAL_VEHICLE_PANELS,
+  ];
 }
 
 function motorcyclePanels(): PanelDef[] {
@@ -75,11 +102,13 @@ function motorcyclePanels(): PanelDef[] {
     { code: "side_cover_left", label: "Tampa lateral esq.", side: "left" },
     { code: "fairing_right", label: "Carenagem lateral dir.", side: "right" },
     { code: "side_cover_right", label: "Tampa lateral dir.", side: "right" },
+    ...GENERAL_VEHICLE_PANELS,
   ];
 }
 
 const GENERIC_PANELS: PanelDef[] = [
   { code: "full_item", label: "Peça completa", side: "center" },
+  ...GENERAL_VEHICLE_PANELS,
 ];
 
 export function carShapeFor(bodyType: BodyType | string): CarShape | null {

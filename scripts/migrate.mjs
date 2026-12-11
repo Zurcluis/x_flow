@@ -627,6 +627,18 @@ if (!(await hasTable("work_order_panels")) || !(await hasTable("work_order_panel
   console.log("20260828000050 já aplicada.");
 }
 
+// 000051 — Picar o ponto na oficina (workshop_time_clock_entries)
+if (!(await hasTable("workshop_time_clock_entries"))) {
+  const migration51 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000051_workshop_attendance.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration51);
+  console.log("OK: 20260828000051");
+} else {
+  console.log("20260828000051 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

@@ -83,6 +83,7 @@ export interface TrackableWorkOrder {
   workOrderNumber: string;
   serviceTitle: string;
   status: string;
+  estimatedHours: number;
   startTime: string | null;
   endTime: string | null;
   vehicleId: string;
@@ -97,6 +98,25 @@ export interface WorkOrderPanelBoard {
   workOrder: TrackableWorkOrder;
   panels: PanelProgress[];
   /** Hora do servidor, para alinhar o cronómetro no cliente. */
+  serverNow: string;
+}
+
+// ─── Picar o ponto (presença na oficina) ─────────────────────────────────────
+
+export interface WorkshopClockEntry {
+  id: string;
+  personName: string;
+  clockInAt: string;
+  clockOutAt: string | null;
+  minutes: number | null;
+  notes: string | null;
+}
+
+export interface WorkshopClockSummary {
+  openEntry: WorkshopClockEntry | null;
+  todayMinutes: number;
+  weekMinutes: number;
+  recentEntries: WorkshopClockEntry[];
   serverNow: string;
 }
 

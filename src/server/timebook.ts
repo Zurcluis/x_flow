@@ -6,6 +6,19 @@ import {
   type TimeBookEntryRow,
   type TimeBookPanelRow,
 } from "@/domains/timebook/benchmarks";
+import {
+  buildWeeklyForecast,
+  weekMondayKey,
+  type ScheduleAppointmentItem,
+  type WeeklyForecastSummary,
+} from "@/domains/timebook/forecast";
+import {
+  addCivilDays,
+  civilDateFromKey,
+  civilDateKey,
+  todayWorkshopDateKey,
+  workshopIsoFromWallTime,
+} from "@/domains/calendar/datetime";
 import { isPanelCodeForBodyType } from "@/domains/timebook/panels";
 import type {
   PanelPhaseKey,
@@ -14,6 +27,8 @@ import type {
   TrackableWorkOrder,
   VehicleTimeBookModel,
   WorkOrderPanelBoard,
+  WorkshopClockEntry,
+  WorkshopClockSummary,
 } from "@/domains/timebook/types";
 
 type Row = Record<string, unknown>;
@@ -175,6 +190,7 @@ function mapAgendaRow(row: Row): TrackableWorkOrder {
     workOrderNumber: row.work_order_number ? String(row.work_order_number) : "Agenda",
     serviceTitle,
     status: String(row.wo_status ?? row.appointment_status ?? "scheduled"),
+    estimatedHours: Number(row.wo_estimated_hours ?? row.estimated_hours ?? 0),
     startTime: iso(row.start_time),
     endTime: iso(row.end_time),
     vehicleId: String(row.vehicle_id),
@@ -196,6 +212,7 @@ function mapWorkOrderRow(row: Row): TrackableWorkOrder {
     workOrderNumber: String(row.work_order_number ?? ""),
     serviceTitle: String(row.service_title ?? ""),
     status: String(row.status ?? ""),
+    estimatedHours: Number(row.estimated_hours ?? 0),
     startTime: null,
     endTime: null,
     vehicleId: String(row.vehicle_id),
@@ -219,17 +236,17 @@ export async function listTrackableWorkOrders(
   const [{ rows: agendaRows }, { rows: woRows }] = await Promise.all([
     db.query<Row>(
       `SELECT a.id AS appointment_id, a.status AS appointment_status,
-              a.start_time, a.end_time, a.notes, a.vehicle_id,
+              a.start_time, a.end_time, a.estimated_hours, a.notes, a.vehicle_id,
               v.make, v.model, v.generation_year, v.body_type, v.plate_display,
               qo.name AS quote_option_title,
               wo.id AS wo_id, wo.work_order_number, wo.service_title AS wo_service_title,
-              wo.status AS wo_status
+              wo.status AS wo_status, wo.estimated_hours AS wo_estimated_hours
        FROM appointments a
        JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
        LEFT JOIN quotes q ON q.id = a.quote_id AND q.organization_id = a.organization_id
        LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
        LEFT JOIN LATERAL (
-         SELECT w.id, w.work_order_number, w.service_title, w.status
+         SELECT w.id, w.work_order_number, w.service_title, w.status, w.estimated_hours
          FROM work_orders w
          WHERE w.organization_id = a.organization_id
            AND w.vehicle_id = a.vehicle_id
@@ -252,7 +269,7 @@ export async function listTrackableWorkOrders(
       [organizationId, ACTIVE_APPT_STATUSES, ACTIVE_WO_STATUSES]
     ),
     db.query<Row>(
-      `SELECT w.id, w.work_order_number, w.service_title, w.status, w.vehicle_id,
+      `SELECT w.id, w.work_order_number, w.service_title, w.status, w.estimated_hours, w.vehicle_id,
               v.make, v.model, v.generation_year, v.body_type, v.plate_display
        FROM work_orders w
        JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
@@ -364,17 +381,17 @@ export async function getWorkOrderPanelBoard(
   if (ref.kind === "appt") {
     const { rows } = await db.query<Row>(
       `SELECT a.id AS appointment_id, a.status AS appointment_status,
-              a.start_time, a.end_time, a.notes, a.vehicle_id,
+              a.start_time, a.end_time, a.estimated_hours, a.notes, a.vehicle_id,
               v.make, v.model, v.generation_year, v.body_type, v.plate_display,
               qo.name AS quote_option_title,
               wo.id AS wo_id, wo.work_order_number, wo.service_title AS wo_service_title,
-              wo.status AS wo_status, NOW() AS server_now
+              wo.status AS wo_status, wo.estimated_hours AS wo_estimated_hours, NOW() AS server_now
        FROM appointments a
        JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
        LEFT JOIN quotes q ON q.id = a.quote_id AND q.organization_id = a.organization_id
        LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
        LEFT JOIN LATERAL (
-         SELECT w.id, w.work_order_number, w.service_title, w.status
+         SELECT w.id, w.work_order_number, w.service_title, w.status, w.estimated_hours
          FROM work_orders w
          WHERE w.organization_id = a.organization_id
            AND w.vehicle_id = a.vehicle_id
@@ -400,7 +417,7 @@ export async function getWorkOrderPanelBoard(
   }
 
   const { rows: orders } = await db.query<Row>(
-    `SELECT w.id, w.work_order_number, w.service_title, w.status, w.vehicle_id,
+    `SELECT w.id, w.work_order_number, w.service_title, w.status, w.estimated_hours, w.vehicle_id,
             v.make, v.model, v.generation_year, v.body_type, v.plate_display, NOW() AS server_now
      FROM work_orders w
      JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
@@ -415,6 +432,203 @@ export async function getWorkOrderPanelBoard(
     panels,
     serverNow: iso(orders[0].server_now) ?? new Date().toISOString(),
   };
+}
+
+// ─── Capacidade semanal (Agenda) ─────────────────────────────────────────────
+
+export async function getWeeklyForecastForTimeBook(
+  organizationId: string,
+  referenceDateKey?: string
+): Promise<WeeklyForecastSummary> {
+  assertUuid(organizationId, "Organização");
+  const baseKey =
+    referenceDateKey && /^\d{4}-\d{2}-\d{2}$/.test(referenceDateKey)
+      ? referenceDateKey
+      : todayWorkshopDateKey();
+  const mondayKey = weekMondayKey(baseKey);
+  const nextMondayKey = civilDateKey(addCivilDays(civilDateFromKey(mondayKey), 7));
+
+  const startIso = workshopIsoFromWallTime(mondayKey, "00:00") ?? `${mondayKey}T00:00:00Z`;
+  const endIso = workshopIsoFromWallTime(nextMondayKey, "00:00") ?? `${nextMondayKey}T00:00:00Z`;
+
+  const { rows } = await getDb().query<Row>(
+    `SELECT a.id, a.status, a.start_time, a.end_time, a.estimated_hours, a.notes,
+            v.make, v.model, qo.name AS quote_option_title
+     FROM appointments a
+     LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.organization_id = a.organization_id
+     LEFT JOIN quotes q ON q.id = a.quote_id AND q.organization_id = a.organization_id
+     LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
+     WHERE a.organization_id = $1
+       AND a.status NOT IN ('cancelled', 'no_show')
+       AND a.end_time > $2
+       AND a.start_time < $3
+     ORDER BY a.start_time ASC`,
+    [organizationId, startIso, endIso]
+  );
+
+  const items: ScheduleAppointmentItem[] = rows.map((row) => {
+    const vehicleLabel =
+      row.make && row.model ? `${String(row.make)} ${String(row.model)}` : null;
+    const service = extractServiceTitle(row.notes, row.quote_option_title);
+    const label = vehicleLabel ? `${vehicleLabel} — ${service}` : service;
+    return {
+      id: String(row.id),
+      label,
+      status: String(row.status ?? "scheduled"),
+      startTime: iso(row.start_time) ?? startIso,
+      endTime: iso(row.end_time) ?? endIso,
+      estimatedHours: Number(row.estimated_hours ?? 0),
+    };
+  });
+
+  return buildWeeklyForecast(mondayKey, items);
+}
+
+// ─── Picar o ponto (presença na oficina) ─────────────────────────────────────
+
+function mapClockEntry(row: Row): WorkshopClockEntry {
+  return {
+    id: String(row.id),
+    personName: String(row.person_name ?? ""),
+    clockInAt: iso(row.clock_in_at) ?? new Date().toISOString(),
+    clockOutAt: iso(row.clock_out_at),
+    minutes: row.minutes === null || row.minutes === undefined ? null : Number(row.minutes),
+    notes: (row.notes as string | null) ?? null,
+  };
+}
+
+export async function getWorkshopClockSummary(
+  organizationId: string,
+  profileId: string
+): Promise<WorkshopClockSummary> {
+  assertUuid(organizationId, "Organização");
+  assertUuid(profileId, "Perfil");
+
+  const todayKey = todayWorkshopDateKey();
+  const mondayKey = weekMondayKey(todayKey);
+  const todayStartIso = workshopIsoFromWallTime(todayKey, "00:00") ?? `${todayKey}T00:00:00Z`;
+  const weekStartIso = workshopIsoFromWallTime(mondayKey, "00:00") ?? `${mondayKey}T00:00:00Z`;
+
+  const db = getDb();
+  const [{ rows: recentRows }, { rows: totalsRows }] = await Promise.all([
+    db.query<Row>(
+      `SELECT id, person_name, clock_in_at, clock_out_at, minutes, notes, NOW() AS server_now
+       FROM workshop_time_clock_entries
+       WHERE organization_id = $1 AND profile_id = $2
+       ORDER BY clock_in_at DESC
+       LIMIT 10`,
+      [organizationId, profileId]
+    ),
+    db.query<Row>(
+      `SELECT
+         COALESCE(SUM(minutes) FILTER (WHERE clock_in_at >= $3 AND minutes IS NOT NULL), 0) AS today_minutes,
+         COALESCE(SUM(minutes) FILTER (WHERE clock_in_at >= $4 AND minutes IS NOT NULL), 0) AS week_minutes,
+         NOW() AS server_now
+       FROM workshop_time_clock_entries
+       WHERE organization_id = $1 AND profile_id = $2`,
+      [organizationId, profileId, todayStartIso, weekStartIso]
+    ),
+  ]);
+
+  const recentEntries = recentRows.map(mapClockEntry);
+  const openEntry = recentEntries.find((entry) => entry.clockOutAt === null) ?? null;
+
+  return {
+    openEntry,
+    todayMinutes: Math.round(Number(totalsRows[0]?.today_minutes ?? 0) * 100) / 100,
+    weekMinutes: Math.round(Number(totalsRows[0]?.week_minutes ?? 0) * 100) / 100,
+    recentEntries,
+    serverNow:
+      iso(recentRows[0]?.server_now ?? totalsRows[0]?.server_now) ?? new Date().toISOString(),
+  };
+}
+
+export async function clockInWorkshop(
+  organizationId: string,
+  profileId: string,
+  personName: string,
+  notes?: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(profileId, "Perfil");
+    const name = cleanName(personName);
+    const note = notes?.trim().slice(0, 300) || null;
+    await withTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO workshop_time_clock_entries
+           (organization_id, profile_id, person_name, clock_in_at, notes)
+         VALUES ($1, $2, $3, NOW(), $4)`,
+        [organizationId, profileId, name, note]
+      );
+    });
+    return { ok: true };
+  } catch (e) {
+    if (e && typeof e === "object" && "code" in e && (e as { code?: string }).code === "23505") {
+      return { ok: false, error: "Já picaste a entrada. Pica a saída primeiro." };
+    }
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao picar entrada." };
+  }
+}
+
+export async function clockOutWorkshop(
+  organizationId: string,
+  profileId: string,
+  notes?: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(profileId, "Perfil");
+    const note = notes?.trim().slice(0, 300) || null;
+    await withTransaction(async (client) => {
+      const { rows } = await client.query<Row>(
+        `SELECT id
+         FROM workshop_time_clock_entries
+         WHERE organization_id = $1 AND profile_id = $2 AND clock_out_at IS NULL
+         FOR UPDATE`,
+        [organizationId, profileId]
+      );
+      if (rows.length === 0) {
+        throw new Error("Não tens nenhuma entrada em aberto para picar saída.");
+      }
+      await client.query(
+        `UPDATE workshop_time_clock_entries
+         SET clock_out_at = NOW(),
+             minutes = LEAST(GREATEST(ROUND((EXTRACT(EPOCH FROM (NOW() - clock_in_at)) / 60)::numeric, 2), 0), 1440),
+             notes = COALESCE($3, notes),
+             updated_at = NOW()
+         WHERE id = $1 AND organization_id = $2`,
+        [String(rows[0].id), organizationId, note]
+      );
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao picar saída." };
+  }
+}
+
+export async function deleteWorkshopClockEntry(
+  organizationId: string,
+  profileId: string,
+  entryId: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(profileId, "Perfil");
+    assertUuid(entryId, "Registo");
+    await withTransaction(async (client) => {
+      const { rows } = await client.query<Row>(
+        `DELETE FROM workshop_time_clock_entries
+         WHERE id = $1 AND organization_id = $2 AND profile_id = $3
+         RETURNING id`,
+        [entryId, organizationId, profileId]
+      );
+      if (rows.length === 0) throw new Error("Registo de ponto não encontrado.");
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao apagar registo." };
+  }
 }
 
 // ─── Mutações ────────────────────────────────────────────────────────────────

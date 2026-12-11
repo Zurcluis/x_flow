@@ -5,13 +5,22 @@ import { requireAuth, type AuthContext } from "@/server/auth";
 import { hasRole, SCHEDULING_ROLES } from "@/lib/roles";
 import {
   addManualPanelTime,
+  clockInWorkshop,
+  clockOutWorkshop,
   deletePanelTimeEntry,
+  deleteWorkshopClockEntry,
+  getWeeklyForecastForTimeBook,
   getWorkOrderPanelBoard,
+  getWorkshopClockSummary,
   setPanelCompleted,
   startPanelTimer,
   stopPanelTimer,
 } from "@/server/timebook";
-import type { WorkOrderPanelBoard } from "@/domains/timebook/types";
+import type { WeeklyForecastSummary } from "@/domains/timebook/forecast";
+import type {
+  WorkOrderPanelBoard,
+  WorkshopClockSummary,
+} from "@/domains/timebook/types";
 
 type ActionResult = { ok: boolean; error?: string; board?: WorkOrderPanelBoard | null };
 
@@ -147,4 +156,63 @@ export async function setPanelCompletedAction(
     auth.name
   );
   return finish(auth, workOrderId, result);
+}
+
+export async function getWeeklyForecastAction(
+  weekStartKey: string
+): Promise<{ ok: boolean; forecast?: WeeklyForecastSummary; error?: string }> {
+  try {
+    const auth = await authorize();
+    const forecast = await getWeeklyForecastForTimeBook(auth.organizationId, weekStartKey);
+    return { ok: true, forecast };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao carregar a semana." };
+  }
+}
+
+type ClockActionResult = { ok: boolean; clock?: WorkshopClockSummary; error?: string };
+
+export async function clockInAction(notes?: string): Promise<ClockActionResult> {
+  let auth: AuthContext;
+  try {
+    auth = await authorize();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
+  }
+  const res = await clockInWorkshop(auth.organizationId, auth.profileId, auth.name, notes);
+  if (!res.ok) return res;
+  revalidatePath("/time-book");
+  revalidatePath("/my-day");
+  const clock = await getWorkshopClockSummary(auth.organizationId, auth.profileId);
+  return { ok: true, clock };
+}
+
+export async function clockOutAction(notes?: string): Promise<ClockActionResult> {
+  let auth: AuthContext;
+  try {
+    auth = await authorize();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
+  }
+  const res = await clockOutWorkshop(auth.organizationId, auth.profileId, notes);
+  if (!res.ok) return res;
+  revalidatePath("/time-book");
+  revalidatePath("/my-day");
+  const clock = await getWorkshopClockSummary(auth.organizationId, auth.profileId);
+  return { ok: true, clock };
+}
+
+export async function deleteClockEntryAction(entryId: string): Promise<ClockActionResult> {
+  let auth: AuthContext;
+  try {
+    auth = await authorize();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
+  }
+  const res = await deleteWorkshopClockEntry(auth.organizationId, auth.profileId, entryId);
+  if (!res.ok) return res;
+  revalidatePath("/time-book");
+  revalidatePath("/my-day");
+  const clock = await getWorkshopClockSummary(auth.organizationId, auth.profileId);
+  return { ok: true, clock };
 }

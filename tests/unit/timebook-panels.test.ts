@@ -33,10 +33,22 @@ describe("timebook panel catalog", () => {
     expect(layout.panels.map((p) => p.code)).toContain("fuel_tank");
   });
 
-  it("falls back to a single item for objects", () => {
+  it("falls back to a single item plus general services for objects", () => {
     const layout = getPanelLayout("helmet");
     expect(layout.kind).toBe("generic");
-    expect(layout.panels).toHaveLength(1);
+    expect(layout.panels.map((p) => p.code)).toEqual([
+      "full_item",
+      "full_wash",
+      "vinyl_removal",
+      "ceramic_coating",
+    ]);
+  });
+
+  it("includes full wash, optional vinyl removal and ceramic coating on vehicles", () => {
+    const layout = getPanelLayout("coupe");
+    expect(layout.panels.some((p) => p.code === "full_wash" && !p.optional)).toBe(true);
+    expect(layout.panels.some((p) => p.code === "vinyl_removal" && p.optional)).toBe(true);
+    expect(layout.panels.some((p) => p.code === "ceramic_coating" && p.optional)).toBe(true);
   });
 
   it("validates panel codes per body type and exposes labels", () => {

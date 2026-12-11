@@ -12,10 +12,12 @@ import {
   Search,
   Wrench,
   BookOpen,
+  CalendarClock,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { BODY_TYPE_LABELS, type BodyType } from "@/domains/vehicles/types";
+import type { WeeklyForecastSummary } from "@/domains/timebook/forecast";
 import type {
   BenchmarkConfidence,
   PanelTimeBenchmark,
@@ -23,9 +25,12 @@ import type {
   TrackableWorkOrder,
   VehicleTimeBookModel,
   WorkOrderPanelBoard,
+  WorkshopClockSummary,
 } from "@/domains/timebook/types";
 import { WorkOrderPanelTracker } from "@/components/xflow/timebook/WorkOrderPanelTracker";
-import { formatDate, formatMinutes } from "@/components/xflow/timebook/format";
+import { WeeklyForecastView } from "@/components/xflow/timebook/WeeklyForecastView";
+import { TimeClockWidget } from "@/components/xflow/timebook/TimeClockWidget";
+import { formatDate, formatMinutes, replaceUrlParams } from "@/components/xflow/timebook/format";
 
 const PRIMARY_LINK_CLASS =
   "inline-flex h-9 items-center justify-center gap-2 rounded-sm border border-[#e7c77c]/30 bg-gradient-to-r from-[#d3a548] to-[#a77c2e] px-3 text-xs font-semibold text-[#050606] shadow-[0_4px_20px_rgba(211,165,72,0.25)] transition-all duration-150 hover:brightness-110 active:scale-[0.98]";
@@ -168,18 +173,44 @@ export function TimeBookView({
   canUseConfigurator,
   workOrders = [],
   initialBoard = null,
+  initialForecast = null,
+  initialClock = null,
+  initialTab,
+  initialPanelCode,
+  initialModelId,
+  initialServiceFilter,
 }: {
   initialModels: VehicleTimeBookModel[];
   canUseConfigurator: boolean;
   workOrders?: TrackableWorkOrder[];
   initialBoard?: WorkOrderPanelBoard | null;
+  initialForecast?: WeeklyForecastSummary | null;
+  initialClock?: WorkshopClockSummary | null;
+  initialTab?: "tracker" | "forecast" | "library";
+  initialPanelCode?: string;
+  initialModelId?: string;
+  initialServiceFilter?: string;
 }) {
-  const [activeTab, setActiveTab] = useState<"tracker" | "library">(() =>
-    workOrders.length > 0 || initialModels.length === 0 ? "tracker" : "library"
+  const [activeTab, setActiveTab] = useState<"tracker" | "forecast" | "library">(() =>
+    initialTab ?? (workOrders.length > 0 || initialModels.length === 0 ? "tracker" : "library")
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [serviceFilter, setServiceFilter] = useState<"Todos" | TimeBookServiceType>("Todos");
-  const [selectedModelId, setSelectedModelId] = useState<string>(initialModels[0]?.id ?? "");
+  const [serviceFilter, setServiceFilter] = useState<"Todos" | TimeBookServiceType>(() =>
+    SERVICE_FILTERS.includes(initialServiceFilter as "Todos" | TimeBookServiceType)
+      ? (initialServiceFilter as "Todos" | TimeBookServiceType)
+      : "Todos"
+  );
+  const [selectedModelId, setSelectedModelId] = useState<string>(
+    () =>
+      (initialModelId && initialModels.some((m) => m.id === initialModelId)
+        ? initialModelId
+        : initialModels[0]?.id) ?? ""
+  );
+
+  const selectTab = (tab: "tracker" | "forecast" | "library") => {
+    setActiveTab(tab);
+    replaceUrlParams({ tab });
+  };
 
   const filteredModels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -222,7 +253,10 @@ export function TimeBookView({
         )}
       </div>
 
-      {/* Navegação principal: Registo por Peça vs Biblioteca */}
+      {/* Picar o ponto (presença na oficina) */}
+      {initialClock && <TimeClockWidget initialClock={initialClock} />}
+
+      {/* Navegação principal: Registo por Peça vs Previsão vs Biblioteca */}
       <div
         className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-3"
         role="tablist"
@@ -232,7 +266,7 @@ export function TimeBookView({
           type="button"
           role="tab"
           aria-selected={activeTab === "tracker"}
-          onClick={() => setActiveTab("tracker")}
+          onClick={() => selectTab("tracker")}
           className={`inline-flex h-9 items-center gap-2 rounded-sm px-4 text-xs font-semibold transition-all cursor-pointer ${
             activeTab === "tracker"
               ? "bg-[#d3a548] text-[#050606] shadow-md"
@@ -253,8 +287,32 @@ export function TimeBookView({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "forecast"}
+          onClick={() => selectTab("forecast")}
+          className={`inline-flex h-9 items-center gap-2 rounded-sm px-4 text-xs font-semibold transition-all cursor-pointer ${
+            activeTab === "forecast"
+              ? "bg-[#d3a548] text-[#050606] shadow-md"
+              : "border border-white/[0.08] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
+          }`}
+        >
+          <CalendarClock className="h-3.5 w-3.5" />
+          <span>Previsão & Urgências</span>
+          {initialForecast && (
+            <span
+              className={`rounded-xs px-1.5 py-0.5 font-mono text-[10px] ${
+                activeTab === "forecast" ? "bg-[#050606]/15 text-[#050606]" : "bg-white/[0.06]"
+              }`}
+            >
+              {initialForecast.remainingFreeFromNowHours}h livres
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "library"}
-          onClick={() => setActiveTab("library")}
+          onClick={() => selectTab("library")}
           className={`inline-flex h-9 items-center gap-2 rounded-sm px-4 text-xs font-semibold transition-all cursor-pointer ${
             activeTab === "library"
               ? "bg-[#d3a548] text-[#050606] shadow-md"
@@ -274,7 +332,17 @@ export function TimeBookView({
       </div>
 
       {activeTab === "tracker" ? (
-        <WorkOrderPanelTracker workOrders={workOrders} initialBoard={initialBoard} />
+        <WorkOrderPanelTracker
+          workOrders={workOrders}
+          initialBoard={initialBoard}
+          benchmarkModels={initialModels}
+          initialPanelCode={initialPanelCode}
+        />
+      ) : activeTab === "forecast" && initialForecast ? (
+        <WeeklyForecastView
+          initialForecast={initialForecast}
+          benchmarkModels={initialModels}
+        />
       ) : (
         <>
           {/* Methodological transparency */}
@@ -326,7 +394,10 @@ export function TimeBookView({
                     <button
                       key={filter}
                       type="button"
-                      onClick={() => setServiceFilter(filter)}
+                      onClick={() => {
+                        setServiceFilter(filter);
+                        replaceUrlParams({ service: filter === "Todos" ? null : filter });
+                      }}
                       className={`h-8 rounded-sm px-3 text-xs font-medium transition-colors cursor-pointer ${
                         serviceFilter === filter
                           ? "bg-[#d3a548]/20 text-[#f7d46d] border border-[#d3a548]/40"
@@ -358,7 +429,10 @@ export function TimeBookView({
                         <button
                           key={model.id}
                           type="button"
-                          onClick={() => setSelectedModelId(model.id)}
+                          onClick={() => {
+                            setSelectedModelId(model.id);
+                            replaceUrlParams({ model: model.id });
+                          }}
                           aria-pressed={activeModelId === model.id}
                           className={`flex items-center gap-2 whitespace-nowrap rounded-md px-4 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
                             activeModelId === model.id
