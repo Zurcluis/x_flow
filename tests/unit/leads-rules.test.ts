@@ -102,33 +102,36 @@ describe("leads/rules", () => {
     expect(verifyMetaWebhookSignature(body, sig, "")).toBe(false);
   });
 
-  it("gera link WhatsApp em pt-PT pedindo cor/acabamento e fotos quando não respondido", () => {
+  it("gera link WhatsApp em pt-PT formal, sem nome, com saudação pela hora e pedido de cor/fotos", () => {
     const url = buildWhatsAppLeadReplyUrl({
       phone: "910000000",
       contactName: "Tiago Silva",
       vehicleText: "Porsche Macan 2016",
       serviceRequested: "car_wrap",
+      now: new Date("2026-12-11T10:30:00.000Z"),
     });
 
     expect(url).toContain("https://wa.me/351910000000?text=");
     const decoded = decodeURIComponent((url ?? "").split("?text=")[1]);
-    expect(decoded).toContain("Olá Tiago,");
+    expect(decoded).toContain("Olá, bom dia, daqui é a equipa da X-Motion em Barcelos.");
+    expect(decoded).not.toContain("Tiago");
     expect(decoded).toContain("Car Wrap");
-    expect(decoded).toContain("Porsche Macan 2016");
-    expect(decoded).toContain("que cor ou acabamento procuras");
+    expect(decoded).toContain("para o seu Porsche Macan 2016");
+    expect(decoded).toContain("que cor ou acabamento procura");
     expect(decoded).toContain("fotos da viatura");
     expect(decoded.toLowerCase()).not.toContain("atelier");
 
     const urlWithColor = buildWhatsAppLeadReplyUrl({
       phone: "910000000",
       contactName: "Gonçalo",
-      vehicleText: "BMW Ix3 2023",
-      serviceRequested: "ppf",
-      qualificationAnswers: { cor_acabamento: "Transparente" },
+      vehicleText: "smart fortwo",
+      serviceRequested: "details",
+      qualificationAnswers: { cor_acabamento: "preto" },
+      now: new Date("2026-12-11T15:00:00.000Z"),
     });
     const decodedWithColor = decodeURIComponent((urlWithColor ?? "").split("?text=")[1]);
     expect(decodedWithColor).toBe(
-      "Olá Gonçalo, daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre PPF para o teu BMW Ix3 2023. Para prepararmos um orçamento em Transparente, tens 2 minutos para falarmos ou enviar umas fotos da viatura?"
+      "Olá, boa tarde, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre Detalhes & Óticas para o seu smart fortwo. Para prepararmos um orçamento em preto, pode enviar umas fotos da viatura?"
     );
   });
 
@@ -181,6 +184,6 @@ describe("leads/rules", () => {
       vehicleText: "Porsche Macan 2016",
       serviceRequested: "car_wrap",
     });
-    expect(withoutColor.body).toContain("que cor ou acabamento procuras");
+    expect(withoutColor.body).toContain("que cor ou acabamento procura");
   });
 });

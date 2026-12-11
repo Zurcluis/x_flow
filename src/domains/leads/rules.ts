@@ -344,28 +344,40 @@ function extractColorFinishAnswer(
   return undefined;
 }
 
+export function getLisbonTimeGreeting(now: Date = new Date()): "Olá, bom dia" | "Olá, boa tarde" | "Olá, boa noite" {
+  const hourStr = new Intl.DateTimeFormat("pt-PT", {
+    timeZone: "Europe/Lisbon",
+    hour: "2-digit",
+    hour12: false,
+  }).format(now);
+  const hour = Number.parseInt(hourStr, 10);
+  if (Number.isFinite(hour) && hour >= 5 && hour < 12) return "Olá, bom dia";
+  if (Number.isFinite(hour) && hour >= 12 && hour < 20) return "Olá, boa tarde";
+  return "Olá, boa noite";
+}
+
 export function buildWhatsAppLeadReplyMessage(input: {
   contactName: string;
   vehicleText?: string | null;
   serviceRequested?: string | null;
   urgencyWindow?: LeadUrgencyWindow;
   qualificationAnswers?: Record<string, string | string[]> | null;
+  now?: Date;
 }): string {
-  const firstName = input.contactName.trim().split(/\s+/)[0] || "";
-  const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
+  const greeting = getLisbonTimeGreeting(input.now);
   const serviceLabel =
     LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
     input.serviceRequested ??
     "proteção e personalização";
   const vehiclePart = input.vehicleText?.trim()
-    ? ` para o teu ${input.vehicleText.trim()}`
+    ? ` para o seu ${input.vehicleText.trim()}`
     : "";
   const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
   const askPart = colorFinish
-    ? `Para prepararmos um orçamento em ${colorFinish}, tens 2 minutos para falarmos ou enviar umas fotos da viatura?`
-    : "Para prepararmos um orçamento, tens 2 minutos para nos dizeres que cor ou acabamento procuras e enviar umas fotos da viatura?";
+    ? `Para prepararmos um orçamento em ${colorFinish}, pode enviar umas fotos da viatura?`
+    : "Para prepararmos um orçamento, pode indicar-nos que cor ou acabamento procura e enviar umas fotos da viatura?";
 
-  return `${greeting} daqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}. ${askPart}`;
+  return `${greeting}, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre ${serviceLabel}${vehiclePart}. ${askPart}`;
 }
 
 export function buildWhatsAppLeadReplyUrl(input: {
@@ -376,6 +388,7 @@ export function buildWhatsAppLeadReplyUrl(input: {
   urgencyWindow?: LeadUrgencyWindow;
   qualificationAnswers?: Record<string, string | string[]> | null;
   customMessage?: string | null;
+  now?: Date;
 }): string | null {
   const digits = formatWhatsAppDigits(input.phone);
   if (!digits) return null;
@@ -388,6 +401,7 @@ export function buildWhatsAppLeadReplyUrl(input: {
       serviceRequested: input.serviceRequested,
       urgencyWindow: input.urgencyWindow,
       qualificationAnswers: input.qualificationAnswers,
+      now: input.now,
     });
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
@@ -419,15 +433,15 @@ export function buildEmailLeadReply(input: {
   vehicleText?: string | null;
   serviceRequested?: string | null;
   qualificationAnswers?: Record<string, string | string[]> | null;
+  now?: Date;
 }): { subject: string; body: string; mailtoUrl: string | null; gmailUrl: string | null } {
-  const firstName = input.contactName.trim().split(/\s+/)[0] || "";
-  const greeting = firstName && !firstName.includes("@") ? `Olá ${firstName},` : "Olá,";
+  const greeting = `${getLisbonTimeGreeting(input.now)},`;
   const serviceLabel =
     LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
     input.serviceRequested ??
     "proteção e personalização";
   const vehicleClean = input.vehicleText?.trim() || "";
-  const vehiclePart = vehicleClean ? ` para o teu ${vehicleClean}` : "";
+  const vehiclePart = vehicleClean ? ` para o seu ${vehicleClean}` : "";
   const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
 
   const subject = [
@@ -439,10 +453,10 @@ export function buildEmailLeadReply(input: {
     .join(" ");
 
   const askLine = colorFinish
-    ? `Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso em ${colorFinish}, podes responder a este email com algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?`
-    : "Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso, podes responder a este email a indicar que cor ou acabamento procuras e enviar algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?";
+    ? `Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso em ${colorFinish}, pode responder a este email com algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?`
+    : "Tentámos contactar por WhatsApp, mas deixamos aqui também o nosso contacto direto. Para prepararmos um orçamento rigoroso, pode responder a este email a indicar que cor ou acabamento procura e enviar algumas fotos da viatura (ou contactar-nos pelo +351 937 360 653)?";
 
-  const body = `${greeting}\n\nDaqui é a equipa da X-Motion em Barcelos. Recebemos o teu pedido sobre ${serviceLabel}${vehiclePart}.\n\n${askLine}\n\nCom os melhores cumprimentos,\nEquipa X-Motion · Barcelos`;
+  const body = `${greeting}\n\nDaqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre ${serviceLabel}${vehiclePart}.\n\n${askLine}\n\nCom os melhores cumprimentos,\nEquipa X-Motion · Barcelos`;
 
   const cleanEmail = normalizeEmailValue(input.email);
   const mailtoUrl = cleanEmail
