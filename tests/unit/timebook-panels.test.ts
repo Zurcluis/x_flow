@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import {
+  getPanelLayout,
+  isPanelCodeForBodyType,
+  panelLabel,
+} from "@/domains/timebook/panels";
+
+describe("timebook panel catalog", () => {
+  it("uses a car layout with rear doors for sedans", () => {
+    const layout = getPanelLayout("sedan");
+    expect(layout.kind).toBe("car");
+    expect(layout.carShape).toBe("sedan");
+    const codes = layout.panels.map((panel) => panel.code);
+    expect(codes).toContain("door_rear_left");
+    expect(codes).toContain("trunk");
+    expect(codes).toContain("roof");
+  });
+
+  it("uses two-door layout for coupés (e.g. Mustang)", () => {
+    const codes = getPanelLayout("coupe").panels.map((panel) => panel.code);
+    expect(codes).toContain("door_front_right");
+    expect(codes).not.toContain("door_rear_right");
+  });
+
+  it("uses tailgate for SUVs and no roof for cabrios", () => {
+    expect(getPanelLayout("suv").panels.map((p) => p.code)).toContain("tailgate");
+    expect(getPanelLayout("cabrio").panels.map((p) => p.code)).not.toContain("roof");
+  });
+
+  it("uses a motorcycle layout", () => {
+    const layout = getPanelLayout("motorcycle");
+    expect(layout.kind).toBe("motorcycle");
+    expect(layout.panels.map((p) => p.code)).toContain("fuel_tank");
+  });
+
+  it("falls back to a single item for objects", () => {
+    const layout = getPanelLayout("helmet");
+    expect(layout.kind).toBe("generic");
+    expect(layout.panels).toHaveLength(1);
+  });
+
+  it("validates panel codes per body type and exposes labels", () => {
+    expect(isPanelCodeForBodyType("coupe", "hood")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "door_rear_left")).toBe(false);
+    expect(isPanelCodeForBodyType("motorcycle", "hood")).toBe(false);
+    expect(panelLabel("mirror_left")).toBe("Espelho esq.");
+    expect(panelLabel("unknown_code")).toBe("unknown_code");
+  });
+});

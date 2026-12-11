@@ -1,10 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTimeBookModels,
+  classifyService,
   confidence,
+  derivePanelStatus,
   median,
+  timerMinutes,
   type TimeBookEntryRow,
+  type TimeBookPanelRow,
 } from "@/domains/timebook/benchmarks";
+
+function panelRow(overrides: Partial<TimeBookPanelRow> = {}): TimeBookPanelRow {
+  return {
+    make: "Ford",
+    model: "Mustang",
+    generationYear: 2020,
+    bodyType: "coupe",
+    serviceTitle: "Wrap Completo",
+    vehicleId: "veh-m",
+    workOrderId: "wo-m1",
+    estimatedHours: 35,
+    panelCode: "hood",
+    minutes: 90,
+    recordedAt: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
 
 function row(overrides: Partial<TimeBookEntryRow> = {}): TimeBookEntryRow {
   return {
@@ -119,6 +140,82 @@ describe("timebook benchmarks", () => {
 
     expect(models).toHaveLength(2);
     expect(models.map((m) => m.generationYear).sort()).toEqual([2023, 2024]);
+  });
+
+  it("counts each completed work order as a sample, even for the same vehicle", () => {
+    const models = buildTimeBookModels([
+      row({ workOrderId: "wo-1", vehicleId: "veh-1", hoursSpent: 4 }),
+      row({ workOrderId: "wo-2", vehicleId: "veh-1", hoursSpent: 6 }),
+    ]);
+    expect(models[0].totalSamples).toBe(2);
+    expect(models[0].totalMedianHours).toBe(5);
+  });
+
+  it("classifies services without mixing Wrap, PPF and Color PPF", () => {
+    expect(classifyService("Wrap Completo — 3M")).toBe("Wrap");
+    expect(classifyService("Full PPF")).toBe("PPF");
+    expect(classifyService("Color PPF Satin Black")).toBe("Color PPF");
+    expect(classifyService("Chrome Delete")).toBe("Outro");
+  });
+
+  it("builds per-part benchmarks from completed panels with last sample date", () => {
+    const models = buildTimeBookModels(
+      [],
+      [
+        panelRow({ workOrderId: "wo-m1", panelCode: "hood", minutes: 60 }),
+        panelRow({ workOrderId: "wo-m1", panelCode: "hood", minutes: 30 }),
+        panelRow({
+          workOrderId: "wo-m2",
+          vehicleId: "veh-m2",
+          panelCode: "hood",
+          minutes: 120,
+          recordedAt: "2026-12-05T10:00:00.000Z",
+        }),
+        panelRow({ workOrderId: "wo-m1", panelCode: "roof", minutes: 75 }),
+      ]
+    );
+
+    expect(models).toHaveLength(1);
+    const hood = models[0].parts?.find((part) => part.panelCode === "hood");
+    expect(hood?.panelName).toBe("Capô");
+    expect(hood?.sampleCount).toBe(2);
+    expect(hood?.medianMinutes).toBe(105);
+    expect(hood?.minMinutes).toBe(90);
+    expect(hood?.maxMinutes).toBe(120);
+    expect(models[0].totalSamples).toBe(2);
+    expect(models[0].panels).toHaveLength(0);
+    expect(models[0].lastSampleAt).toBe("2026-12-05T10:00:00.000Z");
+  });
+
+  it("derives panel status from entries and completion", () => {
+    const closed = {
+      id: "e1",
+      panelCode: "hood",
+      source: "manual" as const,
+      startedAt: null,
+      endedAt: null,
+      minutes: 45,
+    };
+    const running = {
+      id: "e2",
+      panelCode: "hood",
+      source: "timer" as const,
+      startedAt: "2026-12-10T10:00:00.000Z",
+      endedAt: null,
+      minutes: null,
+    };
+    expect(derivePanelStatus([], false).status).toBe("pending");
+    expect(derivePanelStatus([closed], false)).toMatchObject({
+      status: "in_progress",
+      totalMinutes: 45,
+    });
+    expect(derivePanelStatus([running], false).running?.id).toBe("e2");
+    expect(derivePanelStatus([closed, running], true).status).toBe("completed");
+  });
+
+  it("computes timer minutes and discards very short timers", () => {
+    expect(timerMinutes("2026-12-10T10:00:00.000Z", "2026-12-10T11:30:00.000Z")).toBe(90);
+    expect(timerMinutes("2026-12-10T10:00:00.000Z", "2026-12-10T10:00:10.000Z")).toBeNull();
   });
 
   it("returns an empty list without valid rows", () => {

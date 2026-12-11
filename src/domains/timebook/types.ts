@@ -1,9 +1,11 @@
 export type BenchmarkConfidence = "initial" | "learning" | "reliable";
 
+export type TimeBookServiceType = "PPF" | "Wrap" | "Color PPF" | "Outro";
+
 export interface PanelTimeBenchmark {
   panelCode: string;
   panelName: string;
-  serviceType: "PPF" | "Wrap";
+  serviceType: TimeBookServiceType;
   medianMinutes: number;
   minMinutes: number;
   maxMinutes: number;
@@ -17,14 +19,85 @@ export interface VehicleTimeBookModel {
   model: string;
   generationYear: number;
   bodyType: string;
-  serviceType: "PPF" | "Wrap";
+  serviceType: TimeBookServiceType;
   serviceCategory: string;
   totalEstimatedHours: number;
   totalMedianHours: number;
   totalSamples: number;
   overallConfidence: BenchmarkConfidence;
+  /** Tempos por fase (preparação, aplicação, montagem…). */
   panels: PanelTimeBenchmark[];
+  /** Tempos reais por peça/painel (peças marcadas como concluídas). */
+  parts?: PanelTimeBenchmark[];
+  /** Data ISO da amostra real mais recente. */
+  lastSampleAt?: string | null;
   notes?: string;
+}
+
+// ─── Registo de tempos por peça (obra em curso) ─────────────────────────────
+
+export type PanelTrackingStatus = "pending" | "in_progress" | "completed";
+export type PanelTimeSource = "timer" | "manual";
+
+export type PanelPhaseKey =
+  | "prep_decontamination"
+  | "disassembly"
+  | "film_cutting"
+  | "application"
+  | "assembly"
+  | "thermal_cure"
+  | "detailing_finish"
+  | "quality_control";
+
+export interface PanelTimeEntry {
+  id: string;
+  panelCode: string;
+  phaseKey: PanelPhaseKey;
+  source: PanelTimeSource;
+  startedAt: string | null;
+  endedAt: string | null;
+  /** null enquanto o cronómetro está a correr. */
+  minutes: number | null;
+  technicianName: string;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface PanelProgress {
+  panelCode: string;
+  status: PanelTrackingStatus;
+  /** Minutos fechados (exclui o cronómetro em curso). */
+  totalMinutes: number;
+  runningEntryId: string | null;
+  runningStartedAt: string | null;
+  completedAt: string | null;
+  entries: PanelTimeEntry[];
+}
+
+export interface TrackableWorkOrder {
+  /** Identificador do item: UUID da obra, ou `appt:<appointmentId>` se ainda não tiver obra criada. */
+  id: string;
+  workOrderId: string | null;
+  appointmentId: string | null;
+  source: "agenda" | "production";
+  workOrderNumber: string;
+  serviceTitle: string;
+  status: string;
+  startTime: string | null;
+  endTime: string | null;
+  vehicleId: string;
+  make: string;
+  model: string;
+  generationYear: number;
+  bodyType: string;
+  plateDisplay: string;
+}
+
+export interface WorkOrderPanelBoard {
+  workOrder: TrackableWorkOrder;
+  panels: PanelProgress[];
+  /** Hora do servidor, para alinhar o cronómetro no cliente. */
+  serverNow: string;
 }
 
 export interface B2BVehicleEntry {

@@ -615,6 +615,18 @@ if (!(await hasTable("leads")) || !(await hasTable("lead_sources")) || !(await h
   console.log("20260828000049 já aplicada.");
 }
 
+// 000050 — Time Book por peça (work_order_panels + work_order_panel_time_entries)
+if (!(await hasTable("work_order_panels")) || !(await hasTable("work_order_panel_time_entries"))) {
+  const migration50 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000050_work_order_panel_tracking.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration50);
+  console.log("OK: 20260828000050");
+} else {
+  console.log("20260828000050 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
