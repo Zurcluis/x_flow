@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useUrlState } from "@/lib/url-state";
 import {
   CalendarDays,
   CheckCircle2,
@@ -63,9 +64,9 @@ export function MarketingView({
   const [profile, setProfile] = useState(initialProfile);
   const [publishedPosts, setPublishedPosts] = useState(initialPublishedPosts);
   const [plannedPosts, setPlannedPosts] = useState(initialPlannedPosts);
-  const [activeTab, setActiveTab] = useState<
+  const [activeTab, setActiveTab] = useUrlState<
     "simulator" | "stories" | "studio" | "calendar" | "list"
-  >("simulator");
+  >("tab", "simulator", ["simulator", "stories", "studio", "calendar", "list"]);
   const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
   const [studioLaunchTarget, setStudioLaunchTarget] = useState<StudioLaunchTarget | null>(null);
   const [studioLaunchSeq, setStudioLaunchSeq] = useState(0);
@@ -74,8 +75,14 @@ export function MarketingView({
     "simulator" | "stories" | "calendar" | "list"
   >("simulator");
 
-  const [statusFilter, setStatusFilter] = useState<SocialPostStatus | "all">("all");
-  const [formatFilter, setFormatFilter] = useState<SocialFormat | "all">("all");
+  const [statusFilter, setStatusFilter] = useUrlState<SocialPostStatus | "all">(
+    "status",
+    "all"
+  );
+  const [formatFilter, setFormatFilter] = useUrlState<SocialFormat | "all">(
+    "format",
+    "all"
+  );
 
   const [previewItem, setPreviewItem] = useState<SimulatedGridItem | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);

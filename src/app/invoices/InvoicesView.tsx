@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   Search,
   CheckCircle2,
@@ -59,7 +60,12 @@ function monthOf(isoDate: string): string {
 export function InvoicesView({ initialInvoices }: { initialInvoices: Invoice[] }) {
   const [invoices, setInvoices] = useState(initialInvoices);
   const [searchTerm, setSearchTerm] = useState("");
-  const [tab, setTab] = useState<TabId>("all");
+  const [tab, setTab] = useUrlState<TabId>("tab", "all", [
+    "all",
+    "pending",
+    "overdue",
+    "paid",
+  ]);
   const [payingInvoice, setPayingInvoice] = useState<Invoice | null>(null);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("bank_transfer");
   const [payDate, setPayDate] = useState(() => todayWorkshopDateKey());

@@ -3,6 +3,7 @@
 import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   Key,
   Plus,
@@ -46,7 +47,11 @@ export function DeliveriesView({
   const router = useRouter();
   const [deliveries, setDeliveries] = useState<DeliveryItem[]>(initialDeliveries);
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "aftersales">("all");
+  const [activeTab, setActiveTab] = useUrlState<"all" | "aftersales">(
+    "tab",
+    "all",
+    ["all", "aftersales"]
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const appOrigin = useSyncExternalStore(

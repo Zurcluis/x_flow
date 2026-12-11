@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import { sanitizeHttpUrl } from "@/lib/safe-url";
 import {
   AlertTriangle,
@@ -154,7 +155,7 @@ export function InboxView({
   const [counts, setCounts] = useState(initialCounts);
   const [customers, setCustomers] = useState(initialCustomers);
 
-  const [activeTab, setActiveTab] = useState<InboxFilterTab>("all");
+  const [activeTab, setActiveTab] = useUrlState<InboxFilterTab>("tab", "all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(

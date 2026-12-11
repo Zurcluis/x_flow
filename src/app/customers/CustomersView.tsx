@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   Users,
   Building2,
@@ -74,7 +75,7 @@ export function CustomersView({
   const [websiteLeads, setWebsiteLeads] = useState<WebsiteLeadItem[]>(initialWebsiteLeads);
   const [lastSyncedLeads, setLastSyncedLeads] = useState(initialWebsiteLeads);
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<CustomersTab>("all");
+  const [activeTab, setActiveTab] = useUrlState<CustomersTab>("tab", "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);

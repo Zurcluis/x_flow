@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   AlertTriangle,
   ArrowRight,
@@ -235,9 +236,9 @@ export function LeadsCenterView({
   const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
   const [loadingActivities, setLoadingActivities] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
-  const [serviceFilter, setServiceFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useUrlState<StatusFilter>("status", "active");
+  const [channelFilter, setChannelFilter] = useUrlState<ChannelFilter>("channel", "all");
+  const [serviceFilter, setServiceFilter] = useUrlState<string>("service", "all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [feedback, setFeedback] = useState<{

@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   Wrench,
   Search,
@@ -102,7 +103,7 @@ export function ToolsView({
   const router = useRouter();
   const [tools, setTools] = useState<WorkshopTool[]>(initialTools);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useUrlState<string>("category", "all");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<
     { kind: "status" | "error"; message: string } | null

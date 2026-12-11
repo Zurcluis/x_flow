@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   Layers,
   Wrench,
@@ -62,9 +63,17 @@ export function ProductionView({
 }: ProductionViewProps) {
   const router = useRouter();
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(initialWorkOrders);
-  const [activeTab, setActiveTab] = useState<"all" | "in_progress" | "waiting_parts">("all");
+  const [activeTab, setActiveTab] = useUrlState<"all" | "in_progress" | "waiting_parts">(
+    "tab",
+    "all",
+    ["all", "in_progress", "waiting_parts"]
+  );
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
+  const [viewMode, setViewMode] = useUrlState<"kanban" | "list">(
+    "view",
+    "kanban",
+    ["kanban", "list"]
+  );
   const [showCalendarStrip, setShowCalendarStrip] = useState(true);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropColumn, setDropColumn] = useState<string | null>(null);

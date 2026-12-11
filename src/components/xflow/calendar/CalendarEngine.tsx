@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   AlertTriangle,
   Calendar as CalendarIcon,
@@ -124,8 +125,11 @@ export function CalendarEngine({
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [customers, vehicles]);
   const router = useRouter();
-  const [view, setView] = useState<ViewMode>("week");
-  const [cursor, setCursor] = useState<Date>(() => civilToday());
+  const [view, setView] = useUrlState<ViewMode>("view", "week", ["day", "week", "month"]);
+  const defaultDateKey = civilDateKey(civilToday());
+  const [urlDateKey, setUrlDateKey] = useUrlState<string>("date", defaultDateKey);
+  const cursor = useMemo(() => civilDateFromKey(urlDateKey), [urlDateKey]);
+  const setCursor = (next: Date) => setUrlDateKey(civilDateKey(next));
   const [appointments, setAppointments] = useState<Appointment[]>(initialAppointments);
   const [externalEvents, setExternalEvents] =
     useState<ExternalCalendarEvent[]>(initialExternalEvents);
@@ -154,10 +158,14 @@ export function CalendarEngine({
 
   // Pesquisa & filtros estilo Google Calendar
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterBayId, setFilterBayId] = useState("");
+  const [filterBayId, setFilterBayId] = useUrlState<string>("bay", "");
   const [filterTechnicianId, setFilterTechnicianId] = useState("");
   const [filterStatus, setFilterStatus] = useState<"" | AppointmentStatus>("");
-  const [filterSource, setFilterSource] = useState<"all" | "workshop" | "google">("all");
+  const [filterSource, setFilterSource] = useUrlState<"all" | "workshop" | "google">(
+    "source",
+    "all",
+    ["all", "workshop", "google"]
+  );
   const [nowMinutes, setNowMinutes] = useState(() => workshopMinutes(new Date()));
   const lastLiveSyncAtRef = useRef(0);
   const liveSyncInFlightRef = useRef(false);

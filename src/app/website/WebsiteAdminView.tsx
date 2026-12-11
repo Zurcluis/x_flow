@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useUrlState } from "@/lib/url-state";
 import {
   AlertCircle,
   ArrowDown,
@@ -67,7 +68,7 @@ export function WebsiteAdminView({
   const [version, setVersion] = useState<number>(initialEnvelope.version);
   const [updatedAt, setUpdatedAt] = useState<string | null>(initialEnvelope.updatedAt);
   const [assets, setAssets] = useState<WebsiteCmsAssetSummary[]>(initialAssets);
-  const [activeTab, setActiveTab] = useState<TabId>("hero");
+  const [activeTab, setActiveTab] = useUrlState<TabId>("tab", "hero");
   const [dirty, setDirty] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);

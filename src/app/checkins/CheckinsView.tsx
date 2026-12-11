@@ -26,6 +26,7 @@ import {
 } from "@/domains/checkins/presentation";
 import { workshopDateKey } from "@/domains/calendar/datetime";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { useUrlState } from "@/lib/url-state";
 
 function statusVariant(checkin: Checkin): "success" | "gold" {
   return checkin.status === "draft" ? "gold" : "success";
@@ -33,7 +34,11 @@ function statusVariant(checkin: Checkin): "success" | "gold" {
 
 export function CheckinsView({ initialCheckins }: { initialCheckins: Checkin[] }) {
   const [checkins] = useState<Checkin[]>(initialCheckins);
-  const [activeTab, setActiveTab] = useState<"all" | "entry" | "exit">("all");
+  const [activeTab, setActiveTab] = useUrlState<"all" | "entry" | "exit">(
+    "tab",
+    "all",
+    ["all", "entry", "exit"]
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [now, setNow] = useState(() => new Date());
   const [copyFeedback, setCopyFeedback] = useState<{

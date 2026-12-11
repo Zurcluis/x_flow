@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import { Car, Search, Plus } from "lucide-react";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { VehicleCard } from "@/components/xflow/vehicles/VehicleCard";
@@ -50,7 +51,7 @@ export function VehiclesView({
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialVehicles);
   const [lastSynced, setLastSynced] = useState(initialVehicles);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedBodyType, setSelectedBodyType] = useState<string>("all");
+  const [selectedBodyType, setSelectedBodyType] = useUrlState<string>("body", "all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);

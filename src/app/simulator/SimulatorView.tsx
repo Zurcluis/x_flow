@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useUrlState } from "@/lib/url-state";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Vehicle } from "@/domains/vehicles/types";
-import { simulateFilmOnPhoto } from "@/lib/film-simulation";
 import type { FilmInput } from "@/server/films";
 import {
   createFilmAction,
@@ -137,6 +137,7 @@ function presetTargetFamily(preset: FinishPreset): string {
 function shortBrand(brand: string): string {
   if (/3m/i.test(brand)) return "3M";
   if (/avery/i.test(brand)) return "Avery";
+  if (/carlike/i.test(brand)) return "Carlike";
   if (/xpel/i.test(brand)) return "XPEL";
   if (/stek/i.test(brand)) return "Stek";
   if (/inozetek/i.test(brand)) return "Inozetek";
@@ -251,7 +252,10 @@ function SimulatorStudio({
 }) {
   const router = useRouter();
   const [vehicles] = useState(vehiclesProp);
-  const [selectedVehicleId, setSelectedVehicleId] = useState(vehicles[0].id);
+  const [selectedVehicleId, setSelectedVehicleId] = useUrlState<string>(
+    "vehicle",
+    vehicles[0].id
+  );
   const presets = films;
   const activePresets = useMemo(
     () => presets.filter((p) => p.active !== false),
@@ -263,10 +267,16 @@ function SimulatorStudio({
   });
   const selectedPreset =
     activePresets.find((p) => p.id === selectedPresetId) ?? activePresets[0];
-  const [selectedCoverage, setSelectedCoverage] = useState<"exterior" | "extended" | "integral">("extended");
+  const [selectedCoverage, setSelectedCoverage] = useUrlState<
+    "exterior" | "extended" | "integral"
+  >("coverage", "extended", ["exterior", "extended", "integral"]);
   const [sliderPos, setSliderPos] = useState(50);
-  const [applyMode, setApplyMode] = useState<"panels" | "car">("panels");
-  const [view, setView] = useState<"3d" | "photo">("3d");
+  const [applyMode, setApplyMode] = useUrlState<"panels" | "car">(
+    "mode",
+    "panels",
+    ["panels", "car"]
+  );
+  const [view, setView] = useUrlState<"3d" | "photo">("view", "3d", ["3d", "photo"]);
   const [brandKey, setBrandKey] = useState<string | null>(null);
   const [finishOverride, setFinishOverride] = useState<CarFinishOption>("film");
 
@@ -329,14 +339,17 @@ function SimulatorStudio({
   useEffect(() => {
     if (!coverPhoto || !canSimulate || effectiveGlossGu === undefined) return;
     let cancelled = false;
-    simulateFilmOnPhoto(coverPhoto, {
-      colorHex: selectedPreset.colorHex,
-      glossGu: effectiveGlossGu,
-      metallic: selectedPreset.metallic ?? 0,
-      flakeScale: selectedPreset.flakeScale ?? 0,
-      transparent: isClearFilm,
-      applyMode,
-    })
+    import("@/lib/film-simulation")
+      .then(({ simulateFilmOnPhoto }) =>
+        simulateFilmOnPhoto(coverPhoto, {
+          colorHex: selectedPreset.colorHex,
+          glossGu: effectiveGlossGu,
+          metallic: selectedPreset.metallic ?? 0,
+          flakeScale: selectedPreset.flakeScale ?? 0,
+          transparent: isClearFilm,
+          applyMode,
+        })
+      )
       .then((url) => {
         if (!cancelled) setSimResult({ key: simKey, url });
       })

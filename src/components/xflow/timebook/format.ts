@@ -45,22 +45,4 @@ export function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "—" : DATE_ONLY.format(date);
 }
 
-/**
- * Atualiza parâmetros de query no URL sem recarregar a página,
- * para manter exatamente a mesma vista/peça/semana ao fazer refresh (F5).
- */
-export function replaceUrlParams(
-  updates: Record<string, string | null | undefined>
-): void {
-  if (typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  for (const [key, value] of Object.entries(updates)) {
-    if (value === null || value === undefined || value === "") {
-      url.searchParams.delete(key);
-    } else {
-      url.searchParams.set(key, value);
-    }
-  }
-  const next = `${url.pathname}${url.search}${url.hash}`;
-  window.history.replaceState(window.history.state, "", next);
-}
+export { replaceUrlParams } from "@/lib/url-state";

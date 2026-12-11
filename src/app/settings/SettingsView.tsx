@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useUrlState } from "@/lib/url-state";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   Building,
   ArrowRight,
@@ -69,14 +69,11 @@ export function SettingsView({
   location: LocationInfo | null;
   initialSettings: OrganizationSettings | null;
 }) {
-  const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "sidebar" ? "sidebar" : "general";
-  const [activeTab, setActiveTab] = useState<"general" | "sidebar" | "pricing_jump">(initialTab);
-  const [prevUrlTab, setPrevUrlTab] = useState(initialTab);
-  if (prevUrlTab !== initialTab) {
-    setPrevUrlTab(initialTab);
-    setActiveTab(initialTab);
-  }
+  const [activeTab, setActiveTab] = useUrlState<"general" | "sidebar" | "pricing_jump">(
+    "tab",
+    "general",
+    ["general", "sidebar", "pricing_jump"]
+  );
   const [isPending, startTransition] = useTransition();
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 

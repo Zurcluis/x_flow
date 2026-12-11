@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -121,8 +122,8 @@ export function StockView({
     setPurchaseOrders(initialPurchaseOrders);
   }
 
-  const [activeTab, setActiveTab] = useState<MainTab>("rolls");
-  const [activeTypeFilter, setActiveTypeFilter] = useState<StockFilter>("all");
+  const [activeTab, setActiveTab] = useUrlState<MainTab>("tab", "rolls");
+  const [activeTypeFilter, setActiveTypeFilter] = useUrlState<StockFilter>("type", "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{

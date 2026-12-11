@@ -3,6 +3,7 @@
 import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUrlState } from "@/lib/url-state";
 import {
   FileText,
   Plus,
@@ -42,7 +43,11 @@ export function QuotesView({
     setLastSyncedQuotes(initialQuotes);
     setQuotes(initialQuotes);
   }
-  const [activeTab, setActiveTab] = useState<"all" | "pending" | "approved" | "draft">("all");
+  const [activeTab, setActiveTab] = useUrlState<"all" | "pending" | "approved" | "draft">(
+    "tab",
+    "all",
+    ["all", "pending", "approved", "draft"]
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [confirmDeleteQuoteId, setConfirmDeleteQuoteId] = useState<string | null>(null);
