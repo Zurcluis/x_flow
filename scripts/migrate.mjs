@@ -639,6 +639,18 @@ if (!(await hasTable("workshop_time_clock_entries"))) {
   console.log("20260828000051 já aplicada.");
 }
 
+// 000052 — Ponte automática Muse <-> X-Flow via Email (muse_email_configs + muse_email_logs)
+if (!(await hasTable("muse_email_configs")) || !(await hasTable("muse_email_logs"))) {
+  const migration52 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000052_muse_email_bridge.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration52);
+  console.log("OK: 20260828000052");
+} else {
+  console.log("20260828000052 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
