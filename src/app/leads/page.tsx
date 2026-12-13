@@ -2,11 +2,28 @@ import { MANAGEMENT_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
 import {
   listLeadActivities,
+  listLeadWhatsappMessages,
   listLeadsOverview,
 } from "@/server/leads/repository";
+import { getPublicWhatsappCloudStatus } from "@/server/leads/whatsapp-cloud";
 import { LeadsCenterView } from "./LeadsCenterView";
 
 export const dynamic = "force-dynamic";
+
+function computeAutoSyncNeeded(
+  sources: Awaited<ReturnType<typeof listLeadsOverview>>["sources"]
+): boolean {
+  const nowMs = Date.now();
+  const metaSources = sources.filter(
+    (s) => s.provider === "meta_lead_ads" && s.status === "active"
+  );
+  return (
+    metaSources.length === 0 ||
+    metaSources.some(
+      (s) => !s.lastSyncedAt || nowMs - Date.parse(s.lastSyncedAt) > 2 * 60 * 1000
+    )
+  );
+}
 
 export default async function LeadsPage({
   searchParams,
@@ -23,17 +40,14 @@ export default async function LeadsPage({
       ? requestedLeadId
       : overview.leads[0]?.id) ?? null;
 
-  const initialActivities = initialLeadId
-    ? await listLeadActivities(auth.organizationId, initialLeadId)
-    : [];
-
-  const nowMs = Date.now();
-  const metaSources = overview.sources.filter((s) => s.provider === "meta_lead_ads" && s.status === "active");
-  const autoSyncNeeded =
-    metaSources.length === 0 ||
-    metaSources.some(
-      (s) => !s.lastSyncedAt || nowMs - Date.parse(s.lastSyncedAt) > 2 * 60 * 1000
-    );
+  const [initialActivities, initialWhatsappMessages] = initialLeadId
+    ? await Promise.all([
+        listLeadActivities(auth.organizationId, initialLeadId),
+        listLeadWhatsappMessages(auth.organizationId, initialLeadId),
+      ])
+    : [[], []];
+  const whatsappCloudStatus = getPublicWhatsappCloudStatus();
+  const autoSyncNeeded = computeAutoSyncNeeded(overview.sources);
 
   return (
     <LeadsCenterView
@@ -43,6 +57,8 @@ export default async function LeadsPage({
       initialRecentQuotes={overview.recentQuotes}
       initialSelectedLeadId={initialLeadId}
       initialActivities={initialActivities}
+      initialWhatsappMessages={initialWhatsappMessages}
+      whatsappCloudStatus={whatsappCloudStatus}
       autoSyncNeeded={autoSyncNeeded}
     />
   );

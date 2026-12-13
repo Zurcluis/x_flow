@@ -38,8 +38,10 @@ import {
   createManualLeadAction,
   linkLeadQuoteAction,
   loadLeadActivitiesAction,
+  loadLeadWhatsappMessagesAction,
   logLeadEmailAction,
   logLeadWhatsappAction,
+  sendLeadWhatsappMessageAction,
   syncMetaLeadsAction,
   updateLeadStatusAction,
 } from "@/app/actions/leads";
@@ -68,6 +70,8 @@ import {
   type LeadStatus,
   type LeadSummaryMetrics,
   type LeadUrgencyWindow,
+  type LeadWhatsappMessageItem,
+  type WhatsappCloudConfigStatus,
 } from "@/domains/leads/types";
 import { formatCurrency } from "@/lib/formatting";
 import type { BodyType } from "@/domains/vehicles/types";
@@ -79,6 +83,8 @@ interface LeadsCenterViewProps {
   initialRecentQuotes?: LeadQuoteSummary[];
   initialSelectedLeadId: string | null;
   initialActivities: LeadActivityItem[];
+  initialWhatsappMessages?: LeadWhatsappMessageItem[];
+  whatsappCloudStatus?: WhatsappCloudConfigStatus;
   autoSyncNeeded?: boolean;
 }
 
@@ -227,6 +233,8 @@ export function LeadsCenterView({
   initialRecentQuotes = [],
   initialSelectedLeadId,
   initialActivities,
+  initialWhatsappMessages = [],
+  whatsappCloudStatus = { configured: false },
   autoSyncNeeded = false,
 }: LeadsCenterViewProps) {
   const router = useRouter();
@@ -237,6 +245,10 @@ export function LeadsCenterView({
   const autoSyncTriggeredRef = useRef(false);
   const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
   const [loadingActivities, setLoadingActivities] = useState(false);
+  const [whatsappMessages, setWhatsappMessages] = useState<LeadWhatsappMessageItem[]>(
+    initialWhatsappMessages
+  );
+  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
 
   const [statusFilter, setStatusFilter] = useUrlState<StatusFilter>("status", "active");
   const [channelFilter, setChannelFilter] = useUrlState<ChannelFilter>("channel", "all");
@@ -419,12 +431,20 @@ export function LeadsCenterView({
     setEmailBodyDraft(emailReply.body);
     setShowEmailPanel(false);
     setLoadingActivities(true);
-    const res = await loadLeadActivitiesAction(lead.id);
+    const [res, waRes] = await Promise.all([
+      loadLeadActivitiesAction(lead.id),
+      loadLeadWhatsappMessagesAction(lead.id),
+    ]);
     setLoadingActivities(false);
     if (res.ok && res.activities) {
       setActivities(res.activities);
     } else {
       setActivities([]);
+    }
+    if (waRes.ok && waRes.messages) {
+      setWhatsappMessages(waRes.messages);
+    } else {
+      setWhatsappMessages([]);
     }
   }
 
@@ -587,6 +607,31 @@ export function LeadsCenterView({
         text: res.error ?? "Não foi possível registar o contacto WhatsApp.",
       });
     }
+  }
+
+  async function handleWhatsappCloudSend(lead: LeadItem) {
+    if (!whatsappDraft.trim()) {
+      setFeedback({ type: "error", text: "Escreve a mensagem antes de enviar." });
+      return;
+    }
+    setFeedback(null);
+    setSendingWhatsapp(true);
+    const res = await sendLeadWhatsappMessageAction(lead.id, whatsappDraft);
+    setSendingWhatsapp(false);
+    if (!res.ok) {
+      setFeedback({
+        type: "error",
+        text: res.error ?? "Não foi possível enviar pelo WhatsApp Cloud API.",
+      });
+      return;
+    }
+    if (res.lead) mergeUpdatedLead(res.lead);
+    if (res.message) {
+      setWhatsappMessages((prev) => [...prev, res.message!]);
+    }
+    setFeedback({ type: "success", text: "Mensagem enviada pelo WhatsApp Business." });
+    const actRes = await loadLeadActivitiesAction(lead.id);
+    if (actRes.ok && actRes.activities) setActivities(actRes.activities);
   }
 
   async function handleEmailClick(lead: LeadItem) {
@@ -894,6 +939,7 @@ export function LeadsCenterView({
             >
               <option value="all">Todas as origens</option>
               <option value="meta_lead_ad">Meta Ads</option>
+              <option value="whatsapp">WhatsApp</option>
               <option value="instagram_dm">Instagram DM</option>
               <option value="website">Site</option>
               <option value="gmail">Email</option>
@@ -1148,12 +1194,25 @@ export function LeadsCenterView({
             {whatsappDigits && (
               <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="lead-whatsapp-draft"
-                    className="text-xs font-medium text-[#a9adae]"
-                  >
-                    Mensagem WhatsApp
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="lead-whatsapp-draft"
+                      className="text-xs font-medium text-[#a9adae]"
+                    >
+                      Mensagem WhatsApp
+                    </label>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                        whatsappCloudStatus.configured
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                          : "border-white/[0.08] bg-[#0d1011] text-[#8a9092]"
+                      }`}
+                    >
+                      {whatsappCloudStatus.configured
+                        ? `Cloud API ativo (${whatsappCloudStatus.displayPhoneNumber ?? "WhatsApp"})`
+                        : "Modo App (wa.me) · Cloud API por verificar"}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
@@ -1189,6 +1248,47 @@ export function LeadsCenterView({
                     ))}
                   </div>
                 </div>
+                {whatsappMessages.length > 0 && (
+                  <div className="max-h-44 overflow-y-auto space-y-1.5 rounded-md border border-white/[0.06] bg-[#080a0b] p-2.5">
+                    {whatsappMessages.map((msg) => {
+                      const isOutbound = msg.direction === "outbound";
+                      const statusLabel =
+                        msg.status === "read"
+                          ? "Lida"
+                          : msg.status === "delivered"
+                          ? "Entregue"
+                          : msg.status === "sent"
+                          ? "Enviada"
+                          : msg.status === "failed"
+                          ? "Falhou"
+                          : "Recebida";
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`rounded-md px-2.5 py-1.5 text-xs ${
+                            isOutbound
+                              ? "ml-6 bg-[#211b10] border border-[#d3a548]/25 text-[#f1ede5]"
+                              : "mr-6 bg-[#131718] border border-white/[0.08] text-[#d6d3cd]"
+                          }`}
+                        >
+                          <p className="whitespace-pre-wrap">{msg.body}</p>
+                          <div className="mt-1 flex items-center justify-between text-[10px] text-[#8a9092]">
+                            <span>{isOutbound ? "X-Motion" : "Cliente"}</span>
+                            <span>
+                              {new Date(msg.messageTimestamp).toLocaleString("pt-PT", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              · {statusLabel}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <textarea
                   id="lead-whatsapp-draft"
                   rows={3}
@@ -1200,14 +1300,28 @@ export function LeadsCenterView({
             )}
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {whatsappDigits && (
+              {whatsappDigits && whatsappCloudStatus.configured && (
                 <Button
                   variant="primary"
+                  size="sm"
+                  disabled={sendingWhatsapp}
+                  onClick={() => handleWhatsappCloudSend(selectedLead)}
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>{sendingWhatsapp ? "A enviar..." : "Enviar pelo WhatsApp API"}</span>
+                </Button>
+              )}
+
+              {whatsappDigits && (
+                <Button
+                  variant={whatsappCloudStatus.configured ? "secondary" : "primary"}
                   size="sm"
                   onClick={() => handleWhatsappClick(selectedLead)}
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Abrir WhatsApp</span>
+                  <span>
+                    {whatsappCloudStatus.configured ? "Abrir na App (wa.me)" : "Abrir WhatsApp"}
+                  </span>
                 </Button>
               )}
 

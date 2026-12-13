@@ -13,6 +13,7 @@ import type {
   LeadSummaryMetrics,
   LeadSyncReport,
   LeadUrgencyWindow,
+  LeadWhatsappMessageItem,
 } from "@/domains/leads/types";
 import { requireRole } from "@/server/auth";
 import {
@@ -21,12 +22,18 @@ import {
   LeadValidationError,
   linkLeadToQuote,
   listLeadActivities,
+  listLeadWhatsappMessages,
   listLeadsOverview,
   logLeadEmailOpened,
   logLeadWhatsappOpened,
+  recordOutboundLeadWhatsappMessage,
   updateLeadStatusAndNotes,
   upsertLeadSource,
 } from "@/server/leads/repository";
+import {
+  getWhatsappCloudConfig,
+  sendWhatsappCloudTextMessage,
+} from "@/server/leads/whatsapp-cloud";
 import { syncOrganizationMetaLeads } from "@/server/leads/sync";
 import { syncQualifiedInboxLeads } from "@/server/leads/inbox-bridge";
 import { createQuote, QuoteError } from "@/server/quotes";
@@ -116,6 +123,93 @@ export async function updateLeadStatusAction(
         error instanceof LeadValidationError || error instanceof Error
           ? error.message
           : "Erro ao atualizar lead.",
+    };
+  }
+}
+
+export async function loadLeadWhatsappMessagesAction(leadId: string): Promise<{
+  ok: boolean;
+  messages?: LeadWhatsappMessageItem[];
+  error?: string;
+}> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+    const messages = await listLeadWhatsappMessages(auth.organizationId, leadId);
+    return { ok: true, messages };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Erro ao carregar mensagens WhatsApp.",
+    };
+  }
+}
+
+export async function sendLeadWhatsappMessageAction(
+  leadId: string,
+  body: string
+): Promise<{
+  ok: boolean;
+  lead?: LeadItem;
+  message?: LeadWhatsappMessageItem;
+  requiresTemplate?: boolean;
+  error?: string;
+}> {
+  try {
+    const auth = await requireRole(MANAGEMENT_ROLES);
+    const cleanBody = body.trim();
+    if (!cleanBody) {
+      return { ok: false, error: "Escreve a mensagem antes de enviar." };
+    }
+
+    const overview = await listLeadsOverview(auth.organizationId, { limit: 200 });
+    const targetLead = overview.leads.find((l) => l.id === leadId);
+    if (!targetLead) {
+      return { ok: false, error: "Lead não encontrada." };
+    }
+    if (!targetLead.contactPhone) {
+      return { ok: false, error: "Esta lead não tem número de telemóvel." };
+    }
+
+    const existingMsgs = await listLeadWhatsappMessages(auth.organizationId, leadId);
+    const lastInbound = [...existingMsgs]
+      .reverse()
+      .find((m) => m.direction === "inbound" && m.waMessageId);
+
+    const cfg = getWhatsappCloudConfig();
+    const sent = await sendWhatsappCloudTextMessage({
+      toPhone: targetLead.contactPhone,
+      body: cleanBody,
+      replyToWamid: lastInbound?.waMessageId,
+    });
+
+    if (!sent.ok) {
+      return {
+        ok: false,
+        requiresTemplate: sent.requiresTemplate,
+        error: sent.error ?? "Não foi possível enviar pelo WhatsApp Cloud API.",
+      };
+    }
+
+    const recorded = await recordOutboundLeadWhatsappMessage(auth.organizationId, {
+      leadId,
+      waMessageId: sent.waMessageId,
+      phoneNumberId: cfg.phoneNumberId,
+      toPhone: sent.toDigits ?? targetLead.contactPhone,
+      body: cleanBody,
+      profileId: auth.profileId,
+    });
+
+    return { ok: true, lead: recorded.lead, message: recorded.message };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Erro ao enviar mensagem por WhatsApp.",
     };
   }
 }

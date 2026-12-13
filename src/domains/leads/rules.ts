@@ -493,7 +493,7 @@ export function buildEmailLeadReply(input: {
 }
 
 export function makeLeadReference(
-  channel: "meta_lead_ad" | "website" | "instagram_dm" | "gmail" | "manual",
+  channel: "meta_lead_ad" | "website" | "instagram_dm" | "gmail" | "whatsapp" | "manual",
   seedId: string
 ): string {
   const year = new Date().getUTCFullYear();
@@ -507,6 +507,8 @@ export function makeLeadReference(
       ? "IG"
       : channel === "gmail"
       ? "MAIL"
+      : channel === "whatsapp"
+      ? "WAPP"
       : "MAN";
   return `${prefix}-${year}-${short}`;
 }

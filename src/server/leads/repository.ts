@@ -30,7 +30,11 @@ import type {
   LeadStatus,
   LeadSummaryMetrics,
   LeadUrgencyWindow,
+  LeadWhatsappMessageItem,
+  WhatsappMessageDirection,
+  WhatsappMessageStatus,
 } from "@/domains/leads/types";
+import type { ParsedWhatsappWebhook } from "./whatsapp-cloud";
 
 type Row = Record<string, unknown>;
 
@@ -1124,5 +1128,252 @@ export async function linkLeadToQuote(
     );
 
     return { lead: mapLeadRow(updated, undefined, [quote]), quote };
+  });
+}
+
+function mapWhatsappMessageRow(row: Row): LeadWhatsappMessageItem {
+  return {
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    leadId: String(row.lead_id),
+    waMessageId: row.wa_message_id ? String(row.wa_message_id) : undefined,
+    phoneNumberId: row.phone_number_id ? String(row.phone_number_id) : undefined,
+    waContactPhone: String(row.wa_contact_phone),
+    direction: row.direction as WhatsappMessageDirection,
+    messageType: String(row.message_type ?? "text"),
+    body: String(row.body ?? ""),
+    status: row.status as WhatsappMessageStatus,
+    errorMessage: row.error_message ? String(row.error_message) : undefined,
+    sentByProfileId: row.sent_by_profile_id ? String(row.sent_by_profile_id) : undefined,
+    messageTimestamp: iso(row.message_timestamp),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+export async function listLeadWhatsappMessages(
+  organizationId: string,
+  leadId: string
+): Promise<LeadWhatsappMessageItem[]> {
+  assertUuid(leadId, "Lead");
+  return withOrgTx(organizationId, async (client) => {
+    const { rows } = await client.query<Row>(
+      `SELECT *
+       FROM lead_whatsapp_messages
+       WHERE organization_id = $1 AND lead_id = $2
+       ORDER BY message_timestamp ASC, created_at ASC
+       LIMIT 100`,
+      [organizationId, leadId]
+    );
+    return rows.map(mapWhatsappMessageRow);
+  });
+}
+
+export async function recordOutboundLeadWhatsappMessage(
+  organizationId: string,
+  input: {
+    leadId: string;
+    waMessageId?: string;
+    phoneNumberId?: string;
+    toPhone: string;
+    body: string;
+    profileId?: string;
+  }
+): Promise<{ lead: LeadItem; message: LeadWhatsappMessageItem }> {
+  assertUuid(input.leadId, "Lead");
+
+  return withOrgTx(organizationId, async (client) => {
+    const { rows: leadRows } = await client.query<Row>(
+      `UPDATE leads
+       SET status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END,
+           first_response_at = COALESCE(first_response_at, NOW()),
+           updated_at = NOW()
+       WHERE organization_id = $1 AND id = $2
+       RETURNING *`,
+      [organizationId, input.leadId]
+    );
+    const updated = leadRows[0];
+    if (!updated) {
+      throw new LeadValidationError("Lead não encontrada.");
+    }
+
+    if (updated.website_lead_id) {
+      await client.query(
+        `UPDATE website_leads
+         SET status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END,
+             first_response_at = COALESCE(first_response_at, NOW()),
+             updated_at = NOW()
+         WHERE organization_id = $1 AND id = $2`,
+        [organizationId, updated.website_lead_id]
+      );
+    }
+
+    const { rows: msgRows } = await client.query<Row>(
+      `INSERT INTO lead_whatsapp_messages (
+         organization_id, lead_id, wa_message_id, phone_number_id,
+         wa_contact_phone, direction, message_type, body, status,
+         sent_by_profile_id, message_timestamp
+       ) VALUES ($1, $2, $3, $4, $5, 'outbound', 'text', $6, 'sent', $7, NOW())
+       RETURNING *`,
+      [
+        organizationId,
+        input.leadId,
+        input.waMessageId ?? null,
+        input.phoneNumberId ?? null,
+        input.toPhone,
+        input.body,
+        input.profileId ?? null,
+      ]
+    );
+
+    const preview =
+      input.body.length > 90 ? `${input.body.slice(0, 87)}...` : input.body;
+    await client.query(
+      `INSERT INTO lead_activities (
+         organization_id, lead_id, actor_profile_id, activity_type, summary, metadata
+       ) VALUES ($1, $2, $3, 'whatsapp_sent', $4, $5::jsonb)`,
+      [
+        organizationId,
+        input.leadId,
+        input.profileId ?? null,
+        `WhatsApp enviado: ${preview}`,
+        JSON.stringify({ waMessageId: input.waMessageId ?? null }),
+      ]
+    );
+
+    return {
+      lead: mapLeadRow(updated),
+      message: mapWhatsappMessageRow(msgRows[0]),
+    };
+  });
+}
+
+export async function ingestWhatsappWebhook(
+  organizationId: string,
+  parsed: ParsedWhatsappWebhook
+): Promise<{ inboundSaved: number; statusesUpdated: number }> {
+  return withOrgTx(organizationId, async (client) => {
+    let inboundSaved = 0;
+    let statusesUpdated = 0;
+
+    for (const msg of parsed.inboundMessages) {
+      const normalized = normalizePtPhone(msg.fromPhone) || msg.fromPhone.replace(/\D/g, "");
+      if (!normalized) continue;
+
+      const { rows: existingLeadRows } = await client.query<Row>(
+        `SELECT id, status
+         FROM leads
+         WHERE organization_id = $1
+           AND phone_normalized = $2
+           AND status NOT IN ('duplicate', 'spam')
+         ORDER BY lead_created_at DESC
+         LIMIT 1`,
+        [organizationId, normalized]
+      );
+
+      let leadId: string;
+      if (existingLeadRows[0]?.id) {
+        leadId = String(existingLeadRows[0].id);
+        await client.query(
+          `UPDATE leads SET updated_at = NOW() WHERE organization_id = $1 AND id = $2`,
+          [organizationId, leadId]
+        );
+      } else {
+        const ref = makeLeadReference("whatsapp", msg.waMessageId);
+        const displayPhone = normalized.length === 9 ? `+351 ${normalized}` : `+${msg.fromPhone.replace(/\D/g, "")}`;
+        const contactName = msg.contactName?.trim() || `WhatsApp ${displayPhone}`;
+        const parsedVehicle = parseVehicleText(msg.body);
+        const vehicleText = parsedVehicle.make ? msg.body.slice(0, 160) : "";
+        const priority = computeLeadPriorityScore({
+          urgencyWindow: "unknown",
+          serviceRequested: "advice",
+          hasPhone: true,
+          vehicleText,
+        });
+        const { rows: insertedLead } = await client.query<Row>(
+          `INSERT INTO leads (
+             organization_id, reference, source_channel, external_lead_id,
+             platform, vehicle_text, vehicle_make, vehicle_model, vehicle_year,
+             service_requested, urgency_window, contact_name, contact_phone,
+             phone_normalized, message, status, priority_score, lead_created_at
+           ) VALUES (
+             $1, $2, 'whatsapp', $3,
+             'other', $4, $5, $6, $7,
+             'advice', 'unknown', $8, $9,
+             $10, $11, 'new', $12, $13::timestamptz
+           )
+           ON CONFLICT (organization_id, source_channel, external_lead_id) DO UPDATE
+             SET updated_at = NOW()
+           RETURNING id`,
+          [
+            organizationId,
+            ref,
+            msg.waMessageId,
+            parsedVehicle.make ? msg.body.slice(0, 160) : "",
+            parsedVehicle.make ?? null,
+            parsedVehicle.model ?? null,
+            parsedVehicle.year ?? null,
+            contactName,
+            displayPhone,
+            normalized,
+            msg.body,
+            priority,
+            msg.timestampIso,
+          ]
+        );
+        leadId = String(insertedLead[0].id);
+      }
+
+      const { rowCount: msgInserted } = await client.query(
+        `INSERT INTO lead_whatsapp_messages (
+           organization_id, lead_id, wa_message_id, phone_number_id,
+           wa_contact_phone, direction, message_type, body, status,
+           raw_payload, message_timestamp
+         ) VALUES ($1, $2, $3, $4, $5, 'inbound', $6, $7, 'received', $8::jsonb, $9::timestamptz)
+         ON CONFLICT (organization_id, wa_message_id) WHERE wa_message_id IS NOT NULL DO NOTHING`,
+        [
+          organizationId,
+          leadId,
+          msg.waMessageId,
+          msg.phoneNumberId ?? null,
+          msg.fromPhone,
+          msg.messageType,
+          msg.body,
+          JSON.stringify(msg.raw),
+          msg.timestampIso,
+        ]
+      );
+
+      if ((msgInserted ?? 0) > 0) {
+        inboundSaved += 1;
+        const preview =
+          msg.body.length > 90 ? `${msg.body.slice(0, 87)}...` : msg.body;
+        await client.query(
+          `INSERT INTO lead_activities (
+             organization_id, lead_id, activity_type, summary, metadata
+           ) VALUES ($1, $2, 'whatsapp_received', $3, $4::jsonb)`,
+          [
+            organizationId,
+            leadId,
+            `WhatsApp recebido: ${preview}`,
+            JSON.stringify({ waMessageId: msg.waMessageId }),
+          ]
+        );
+      }
+    }
+
+    for (const st of parsed.statusUpdates) {
+      const { rowCount } = await client.query(
+        `UPDATE lead_whatsapp_messages
+         SET status = $1,
+             error_message = COALESCE($2, error_message),
+             updated_at = NOW()
+         WHERE organization_id = $3 AND wa_message_id = $4`,
+        [st.status, st.errorMessage ?? null, organizationId, st.waMessageId]
+      );
+      statusesUpdated += rowCount ?? 0;
+    }
+
+    return { inboundSaved, statusesUpdated };
   });
 }

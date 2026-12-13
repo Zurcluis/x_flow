@@ -3,6 +3,7 @@ export type LeadSourceChannel =
   | "website"
   | "instagram_dm"
   | "gmail"
+  | "whatsapp"
   | "manual";
 
 export type LeadStatus =
@@ -23,6 +24,8 @@ export type LeadActivityType =
   | "created"
   | "status_changed"
   | "whatsapp_opened"
+  | "whatsapp_sent"
+  | "whatsapp_received"
   | "note_added"
   | "converted_customer"
   | "converted_quote"
@@ -31,7 +34,7 @@ export type LeadActivityType =
 export interface LeadSourceItem {
   id: string;
   organizationId: string;
-  provider: "meta_lead_ads" | "website" | "inbox";
+  provider: "meta_lead_ads" | "website" | "inbox" | "whatsapp_cloud";
   externalSourceId: string;
   displayName: string;
   pageId?: string;
@@ -117,6 +120,39 @@ export interface LeadActivityItem {
   createdAt: string;
 }
 
+export type WhatsappMessageDirection = "inbound" | "outbound";
+export type WhatsappMessageStatus =
+  | "received"
+  | "sent"
+  | "delivered"
+  | "read"
+  | "failed";
+
+export interface LeadWhatsappMessageItem {
+  id: string;
+  organizationId: string;
+  leadId: string;
+  waMessageId?: string;
+  phoneNumberId?: string;
+  waContactPhone: string;
+  direction: WhatsappMessageDirection;
+  messageType: string;
+  body: string;
+  status: WhatsappMessageStatus;
+  errorMessage?: string;
+  sentByProfileId?: string;
+  messageTimestamp: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WhatsappCloudConfigStatus {
+  configured: boolean;
+  phoneNumberId?: string;
+  wabaId?: string;
+  displayPhoneNumber?: string;
+}
+
 export interface LeadSyncReport {
   ok: boolean;
   provider: "meta_graph" | "composio" | "none";
@@ -153,6 +189,7 @@ export const LEAD_CHANNEL_LABELS: Record<LeadSourceChannel, string> = {
   website: "Site",
   instagram_dm: "Instagram DM",
   gmail: "Email",
+  whatsapp: "WhatsApp",
   manual: "Manual",
 };
 

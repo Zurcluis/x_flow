@@ -25,7 +25,8 @@ function isPublicPath(pathname: string): boolean {
     pathname === "/api/cron/calendar-sync" ||
     pathname === "/api/cron/leads-sync" ||
     pathname === "/api/webhooks/google-calendar" ||
-    pathname === "/api/webhooks/meta-leads"
+    pathname === "/api/webhooks/meta-leads" ||
+    pathname === "/api/webhooks/whatsapp"
   ) {
     return true;
   }
