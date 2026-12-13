@@ -8,6 +8,7 @@ export interface DirectGmailMessage {
   sender: string | null;
   messageText: string;
   inReplyTo: string | null;
+  date: Date | null;
 }
 
 function getDirectGmailCredentials(): { user: string; pass: string } | null {
@@ -74,9 +75,9 @@ function extractPlainTextFromRawSource(raw: string): string {
   return body.slice(0, 1500);
 }
 
-export async function fetchUnreadDirectGmailByLabel(
+export async function fetchRecentDirectGmailByLabel(
   labelName: string,
-  limit = 10
+  limit = 15
 ): Promise<DirectGmailMessage[]> {
   const creds = getDirectGmailCredentials();
   if (!creds) {
@@ -95,7 +96,8 @@ export async function fetchUnreadDirectGmailByLabel(
   try {
     const lock = await client.getMailboxLock(labelName);
     try {
-      const uids = await client.search({ seen: false }, { uid: true });
+      const sinceDate = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const uids = await client.search({ since: sinceDate }, { uid: true });
       if (!uids || uids.length === 0) return [];
 
       const recentUids = uids.slice(-limit);
@@ -125,6 +127,7 @@ export async function fetchUnreadDirectGmailByLabel(
           sender,
           messageText,
           inReplyTo: envelope?.messageId?.trim() || null,
+          date: envelope?.date ? new Date(envelope.date) : null,
         });
       }
 

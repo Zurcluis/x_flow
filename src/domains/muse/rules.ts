@@ -1,4 +1,11 @@
 import type { AssistantBriefing, AssistantItem } from "@/domains/assistant/types";
+import {
+  LEAD_CHANNEL_LABELS,
+  LEAD_STATUS_LABELS,
+  type LeadItem,
+  type LeadSummaryMetrics,
+} from "@/domains/leads/types";
+import type { MyDayData } from "@/server/myday";
 
 export const MUSE_AUTO_MARKER = "[X-Flow Auto]";
 export const MUSE_SUBJECT_PREFIX = "[X-Flow]";
@@ -168,5 +175,129 @@ export function formatMuseBriefingEmail(briefing: AssistantBriefing): {
   return {
     subject,
     body: sections.join("\n"),
+  };
+}
+
+export interface MuseDigestInput {
+  now: Date;
+  timeZone?: string;
+  myDay: MyDayData;
+  leadsSummary: LeadSummaryMetrics;
+  leads: LeadItem[];
+}
+
+export function formatMuseDigestEmail(input: MuseDigestInput): {
+  subject: string;
+  body: string;
+  shortSummary: string;
+} {
+  const tz = input.timeZone || DEFAULT_MUSE_TIMEZONE;
+  const { dateStr, timeStr } = getLisbonParts(input.now, tz);
+  const subject = `${MUSE_SUBJECT_PREFIX} Resumo Agenda · O Meu Dia · Leads — ${dateStr} ${timeStr}`;
+
+  const lines: string[] = [
+    `Resumo automático do X-Flow (${dateStr} às ${timeStr}, ${tz})`,
+    "",
+  ];
+
+  // 1) Agenda (/calendar)
+  lines.push("## Agenda");
+  if (input.myDay.todayHolidayName) {
+    lines.push(`- Feriado hoje: ${input.myDay.todayHolidayName}`);
+  } else if (input.myDay.todayIsSunday) {
+    lines.push("- Domingo (oficina encerrada por defeito)");
+  }
+
+  if (input.myDay.upcoming.length === 0 && input.myDay.calendarEvents.length === 0) {
+    lines.push("- Sem marcações nem eventos Google Calendar para hoje.");
+  } else {
+    for (const appt of input.myDay.upcoming) {
+      const bay = appt.bayName ? ` · ${appt.bayName}` : "";
+      const plate = appt.plate ? ` (${appt.plate})` : "";
+      lines.push(
+        `- [${appt.time}–${appt.endTime}] ${appt.serviceTitle}${plate ? ` · ${appt.vehicleModel}${plate}` : ""} — ${appt.customerName}${bay} [${appt.status}]`
+      );
+    }
+    for (const ev of input.myDay.calendarEvents) {
+      lines.push(`- [Google Calendar] ${ev.title}`);
+    }
+  }
+
+  if (input.myDay.nextDays.length > 0) {
+    lines.push("Próximos dias:");
+    for (const next of input.myDay.nextDays.slice(0, 8)) {
+      const bay = next.bayName ? ` · ${next.bayName}` : "";
+      lines.push(`- ${next.dateKey} [${next.time}] ${next.title} — ${next.customerName}${bay}`);
+    }
+  }
+  lines.push("");
+
+  // 2) O Meu Dia (/my-day)
+  lines.push("## O Meu Dia");
+  if (input.myDay.activeTask) {
+    const t = input.myDay.activeTask;
+    lines.push(
+      `- Tarefa ativa: ${t.vehicleModel} (${t.plate}) · ${t.serviceTitle} (${t.progress}% · ${t.actualHours.toFixed(1)}h/${t.estimatedHours.toFixed(1)}h)`
+    );
+  } else {
+    lines.push("- Sem tarefa em curso atribuída neste momento.");
+  }
+
+  const adm = input.myDay.adminSummary;
+  lines.push(
+    `- Rotina 08:30–09:30: ${adm.hasMorningRoutineBlock ? "Reservada" : "Livre"} · Orçamentos (rascunho/enviados): ${adm.draftQuotesCount}/${adm.sentQuotesCount} · Faturas pendentes: ${adm.pendingInvoicesCount}`
+  );
+
+  if (input.myDay.notes.length > 0) {
+    lines.push("Notas do dia:");
+    for (const note of input.myDay.notes.slice(0, 6)) {
+      const kind = note.pinned ? "[Fixada] " : "";
+      lines.push(`- ${kind}${note.title || "(sem título)"}`);
+    }
+  } else {
+    lines.push("- Sem notas abertas.");
+  }
+  lines.push("");
+
+  // 3) Centro de Leads (/leads)
+  const s = input.leadsSummary;
+  lines.push("## Centro de Leads");
+  lines.push(
+    `- Resumo: ${s.activePipelineCount} ativas · ${s.newCount} novas · ${s.slaAlertCount} SLA em alerta · ${s.urgentThisMonthCount} urgentes este mês · ${s.wonCount} adjudicadas`
+  );
+
+  const activeLeads = input.leads.filter(
+    (l) => l.status !== "won" && l.status !== "lost" && l.status !== "spam" && l.status !== "duplicate"
+  );
+  if (activeLeads.length === 0) {
+    lines.push("- Sem leads ativas no pipeline.");
+  } else {
+    for (const lead of activeLeads.slice(0, 10)) {
+      const statusLabel = LEAD_STATUS_LABELS[lead.status] ?? lead.status;
+      const channelLabel = LEAD_CHANNEL_LABELS[lead.sourceChannel] ?? lead.sourceChannel;
+      const vehicle = lead.vehicleText || "Viatura por indicar";
+      const service = lead.serviceRequested || "Serviço por indicar";
+      lines.push(
+        `- [${lead.reference}] ${lead.contactName} — ${vehicle} (${service}) · ${statusLabel} · ${channelLabel}`
+      );
+    }
+    if (activeLeads.length > 10) {
+      lines.push(`- ... e mais ${activeLeads.length - 10} lead(s) ativa(s).`);
+    }
+  }
+  lines.push("");
+
+  lines.push(
+    "---",
+    "Responde a este email na etiqueta xflow para consultar Agenda, O Meu Dia ou Centro de Leads.",
+    MUSE_AUTO_MARKER
+  );
+
+  const shortSummary = `Agenda: ${input.myDay.upcoming.length} hoje · O Meu Dia: ${input.myDay.notes.length} nota(s) · Leads: ${s.activePipelineCount} ativas (${s.newCount} novas)`;
+
+  return {
+    subject,
+    body: lines.join("\n"),
+    shortSummary,
   };
 }

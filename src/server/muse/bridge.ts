@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 import { answerQuestion } from "@/domains/assistant/intents";
 import {
-  formatMuseBriefingEmail,
+  formatMuseDigestEmail,
   isBriefingDue,
   isMuseActionableEmail,
   MUSE_AUTO_MARKER,
@@ -10,8 +10,10 @@ import {
 import { answerWithGemini, isGeminiConfigured } from "@/server/ai/gemini";
 import { getAssistantBriefing, type AssistantViewer } from "@/server/assistant";
 import { ComposioInboxProvider } from "@/server/inbox/providers/composio";
+import { listLeadsOverview } from "@/server/leads/repository";
+import { getMyDayData } from "@/server/myday";
 import {
-  fetchUnreadDirectGmailByLabel,
+  fetchRecentDirectGmailByLabel,
   isDirectGmailConfigured,
   sendDirectGmailMessage,
 } from "./direct-gmail";
@@ -306,7 +308,7 @@ export async function runMuseEmailSync(
       const [loadedBriefing, directMsgs] = await Promise.all([
         getAssistantBriefing(viewer, now),
         config.replyToRequests
-          ? fetchUnreadDirectGmailByLabel(config.labelName, 10)
+          ? fetchRecentDirectGmailByLabel(config.labelName, 15)
           : Promise.resolve([]),
       ]);
       briefing = loadedBriefing;
@@ -326,8 +328,8 @@ export async function runMuseEmailSync(
         config.replyToRequests
           ? provider.fetchGmailBatch({
               accountId: gmailAccountId,
-              maxResults: 10,
-              query: `label:${config.labelName} is:unread`,
+              maxResults: 15,
+              query: `label:${config.labelName}`,
             })
           : Promise.resolve({ messages: [], nextPageToken: null }),
       ]);
@@ -445,7 +447,16 @@ export async function runMuseEmailSync(
       });
 
     if (due) {
-      const { subject, body } = formatMuseBriefingEmail(briefing);
+      const [myDay, leadsOverview] = await Promise.all([
+        getMyDayData(organizationId, viewer.profileId, viewer.name),
+        listLeadsOverview(organizationId, { limit: 30 }),
+      ]);
+      const { subject, body, shortSummary } = formatMuseDigestEmail({
+        now,
+        myDay,
+        leadsSummary: leadsOverview.summary,
+        leads: leadsOverview.leads,
+      });
       let sentId: string;
       if (useDirect) {
         const sent = await sendDirectGmailMessage({
@@ -479,7 +490,7 @@ export async function runMuseEmailSync(
         direction: "outbound_briefing",
         gmailMessageId: sentId,
         subject,
-        summary: briefing.narration,
+        summary: shortSummary,
         status: "sent",
       });
       briefingSent = true;

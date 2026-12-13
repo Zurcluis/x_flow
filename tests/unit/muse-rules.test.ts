@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatMuseBriefingEmail,
+  formatMuseDigestEmail,
   isBriefingDue,
   isMuseActionableEmail,
   isWithinWorkshopWindow,
@@ -185,6 +186,96 @@ describe("Muse email bridge rules", () => {
       expect(formatted.body).toContain("BMW M3 · Full PPF");
       expect(formatted.body).toContain("Porsche 911 · Check-in");
       expect(formatted.body).toContain("[X-Flow Auto]");
+    });
+  });
+
+  describe("formatMuseDigestEmail", () => {
+    it("includes only Agenda, O Meu Dia, and Centro de Leads sections", () => {
+      const digest = formatMuseDigestEmail({
+        now: new Date("2026-12-14T10:00:00Z"),
+        myDay: {
+          todayKey: "2026-12-14",
+          todayHolidayName: null,
+          todayIsSunday: false,
+          technicianName: "Luís Cruz",
+          activeTask: null,
+          upcoming: [
+            {
+              id: "a1",
+              time: "09:00",
+              endTime: "12:00",
+              vehicleModel: "Porsche 911",
+              plate: "AA-00-BB",
+              serviceTitle: "PPF Integral",
+              customerName: "João Silva",
+              bayName: "Baia 1",
+              estimatedHours: 3,
+              status: "Confirmada",
+            },
+          ],
+          nextDays: [],
+          calendarEvents: [],
+          notes: [
+            {
+              id: "n1",
+              organizationId: "org1",
+              profileId: "p1",
+              folderId: null,
+              title: "Confirmar película M3",
+              body: "",
+              pinned: true,
+              isShared: true,
+              updatedAt: "2026-12-14T09:00:00Z",
+              createdAt: "2026-12-14T09:00:00Z",
+            },
+          ],
+          adminSummary: {
+            draftQuotesCount: 1,
+            sentQuotesCount: 2,
+            newLeadsCount: 3,
+            pendingInvoicesCount: 0,
+            criticalStockCount: 4,
+            hasMorningRoutineBlock: true,
+          },
+        },
+        leadsSummary: {
+          total: 5,
+          newCount: 2,
+          slaAlertCount: 1,
+          urgentThisMonthCount: 2,
+          activePipelineCount: 4,
+          wonCount: 1,
+        },
+        leads: [
+          {
+            id: "l1",
+            organizationId: "org1",
+            reference: "LEAD-001",
+            sourceChannel: "meta_lead_ad",
+            externalLeadId: "ext1",
+            vehicleText: "BMW M4",
+            serviceRequested: "Car Wrap",
+            urgencyWindow: "este_mes",
+            qualificationAnswers: {},
+            contactName: "Carlos Mendes",
+            status: "new",
+            priorityScore: 80,
+            leadCreatedAt: "2026-12-14T08:00:00Z",
+            createdAt: "2026-12-14T08:00:00Z",
+            updatedAt: "2026-12-14T08:00:00Z",
+          },
+        ],
+      });
+
+      expect(digest.subject).toContain("Agenda · O Meu Dia · Leads");
+      expect(digest.body).toContain("## Agenda");
+      expect(digest.body).toContain("## O Meu Dia");
+      expect(digest.body).toContain("## Centro de Leads");
+      expect(digest.body).toContain("Porsche 911");
+      expect(digest.body).toContain("Confirmar película M3");
+      expect(digest.body).toContain("[LEAD-001] Carlos Mendes");
+      expect(digest.body).not.toContain("Alertas de Stock");
+      expect(digest.body).not.toContain("Controlo de Qualidade");
     });
   });
 });
