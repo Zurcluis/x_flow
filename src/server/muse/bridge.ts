@@ -175,10 +175,10 @@ export async function listMuseEmailLogs(
 async function resolveDefaultViewer(organizationId: string): Promise<AssistantViewer> {
   const { rows } = await getDb().query<{
     id: string;
-    full_name: string | null;
+    name: string | null;
     role: string | null;
   }>(
-    `SELECT p.id, p.full_name, m.role
+    `SELECT p.id, p.name, m.role
      FROM organization_memberships m
      JOIN profiles p ON p.id = m.profile_id
      WHERE m.organization_id = $1 AND m.status = 'active'
@@ -191,7 +191,7 @@ async function resolveDefaultViewer(organizationId: string): Promise<AssistantVi
   return {
     organizationId,
     profileId: row?.id ?? organizationId,
-    name: row?.full_name?.trim() || "Equipa X-Motion",
+    name: row?.name?.trim() || "Equipa X-Motion",
     role: row?.role === "workshop_manager" ? "workshop_manager" : "admin",
   };
 }
