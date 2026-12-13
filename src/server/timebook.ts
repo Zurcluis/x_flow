@@ -736,11 +736,12 @@ async function resolveOrCreateWorkOrder(
   const serviceTitle = extractServiceTitle(appt.notes, appt.quote_option_title);
   const estimatedHours = Math.max(0, Number(appt.estimated_hours ?? 0));
   const initialStatus = appt.status === "completed" ? "completed" : "in_progress";
+  const completedAt = initialStatus === "completed" ? new Date().toISOString() : null;
   const { rows: created } = await client.query<Row>(
     `INSERT INTO work_orders
        (organization_id, work_order_number, vehicle_id, customer_id, quote_id,
         primary_technician_id, status, service_title, progress_percentage, estimated_hours, actual_hours_spent, completed_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, 0, CASE WHEN $7 = 'completed' THEN NOW() ELSE NULL END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, 0, $10)
      RETURNING id`,
     [
       organizationId,
@@ -752,6 +753,7 @@ async function resolveOrCreateWorkOrder(
       initialStatus,
       serviceTitle,
       estimatedHours,
+      completedAt,
     ]
   );
   return String(created[0].id);
