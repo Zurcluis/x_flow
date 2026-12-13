@@ -49,9 +49,14 @@ describe("timebook panel catalog", () => {
     expect(layout.panels.some((p) => p.code === "full_wash" && !p.optional)).toBe(true);
     expect(layout.panels.some((p) => p.code === "vinyl_removal" && p.optional)).toBe(true);
     expect(layout.panels.some((p) => p.code === "ceramic_coating" && p.optional)).toBe(true);
-    expect(layout.panels.some((p) => p.code === "chrome_window_trim" && p.optional)).toBe(true);
-    expect(layout.panels.some((p) => p.code === "interior_piano_black" && p.optional)).toBe(true);
-    expect(layout.panels.some((p) => p.code === "interior_screen_ppf" && p.optional)).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "chrome_window_trim")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "chrome_rockers")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "chrome_front_bumper")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "chrome_door_handles")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "chrome_rear_bumper")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "interior_piano_black")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "interior_screen_ppf")).toBe(true);
+    expect(panelLabel("chrome_grille")).toBe("Grelha + frisos superiores");
   });
 
   it("validates panel codes per body type and exposes labels", () => {

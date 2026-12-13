@@ -12,7 +12,12 @@ export type CarShape = "sedan" | "coupe" | "hatch" | "cabrio";
 
 export type PanelSide = "left" | "right" | "center";
 
-export type PanelSection = "body" | "general" | "chrome_delete" | "interior";
+export type PanelSection =
+  | "body"
+  | "general"
+  | "chrome_delete"
+  | "exterior_details"
+  | "interior";
 
 export interface PanelDef {
   code: string;
@@ -45,9 +50,27 @@ function sidePanels(side: "left" | "right", withRearDoor: boolean): PanelDef[] {
     { code: `quarter_${side}`, label: `Guarda-lamas traseiro ${s}`, side },
     { code: `rocker_${side}`, label: `Embaladeira ${s}`, side },
     { code: `mirror_${side}`, label: `Espelho retrovisor ${s}`, side },
-    { code: `door_handles_${side}`, label: `Puxadores e cavidades ${s}`, side },
-    { code: `door_sills_${side}`, label: `Soleiras das portas ${s}`, side, optional: true },
-    { code: `pillars_${side}`, label: `Pilares ${s}`, side }
+    {
+      code: `door_handles_${side}`,
+      label: `Puxadores e cavidades ${s}`,
+      side,
+      section: "exterior_details",
+      optional: true,
+    },
+    {
+      code: `door_sills_${side}`,
+      label: `Soleiras das portas ${s}`,
+      side,
+      section: "exterior_details",
+      optional: true,
+    },
+    {
+      code: `pillars_${side}`,
+      label: `Pilares e frisos inclinados ${s}`,
+      side,
+      section: "exterior_details",
+      optional: true,
+    }
   );
   return panels;
 }
@@ -79,8 +102,36 @@ const CHROME_DELETE_PANELS: PanelDef[] = [
     optional: true,
   },
   {
+    code: "chrome_rockers",
+    label: "Embaladeiras",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
     code: "chrome_grille",
-    label: "Grelha dianteira",
+    label: "Grelha + frisos superiores",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_front_bumper",
+    label: "Frisos do para-choques dianteiro",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_door_handles",
+    label: "Puxadores",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_rear_bumper",
+    label: "Frisos do para-choques traseiro",
     side: "center",
     section: "chrome_delete",
     optional: true,

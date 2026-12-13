@@ -565,6 +565,7 @@ export function VehiclePanelDiagram({
   const progressMap = new Map(panels.map((p) => [p.panelCode, p]));
   const generalPanels = layout.panels.filter((p) => p.section === "general");
   const chromeDeletePanels = layout.panels.filter((p) => p.section === "chrome_delete");
+  const exteriorDetailPanels = layout.panels.filter((p) => p.section === "exterior_details");
   const interiorPanels = layout.panels.filter((p) => p.section === "interior");
   const bodyPanels = layout.panels.filter((p) => !p.section || p.section === "body");
 
@@ -724,6 +725,18 @@ export function VehiclePanelDiagram({
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Detalhes Exteriores · PPF / Preto */}
+      {exteriorDetailPanels.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+            Detalhes Exteriores · PPF / Preto (opcional)
+          </span>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {exteriorDetailPanels.map(renderPanelChip)}
           </div>
         </div>
       )}
