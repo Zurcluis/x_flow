@@ -563,8 +563,45 @@ export function VehiclePanelDiagram({
   const layout = getPanelLayout(bodyType);
   const panelByCode = new Map(layout.panels.map((p) => [p.code, p]));
   const progressMap = new Map(panels.map((p) => [p.panelCode, p]));
-  const generalPanels = layout.panels.filter((p) => p.general);
-  const bodyPanels = layout.panels.filter((p) => !p.general);
+  const generalPanels = layout.panels.filter((p) => p.section === "general");
+  const chromeDeletePanels = layout.panels.filter((p) => p.section === "chrome_delete");
+  const interiorPanels = layout.panels.filter((p) => p.section === "interior");
+  const bodyPanels = layout.panels.filter((p) => !p.section || p.section === "body");
+
+  const renderPanelChip = (panel: PanelDef) => {
+    const p = progressMap.get(panel.code);
+    const status = p?.status ?? "pending";
+    const isRunning = Boolean(p?.runningEntryId);
+    const isSelected = selectedPanelCode === panel.code;
+    return (
+      <button
+        key={panel.code}
+        type="button"
+        onClick={() => onSelectPanel(panel.code)}
+        aria-pressed={isSelected}
+        className={`flex min-h-[40px] items-center justify-between gap-2 rounded-sm border px-2.5 py-1.5 text-left text-xs transition-all cursor-pointer ${
+          isSelected
+            ? "border-[#f7d46d] bg-[#d3a548]/15 text-[#f1ede5]"
+            : status === "completed"
+              ? "border-[#68a46b]/35 bg-[#68a46b]/10 text-[#f1ede5] hover:border-[#68a46b]/60"
+              : status === "in_progress"
+                ? "border-[#d3a548]/35 bg-[#d3a548]/10 text-[#f1ede5] hover:border-[#d3a548]/60"
+                : "border-white/[0.06] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
+        }`}
+      >
+        <span className="truncate font-medium">{panel.label}</span>
+        <span className="flex shrink-0 items-center gap-1 font-mono text-[11px]">
+          {isRunning && <span className="h-2 w-2 rounded-full bg-[#f05a50] animate-pulse" />}
+          {status === "completed" && <Check className="h-3.5 w-3.5 text-[#68a46b]" />}
+          {p && p.totalMinutes > 0 ? (
+            <span className="text-[#f7d46d]">{formatMinutes(p.totalMinutes)}</span>
+          ) : !isRunning ? (
+            <Clock className="h-3 w-3 text-[#8a9092]/60" />
+          ) : null}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -691,42 +728,38 @@ export function VehiclePanelDiagram({
         </div>
       )}
 
+      {/* Chrome Delete */}
+      {chromeDeletePanels.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+            Chrome Delete (opcional)
+          </span>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {chromeDeletePanels.map(renderPanelChip)}
+          </div>
+        </div>
+      )}
+
+      {/* Interiores (Detalhes em preto / PPF) */}
+      {interiorPanels.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+            Interiores · Detalhes em preto / PPF (opcional)
+          </span>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {interiorPanels.map(renderPanelChip)}
+          </div>
+        </div>
+      )}
+
       {/* Lista rápida acessível (útil em mobile e para peças pequenas como espelhos/pilares) */}
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-        {bodyPanels.map((panel) => {
-          const p = progressMap.get(panel.code);
-          const status = p?.status ?? "pending";
-          const isRunning = Boolean(p?.runningEntryId);
-          const isSelected = selectedPanelCode === panel.code;
-          return (
-            <button
-              key={panel.code}
-              type="button"
-              onClick={() => onSelectPanel(panel.code)}
-              aria-pressed={isSelected}
-              className={`flex min-h-[40px] items-center justify-between gap-2 rounded-sm border px-2.5 py-1.5 text-left text-xs transition-all cursor-pointer ${
-                isSelected
-                  ? "border-[#f7d46d] bg-[#d3a548]/15 text-[#f1ede5]"
-                  : status === "completed"
-                    ? "border-[#68a46b]/35 bg-[#68a46b]/10 text-[#f1ede5] hover:border-[#68a46b]/60"
-                    : status === "in_progress"
-                      ? "border-[#d3a548]/35 bg-[#d3a548]/10 text-[#f1ede5] hover:border-[#d3a548]/60"
-                      : "border-white/[0.06] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
-              }`}
-            >
-              <span className="truncate font-medium">{panel.label}</span>
-              <span className="flex shrink-0 items-center gap-1 font-mono text-[11px]">
-                {isRunning && <span className="h-2 w-2 rounded-full bg-[#f05a50] animate-pulse" />}
-                {status === "completed" && <Check className="h-3.5 w-3.5 text-[#68a46b]" />}
-                {p && p.totalMinutes > 0 ? (
-                  <span className="text-[#f7d46d]">{formatMinutes(p.totalMinutes)}</span>
-                ) : !isRunning ? (
-                  <Clock className="h-3 w-3 text-[#8a9092]/60" />
-                ) : null}
-              </span>
-            </button>
-          );
-        })}
+      <div className="flex flex-col gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a9092]">
+          Peças da carroçaria
+        </span>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {bodyPanels.map(renderPanelChip)}
+        </div>
       </div>
     </div>
   );

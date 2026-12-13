@@ -44,11 +44,14 @@ describe("timebook panel catalog", () => {
     ]);
   });
 
-  it("includes full wash, optional vinyl removal and ceramic coating on vehicles", () => {
+  it("includes full wash, optional vinyl removal, ceramic, chrome delete and interior on cars", () => {
     const layout = getPanelLayout("coupe");
     expect(layout.panels.some((p) => p.code === "full_wash" && !p.optional)).toBe(true);
     expect(layout.panels.some((p) => p.code === "vinyl_removal" && p.optional)).toBe(true);
     expect(layout.panels.some((p) => p.code === "ceramic_coating" && p.optional)).toBe(true);
+    expect(layout.panels.some((p) => p.code === "chrome_window_trim" && p.optional)).toBe(true);
+    expect(layout.panels.some((p) => p.code === "interior_piano_black" && p.optional)).toBe(true);
+    expect(layout.panels.some((p) => p.code === "interior_screen_ppf" && p.optional)).toBe(true);
   });
 
   it("validates panel codes per body type and exposes labels", () => {

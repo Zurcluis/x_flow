@@ -12,13 +12,15 @@ export type CarShape = "sedan" | "coupe" | "hatch" | "cabrio";
 
 export type PanelSide = "left" | "right" | "center";
 
+export type PanelSection = "body" | "general" | "chrome_delete" | "interior";
+
 export interface PanelDef {
   code: string;
   label: string;
   side: PanelSide;
-  /** Serviços gerais da viatura (ex.: lavagem total, cerâmico final). */
-  general?: boolean;
-  /** Opcional (ex.: cerâmico no final, só se necessário). */
+  /** Secção visual no diagrama/lista. */
+  section?: PanelSection;
+  /** Opcional (ex.: cerâmico final, remoção de vinil, chrome delete, interiores). */
   optional?: boolean;
 }
 
@@ -50,19 +52,88 @@ function sidePanels(side: "left" | "right", withRearDoor: boolean): PanelDef[] {
 }
 
 const GENERAL_VEHICLE_PANELS: PanelDef[] = [
-  { code: "full_wash", label: "Lavagem total da viatura", side: "center", general: true },
+  { code: "full_wash", label: "Lavagem total da viatura", side: "center", section: "general" },
   {
     code: "vinyl_removal",
     label: "Remoção de vinil",
     side: "center",
-    general: true,
+    section: "general",
     optional: true,
   },
   {
     code: "ceramic_coating",
     label: "Cerâmico (final)",
     side: "center",
-    general: true,
+    section: "general",
+    optional: true,
+  },
+];
+
+const CHROME_DELETE_PANELS: PanelDef[] = [
+  {
+    code: "chrome_window_trim",
+    label: "Frisos das janelas",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_grille",
+    label: "Grelha dianteira",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_roof_rails",
+    label: "Barras / frisos de tejadilho",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+  {
+    code: "chrome_emblems_trim",
+    label: "Emblemas e frisos traseiros",
+    side: "center",
+    section: "chrome_delete",
+    optional: true,
+  },
+];
+
+const INTERIOR_PANELS: PanelDef[] = [
+  {
+    code: "interior_piano_black",
+    label: "Detalhes preto / Black Piano (PPF)",
+    side: "center",
+    section: "interior",
+    optional: true,
+  },
+  {
+    code: "interior_console",
+    label: "Consola central (PPF / Wrap)",
+    side: "center",
+    section: "interior",
+    optional: true,
+  },
+  {
+    code: "interior_dashboard_trim",
+    label: "Frisos do tablier",
+    side: "center",
+    section: "interior",
+    optional: true,
+  },
+  {
+    code: "interior_door_trims",
+    label: "Frisos das portas (interior)",
+    side: "center",
+    section: "interior",
+    optional: true,
+  },
+  {
+    code: "interior_screen_ppf",
+    label: "Ecrãs / display (PPF)",
+    side: "center",
+    section: "interior",
     optional: true,
   },
 ];
@@ -87,6 +158,8 @@ function carPanels(shape: CarShape): PanelDef[] {
     ...sidePanels("left", withRearDoor),
     ...sidePanels("right", withRearDoor),
     ...GENERAL_VEHICLE_PANELS,
+    ...CHROME_DELETE_PANELS,
+    ...INTERIOR_PANELS,
   ];
 }
 
