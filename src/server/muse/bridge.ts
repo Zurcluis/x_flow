@@ -179,10 +179,10 @@ async function resolveDefaultViewer(organizationId: string): Promise<AssistantVi
     role: string | null;
   }>(
     `SELECT p.id, p.full_name, m.role
-     FROM memberships m
+     FROM organization_memberships m
      JOIN profiles p ON p.id = m.profile_id
      WHERE m.organization_id = $1 AND m.status = 'active'
-     ORDER BY CASE m.role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, p.created_at
+     ORDER BY CASE m.role WHEN 'admin' THEN 1 WHEN 'workshop_manager' THEN 2 ELSE 3 END, p.created_at
      LIMIT 1`,
     [organizationId]
   );
