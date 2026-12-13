@@ -61,6 +61,7 @@ describe("timebook panel catalog", () => {
 
   it("validates panel codes per body type and exposes labels", () => {
     expect(isPanelCodeForBodyType("coupe", "hood")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "roof_arch_left")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "door_handles_left")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "door_sills_left")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "mirror_right")).toBe(true);

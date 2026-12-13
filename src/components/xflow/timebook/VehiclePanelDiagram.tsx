@@ -35,7 +35,7 @@ function getPanelStyle(
           ? "rgba(104, 164, 107, 0.34)"
           : isRunning || status === "in_progress"
             ? "rgba(211, 165, 72, 0.32)"
-            : "rgba(247, 212, 109, 0.16)",
+            : "rgba(247, 212, 109, 0.22)",
       stroke: "#f7d46d",
       strokeWidth: 2.4,
     };
@@ -55,10 +55,106 @@ function getPanelStyle(
     };
   }
   return {
-    fill: "#15191a",
-    stroke: "rgba(255, 255, 255, 0.16)",
+    fill: "#161b1d",
+    stroke: "rgba(255, 255, 255, 0.18)",
     strokeWidth: 1.2,
   };
+}
+
+function roundedRect(x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.min(r, w / 2, h / 2);
+  return `M ${x + radius},${y} h ${w - radius * 2} a ${radius},${radius} 0 0 1 ${radius},${radius} v ${h - radius * 2} a ${radius},${radius} 0 0 1 ${-radius},${radius} h ${-(w - radius * 2)} a ${radius},${radius} 0 0 1 ${-radius},${-radius} v ${-(h - radius * 2)} a ${radius},${radius} 0 0 1 ${radius},${-radius} Z`;
+}
+
+function DiagramDefs() {
+  return (
+    <defs>
+      <pattern id="vp-grid" width="18" height="18" patternUnits="userSpaceOnUse">
+        <path d="M 18 0 L 0 0 0 18" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1" />
+      </pattern>
+      <linearGradient id="vp-body" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#20272b" />
+        <stop offset="48%" stopColor="#12171a" />
+        <stop offset="100%" stopColor="#090c0d" />
+      </linearGradient>
+      <linearGradient id="vp-sheen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="rgba(255,255,255,0.09)" />
+        <stop offset="55%" stopColor="rgba(255,255,255,0.015)" />
+        <stop offset="100%" stopColor="rgba(0,0,0,0.12)" />
+      </linearGradient>
+      <linearGradient id="vp-glass" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#20323d" />
+        <stop offset="100%" stopColor="#0a1116" />
+      </linearGradient>
+      <radialGradient id="vp-vignette" cx="50%" cy="42%" r="62%">
+        <stop offset="0%" stopColor="rgba(255,255,255,0.03)" />
+        <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+      </radialGradient>
+      <filter id="vp-glow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="4.5" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <filter id="vp-shadow" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="7" floodColor="#000000" floodOpacity="0.5" />
+      </filter>
+    </defs>
+  );
+}
+
+function DiagramBackdrop({ width, height }: { width: number; height: number }) {
+  return (
+    <>
+      <rect width={width} height={height} fill="url(#vp-grid)" opacity="0.7" />
+      <rect width={width} height={height} fill="url(#vp-vignette)" />
+    </>
+  );
+}
+
+function Wheel({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={r} fill="#050708" stroke="rgba(255,255,255,0.16)" strokeWidth="1.6" />
+      <circle cx={cx} cy={cy} r={r * 0.58} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
+      <circle cx={cx} cy={cy} r={r * 0.18} fill="#0e1315" stroke="rgba(255,255,255,0.2)" strokeWidth="1" />
+    </g>
+  );
+}
+
+function DirectionArrow({
+  x,
+  y,
+  label,
+  down = false,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  down?: boolean;
+}) {
+  return (
+    <g className="pointer-events-none select-none">
+      <path
+        d={down ? "M -5,-4 L 0,1 L 5,-4" : "M -5,1 L 0,-4 L 5,1"}
+        transform={`translate(${x} ${y})`}
+        fill="none"
+        stroke="rgba(255,255,255,0.4)"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <text
+        x={x}
+        y={down ? y - 9 : y + 14}
+        textAnchor="middle"
+        className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.18em]"
+      >
+        {label}
+      </text>
+    </g>
+  );
 }
 
 interface PanelHitAreaProps {
@@ -100,15 +196,32 @@ function PanelPath({
           onSelect(panel.code);
         }
       }}
-      className="cursor-pointer outline-none focus-visible:brightness-125 group"
+      className="group cursor-pointer outline-none focus-visible:brightness-150"
     >
+      {selected && (
+        <path
+          d={d}
+          fill="none"
+          stroke="#f7d46d"
+          strokeWidth={5}
+          opacity={0.32}
+          filter="url(#vp-glow)"
+          className="pointer-events-none"
+        />
+      )}
       <path
         d={d}
         fill={style.fill}
         stroke={style.stroke}
         strokeWidth={style.strokeWidth}
         strokeLinejoin="round"
-        className="transition-all duration-150 group-hover:brightness-125"
+        strokeLinecap="round"
+        className="transition-all duration-150 group-hover:brightness-125 group-focus-visible:stroke-[#f7d46d]"
+      />
+      <path
+        d={d}
+        fill="url(#vp-sheen)"
+        className="pointer-events-none opacity-70 transition-opacity duration-150 group-hover:opacity-100"
       />
       {labelX !== undefined && labelY !== undefined && shortLabel && (
         <text
@@ -116,7 +229,11 @@ function PanelPath({
           y={labelY}
           textAnchor="middle"
           dominantBaseline="central"
-          className="pointer-events-none select-none fill-[#f1ede5]/80 text-[10px] font-semibold tracking-tight"
+          stroke="#050606"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          style={{ paintOrder: "stroke" }}
+          className="pointer-events-none select-none fill-[#f1ede5] text-[10px] font-semibold tracking-tight"
         >
           {shortLabel}
         </text>
@@ -127,19 +244,32 @@ function PanelPath({
           y={labelY + (shortLabel ? 13 : 0)}
           textAnchor="middle"
           dominantBaseline="central"
+          stroke="#050606"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          style={{ paintOrder: "stroke" }}
           className="pointer-events-none select-none fill-[#f7d46d] font-mono text-[9px] font-bold"
         >
           {formatMinutes(minutes)}
         </text>
       )}
       {isRunning && labelX !== undefined && labelY !== undefined && (
-        <circle
-          cx={labelX + (shortLabel ? 26 : 14)}
-          cy={labelY - 8}
-          r={4}
-          fill="#f05a50"
-          className="animate-pulse"
-        />
+        <g className="pointer-events-none">
+          <circle
+            cx={labelX + (shortLabel ? 28 : 15)}
+            cy={labelY - 9}
+            r={7}
+            fill="#f05a50"
+            opacity={0.22}
+            className="animate-pulse"
+          />
+          <circle
+            cx={labelX + (shortLabel ? 28 : 15)}
+            cy={labelY - 9}
+            r={3.4}
+            fill="#f05a50"
+          />
+        </g>
       )}
     </g>
   );
@@ -193,6 +323,34 @@ function CarExplodedSvg({
       role="img"
       aria-label="Diagrama interativo de peças do veículo"
     >
+      <DiagramDefs />
+      <DiagramBackdrop width={420} height={560} />
+      <g className="pointer-events-none">
+        <rect
+          x={126}
+          y={34}
+          width={168}
+          height={492}
+          rx={42}
+          fill="url(#vp-body)"
+          stroke="rgba(255,255,255,0.12)"
+          strokeWidth={1.2}
+          filter="url(#vp-shadow)"
+        />
+        <rect
+          x={136}
+          y={92}
+          width={148}
+          height={398}
+          rx={26}
+          fill="none"
+          stroke="rgba(255,255,255,0.055)"
+          strokeWidth={1}
+          strokeDasharray="6 7"
+        />
+        <line x1={136} y1={190} x2={136} y2={394} stroke="rgba(255,255,255,0.09)" strokeWidth={1} strokeDasharray="4 6" />
+        <line x1={284} y1={190} x2={284} y2={394} stroke="rgba(255,255,255,0.09)" strokeWidth={1} strokeDasharray="4 6" />
+      </g>
       {/* Centro do veículo: Para-choques dianteiro -> Capô -> Para-brisas -> Tejadilho -> Mala -> Para-choques traseiro */}
       {renderPart(
         "front_bumper",
@@ -294,16 +452,9 @@ function CarExplodedSvg({
         "Esp. E"
       )}
       {renderPart(
-        "door_handles_left",
-        "M 52,248 L 88,248 L 88,274 L 52,274 Z",
-        70,
-        261,
-        "Pux. E"
-      )}
-      {renderPart(
-        "pillars_left",
-        "M 136,190 L 152,190 L 152,394 L 136,394 Z",
-        144,
+        "roof_arch_left",
+        "M 136,190 L 154,190 L 154,394 L 136,394 Z",
+        145,
         292
       )}
       {hasRearDoor ? (
@@ -343,9 +494,9 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "rocker_left",
-        "M 56,286 L 88,286 L 88,394 L 56,394 Z",
+        "M 56,226 L 88,226 L 88,394 L 56,394 Z",
         72,
-        340,
+        310,
         "Emb. E"
       )}
 
@@ -365,16 +516,9 @@ function CarExplodedSvg({
         "Esp. D"
       )}
       {renderPart(
-        "door_handles_right",
-        "M 332,248 L 368,248 L 368,274 L 332,274 Z",
-        350,
-        261,
-        "Pux. D"
-      )}
-      {renderPart(
-        "pillars_right",
-        "M 268,190 L 284,190 L 284,394 L 268,394 Z",
-        276,
+        "roof_arch_right",
+        "M 266,190 L 284,190 L 284,394 L 266,394 Z",
+        275,
         292
       )}
       {hasRearDoor ? (
@@ -414,23 +558,19 @@ function CarExplodedSvg({
       )}
       {renderPart(
         "rocker_right",
-        "M 332,286 L 364,286 L 364,394 L 332,394 Z",
+        "M 332,226 L 364,226 L 364,394 L 332,394 Z",
         348,
-        340,
+        310,
         "Emb. D"
       )}
 
       {/* Etiquetas de orientação */}
-      <text x="210" y="16" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
-        Frente
-      </text>
-      <text x="210" y="548" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
-        Traseira
-      </text>
-      <text x="32" y="292" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+      <DirectionArrow x={210} y={14} label="Frente" />
+      <DirectionArrow x={210} y={548} label="Traseira" down />
+      <text x="26" y="290" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.16em]">
         Esq.
       </text>
-      <text x="388" y="292" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+      <text x="394" y="290" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.16em]">
         Dir.
       </text>
     </svg>
@@ -479,6 +619,13 @@ function MotorcycleSvg({
       role="img"
       aria-label="Diagrama interativo de peças da mota"
     >
+      <DiagramDefs />
+      <DiagramBackdrop width={360} height={440} />
+      <g className="pointer-events-none">
+        <Wheel cx={180} cy={78} r={30} />
+        <Wheel cx={180} cy={386} r={32} />
+        <line x1={180} y1={112} x2={180} y2={352} stroke="rgba(255,255,255,0.07)" strokeWidth={6} strokeLinecap="round" />
+      </g>
       {renderPart(
         "front_fender",
         "M 148,36 Q 180,22 212,36 L 206,72 L 154,72 Z",
@@ -591,94 +738,81 @@ function ChromeDeleteSvg({
 
   return (
     <svg
-      viewBox="0 0 440 360"
+      viewBox="0 0 440 400"
       className="mx-auto w-full max-w-[420px] select-none"
       role="img"
       aria-label="Diagrama visual de Chrome Delete"
     >
-      {/* Silhueta lateral decorativa do carro */}
-      <path
-        d="M 48,184 Q 58,144 128,136 L 178,94 Q 245,86 314,98 L 368,142 Q 396,154 396,184 L 392,208 L 52,208 Z"
-        fill="#0c0f10"
-        stroke="rgba(255,255,255,0.1)"
-        strokeWidth="1.2"
-      />
-      <circle cx="116" cy="208" r="24" fill="#07090a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-      <circle cx="328" cy="208" r="24" fill="#07090a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+      <DiagramDefs />
+      <DiagramBackdrop width={440} height={400} />
 
-      {/* Barras / frisos de tejadilho */}
-      {renderPart(
-        "chrome_roof_rails",
-        "M 176,72 L 310,72 L 310,94 L 176,94 Z",
-        243,
-        83,
-        "Barras tejadilho"
-      )}
+      <g className="pointer-events-none">
+        <path
+          d="M 40,196 L 54,156 Q 64,132 96,126 L 150,120 L 170,96 Q 186,84 214,82 L 300,82 Q 338,86 362,112 L 414,146 Q 434,156 436,182 L 436,204 L 40,204 Z"
+          fill="url(#vp-body)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth="1.3"
+          filter="url(#vp-shadow)"
+        />
+        <path
+          d="M 152,120 L 172,96 Q 184,84 208,82 L 236,82 L 236,120 Z"
+          fill="url(#vp-glass)"
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth="1"
+        />
+        <path
+          d="M 246,82 L 300,82 Q 334,86 356,110 L 368,124 L 246,124 Z"
+          fill="url(#vp-glass)"
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth="1"
+        />
+        <line x1="240" y1="124" x2="240" y2="200" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+        <line x1="318" y1="124" x2="318" y2="200" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+        <rect x="42" y="150" width="18" height="10" rx="4" fill="#f7e2a8" opacity="0.6" />
+        <rect x="414" y="150" width="16" height="10" rx="4" fill="#f05a50" opacity="0.55" />
+      </g>
+      <g className="pointer-events-none">
+        <Wheel cx={104} cy={206} r={28} />
+        <Wheel cx={350} cy={206} r={28} />
+      </g>
 
-      {/* Frisos das janelas */}
-      {renderPart(
-        "chrome_window_trim",
-        "M 142,102 L 334,102 L 348,142 L 128,142 Z",
-        238,
-        122,
-        "Frisos janelas"
-      )}
-
-      {/* Puxadores */}
+      {renderPart("chrome_roof_rails", roundedRect(184, 62, 120, 16, 8), 244, 70, "Barras tejadilho")}
+      {renderPart("chrome_window_trim", roundedRect(150, 128, 216, 16, 8), 258, 136, "Frisos janelas")}
       {renderPart(
         "chrome_door_handles",
-        "M 186,154 L 288,154 L 288,180 L 186,180 Z",
-        237,
-        167,
+        `${roundedRect(176, 154, 34, 12, 6)} ${roundedRect(272, 154, 34, 12, 6)}`,
+        241,
+        160,
         "Puxadores"
       )}
+      {renderPart("chrome_rockers", roundedRect(136, 192, 196, 14, 7), 234, 199, "Embaladeiras")}
 
-      {/* Embaladeiras */}
-      {renderPart(
-        "chrome_rockers",
-        "M 146,192 L 298,192 L 298,218 L 146,218 Z",
-        222,
-        205,
-        "Embaladeiras"
-      )}
-
-      {/* Frente: Grelha + frisos superiores & Frisos para-choques dianteiro */}
-      <text x="115" y="254" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
+      <text x="110" y="252" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.18em]">
         Frente
       </text>
-      {renderPart(
-        "chrome_grille",
-        "M 30,264 L 200,264 L 200,298 L 30,298 Z",
-        115,
-        281,
-        "Grelha + frisos sup."
-      )}
-      {renderPart(
-        "chrome_front_bumper",
-        "M 30,306 L 200,306 L 200,342 L 30,342 Z",
-        115,
-        324,
-        "Frisos p-choques fr."
-      )}
-
-      {/* Traseira: Emblemas/frisos & Frisos para-choques traseiro */}
-      <text x="325" y="254" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
+      <text x="330" y="252" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.18em]">
         Traseira
       </text>
-      {renderPart(
-        "chrome_emblems_trim",
-        "M 240,264 L 410,264 L 410,298 L 240,298 Z",
-        325,
-        281,
-        "Emblemas / frisos"
-      )}
-      {renderPart(
-        "chrome_rear_bumper",
-        "M 240,306 L 410,306 L 410,342 L 240,342 Z",
-        325,
-        324,
-        "Frisos p-choques tr."
-      )}
+      <g className="pointer-events-none">
+        <line x1="110" y1="256" x2="70" y2="224" stroke="rgba(255,255,255,0.12)" strokeWidth="1" strokeDasharray="3 4" />
+        <line x1="330" y1="256" x2="398" y2="224" stroke="rgba(255,255,255,0.12)" strokeWidth="1" strokeDasharray="3 4" />
+      </g>
+
+      {renderPart("chrome_grille", roundedRect(24, 262, 172, 54, 10), 110, 289, "Grelha")}
+      {renderPart("chrome_front_bumper", roundedRect(24, 324, 172, 44, 10), 110, 346, "P-choques fr.")}
+      {renderPart("chrome_emblems_trim", roundedRect(244, 262, 172, 54, 10), 330, 289, "Emblemas")}
+      {renderPart("chrome_rear_bumper", roundedRect(244, 324, 172, 44, 10), 330, 346, "P-choques tr.")}
+
+      <g className="pointer-events-none">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={`grille-${i}`}>
+            <line x1={48 + i * 32} y1={266} x2={48 + i * 32} y2={281} stroke="rgba(255,255,255,0.14)" strokeWidth="2" />
+            <line x1={48 + i * 32} y1={297} x2={48 + i * 32} y2={310} stroke="rgba(255,255,255,0.14)" strokeWidth="2" />
+          </g>
+        ))}
+        <line x1="252" y1="330" x2="408" y2="330" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+        <circle cx="330" cy="270" r="7" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1.4" />
+      </g>
     </svg>
   );
 }
@@ -720,73 +854,74 @@ function ExteriorDetailsSvg({
 
   return (
     <svg
-      viewBox="0 0 420 340"
-      className="mx-auto w-full max-w-[400px] select-none"
+      viewBox="0 0 460 380"
+      className="mx-auto w-full max-w-[440px] select-none"
       role="img"
       aria-label="Diagrama visual de Detalhes Exteriores"
     >
-      {/* Contorno central do carro (vista de cima) */}
-      <path
-        d="M 155,34 Q 210,18 265,34 L 272,298 Q 210,316 148,298 Z"
-        fill="#0c0f10"
-        stroke="rgba(255,255,255,0.1)"
-        strokeWidth="1.2"
-      />
-      <text x="210" y="166" textAnchor="middle" className="fill-[#8a9092]/70 text-[10px] uppercase tracking-widest">
-        Detalhes Exteriores
-      </text>
+      <DiagramDefs />
+      <DiagramBackdrop width={460} height={380} />
 
-      {/* Lado Esquerdo */}
-      <text x="74" y="34" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+      <g className="pointer-events-none">
+        <rect
+          x={150}
+          y={28}
+          width={160}
+          height={324}
+          rx={44}
+          fill="url(#vp-body)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={1.3}
+          filter="url(#vp-shadow)"
+        />
+        <path
+          d="M 174,86 L 286,86 L 296,122 L 164,122 Z"
+          fill="url(#vp-glass)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={1}
+        />
+        <rect x={168} y={130} width={124} height={106} rx={16} fill="#111619" stroke="rgba(255,255,255,0.1)" />
+        <path
+          d="M 164,244 L 296,244 L 288,278 L 172,278 Z"
+          fill="url(#vp-glass)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={1}
+        />
+        <line x1={230} y1={58} x2={230} y2={332} stroke="rgba(255,255,255,0.06)" strokeDasharray="5 7" />
+        <rect x={140} y={150} width={16} height={38} rx={8} fill="#07090a" stroke="rgba(255,255,255,0.14)" />
+        <rect x={304} y={150} width={16} height={38} rx={8} fill="#07090a" stroke="rgba(255,255,255,0.14)" />
+        <rect x={140} y={250} width={16} height={38} rx={8} fill="#07090a" stroke="rgba(255,255,255,0.14)" />
+        <rect x={304} y={250} width={16} height={38} rx={8} fill="#07090a" stroke="rgba(255,255,255,0.14)" />
+        <rect x={134} y={120} width={20} height={10} rx={4} fill="#161b1d" stroke="rgba(255,255,255,0.16)" />
+        <rect x={306} y={120} width={20} height={10} rx={4} fill="#161b1d" stroke="rgba(255,255,255,0.16)" />
+        <rect x={168} y={34} width={26} height={8} rx={4} fill="#f7e2a8" opacity={0.5} />
+        <rect x={266} y={34} width={26} height={8} rx={4} fill="#f7e2a8" opacity={0.5} />
+        <rect x={172} y={334} width={30} height={7} rx={3} fill="#f05a50" opacity={0.45} />
+        <rect x={258} y={334} width={30} height={7} rx={3} fill="#f05a50" opacity={0.45} />
+      </g>
+
+      <g className="pointer-events-none">
+        <line x1={140} y1={77} x2={150} y2={92} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={140} y1={160} x2={150} y2={160} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={140} y1={243} x2={150} y2={252} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={320} y1={77} x2={310} y2={92} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={320} y1={160} x2={310} y2={160} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={320} y1={243} x2={310} y2={252} stroke="rgba(255,255,255,0.14)" strokeWidth={1} strokeDasharray="3 4" />
+      </g>
+
+      <text x="78" y="24" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.18em]">
         Esquerda
       </text>
-      {renderPart(
-        "door_handles_left",
-        "M 24,52 L 136,52 L 136,112 L 24,112 Z",
-        80,
-        82,
-        "Puxadores + cav. E"
-      )}
-      {renderPart(
-        "pillars_left",
-        "M 24,126 L 136,126 L 136,198 L 24,198 Z",
-        80,
-        162,
-        "Pilares / frisos E"
-      )}
-      {renderPart(
-        "door_sills_left",
-        "M 24,212 L 136,212 L 136,282 L 24,282 Z",
-        80,
-        247,
-        "Soleiras E"
-      )}
-
-      {/* Lado Direito */}
-      <text x="346" y="34" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+      <text x="382" y="24" textAnchor="middle" className="fill-[#8a9092] text-[9px] font-semibold uppercase tracking-[0.18em]">
         Direita
       </text>
-      {renderPart(
-        "door_handles_right",
-        "M 284,52 L 396,52 L 396,112 L 284,112 Z",
-        340,
-        82,
-        "Puxadores + cav. D"
-      )}
-      {renderPart(
-        "pillars_right",
-        "M 284,126 L 396,126 L 396,198 L 284,198 Z",
-        340,
-        162,
-        "Pilares / frisos D"
-      )}
-      {renderPart(
-        "door_sills_right",
-        "M 284,212 L 396,212 L 396,282 L 284,282 Z",
-        340,
-        247,
-        "Soleiras D"
-      )}
+
+      {renderPart("door_handles_left", roundedRect(16, 46, 124, 62, 12), 78, 77, "Puxadores E")}
+      {renderPart("pillars_left", roundedRect(16, 122, 124, 76, 12), 78, 160, "Pilares E")}
+      {renderPart("door_sills_left", roundedRect(16, 212, 124, 62, 12), 78, 243, "Soleiras E")}
+      {renderPart("door_handles_right", roundedRect(320, 46, 124, 62, 12), 382, 77, "Puxadores D")}
+      {renderPart("pillars_right", roundedRect(320, 122, 124, 76, 12), 382, 160, "Pilares D")}
+      {renderPart("door_sills_right", roundedRect(320, 212, 124, 62, 12), 382, 243, "Soleiras D")}
     </svg>
   );
 }
@@ -807,13 +942,14 @@ function InteriorSvg({
     d: string,
     labelX: number,
     labelY: number,
-    shortLabel: string
+    shortLabel: string,
+    keySuffix = ""
   ) => {
     const panel = panelByCode.get(code);
     if (!panel) return null;
     return (
       <PanelPath
-        key={code}
+        key={`${code}${keySuffix}`}
         panel={panel}
         progress={progressMap.get(code)}
         selected={selectedPanelCode === code}
@@ -828,67 +964,42 @@ function InteriorSvg({
 
   return (
     <svg
-      viewBox="0 0 440 340"
-      className="mx-auto w-full max-w-[420px] select-none"
+      viewBox="0 0 460 380"
+      className="mx-auto w-full max-w-[440px] select-none"
       role="img"
       aria-label="Diagrama visual do Interior (PPF / Black Piano)"
     >
-      {/* Contorno do tablier */}
-      <path
-        d="M 42,64 Q 220,26 398,64 L 406,184 Q 220,172 34,184 Z"
-        fill="#0c0f10"
-        stroke="rgba(255,255,255,0.1)"
-        strokeWidth="1.2"
-      />
+      <DiagramDefs />
+      <DiagramBackdrop width={460} height={380} />
 
-      {/* Volante decorativo */}
-      <circle cx="116" cy="128" r="34" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
-      <circle cx="116" cy="128" r="10" fill="#15191a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.2" />
+      <g className="pointer-events-none">
+        <path
+          d="M 92,44 Q 230,8 368,44 L 354,80 Q 230,52 106,80 Z"
+          fill="url(#vp-glass)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={1}
+        />
+        <path
+          d="M 48,74 Q 230,34 412,74 L 420,204 Q 230,190 40,204 Z"
+          fill="url(#vp-body)"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth={1.3}
+          filter="url(#vp-shadow)"
+        />
+        <line x1={230} y1={80} x2={230} y2={200} stroke="rgba(255,255,255,0.06)" strokeDasharray="5 7" />
+        <circle cx={120} cy={150} r={42} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={9} />
+        <circle cx={120} cy={150} r={14} fill="#14191b" stroke="rgba(255,255,255,0.18)" strokeWidth={1.2} />
+        <line x1={120} y1={136} x2={120} y2={108} stroke="rgba(255,255,255,0.2)" strokeWidth={4} strokeLinecap="round" />
+        <line x1={108} y1={156} x2={82} y2={170} stroke="rgba(255,255,255,0.2)" strokeWidth={4} strokeLinecap="round" />
+        <line x1={132} y1={156} x2={158} y2={170} stroke="rgba(255,255,255,0.2)" strokeWidth={4} strokeLinecap="round" />
+      </g>
 
-      {/* Ecrãs / display (PPF) */}
-      {renderPart(
-        "interior_screen_ppf",
-        "M 164,54 L 334,54 L 334,104 L 164,104 Z",
-        249,
-        79,
-        "Ecrã / Display (PPF)"
-      )}
-
-      {/* Frisos do tablier */}
-      {renderPart(
-        "interior_dashboard_trim",
-        "M 164,114 L 378,114 L 378,154 L 164,154 Z",
-        271,
-        134,
-        "Frisos tablier"
-      )}
-
-      {/* Consola central */}
-      {renderPart(
-        "interior_console",
-        "M 164,174 L 276,174 L 276,246 L 164,246 Z",
-        220,
-        210,
-        "Consola central"
-      )}
-
-      {/* Detalhes preto / Black Piano */}
-      {renderPart(
-        "interior_piano_black",
-        "M 164,256 L 276,256 L 276,316 L 164,316 Z",
-        220,
-        286,
-        "Black Piano (PPF)"
-      )}
-
-      {/* Frisos das portas interiores */}
-      {renderPart(
-        "interior_door_trims",
-        "M 24,186 L 136,186 L 136,304 L 24,304 Z",
-        80,
-        245,
-        "Frisos portas int."
-      )}
+      {renderPart("interior_screen_ppf", roundedRect(196, 52, 152, 54, 12), 272, 79, "Ecrã / Display")}
+      {renderPart("interior_dashboard_trim", roundedRect(168, 118, 208, 34, 10), 272, 135, "Frisos tablier")}
+      {renderPart("interior_console", roundedRect(212, 164, 112, 72, 14), 268, 200, "Consola central")}
+      {renderPart("interior_piano_black", roundedRect(212, 248, 112, 58, 12), 268, 277, "Black Piano")}
+      {renderPart("interior_door_trims", roundedRect(24, 200, 118, 120, 14), 83, 260, "Frisos porta E", "-left")}
+      {renderPart("interior_door_trims", roundedRect(318, 200, 118, 120, 14), 377, 260, "Frisos porta D", "-right")}
     </svg>
   );
 }
@@ -934,6 +1045,22 @@ export function VehiclePanelDiagram({
     }
     onSelectPanel(code);
   };
+
+  const activeSectionPanels =
+    diagramTab === "chrome_delete"
+      ? chromeDeletePanels
+      : diagramTab === "exterior_details"
+        ? exteriorDetailPanels
+        : diagramTab === "interior"
+          ? interiorPanels
+          : bodyPanels;
+  const activeDone = activeSectionPanels.filter(
+    (panel) => progressMap.get(panel.code)?.status === "completed"
+  ).length;
+  const activeMinutes = activeSectionPanels.reduce(
+    (total, panel) => total + (progressMap.get(panel.code)?.totalMinutes ?? 0),
+    0
+  );
 
   const renderPanelChip = (panel: PanelDef) => {
     const p = progressMap.get(panel.code);
@@ -991,22 +1118,38 @@ export function VehiclePanelDiagram({
       </div>
 
       {layout.kind === "car" && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {DIAGRAM_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setDiagramTab(tab.id)}
-              aria-pressed={diagramTab === tab.id}
-              className={`h-8 rounded-sm px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                diagramTab === tab.id
-                  ? "bg-[#d3a548] text-[#050606]"
-                  : "border border-white/[0.08] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DIAGRAM_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDiagramTab(tab.id)}
+                aria-pressed={diagramTab === tab.id}
+                className={`h-8 rounded-sm px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                  diagramTab === tab.id
+                    ? "bg-[#d3a548] text-[#050606]"
+                    : "border border-white/[0.08] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 rounded-sm border border-white/[0.06] bg-[#101314] px-2.5 py-1 text-[11px]">
+            <span className="font-mono font-semibold text-[#f1ede5]">
+              {activeDone}/{activeSectionPanels.length}
+            </span>
+            <span className="text-[#8a9092]">peças</span>
+            {activeMinutes > 0 && (
+              <>
+                <span className="text-[#8a9092]/60">·</span>
+                <span className="font-mono font-semibold text-[#f7d46d]">
+                  {formatMinutes(activeMinutes)}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       )}
 
