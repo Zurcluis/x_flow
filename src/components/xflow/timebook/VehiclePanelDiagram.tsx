@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Check, Clock, Droplets, Layers, Sparkles } from "lucide-react";
 import {
   getPanelLayout,
@@ -554,6 +554,354 @@ function MotorcycleSvg({
   );
 }
 
+function ChromeDeleteSvg({
+  progressMap,
+  selectedPanelCode,
+  onSelectPanel,
+  panelByCode,
+}: {
+  progressMap: Map<string, PanelProgress>;
+  selectedPanelCode: string;
+  onSelectPanel: (code: string) => void;
+  panelByCode: Map<string, PanelDef>;
+}) {
+  const renderPart = (
+    code: string,
+    d: string,
+    labelX: number,
+    labelY: number,
+    shortLabel: string
+  ) => {
+    const panel = panelByCode.get(code);
+    if (!panel) return null;
+    return (
+      <PanelPath
+        key={code}
+        panel={panel}
+        progress={progressMap.get(code)}
+        selected={selectedPanelCode === code}
+        onSelect={onSelectPanel}
+        d={d}
+        labelX={labelX}
+        labelY={labelY}
+        shortLabel={shortLabel}
+      />
+    );
+  };
+
+  return (
+    <svg
+      viewBox="0 0 440 360"
+      className="mx-auto w-full max-w-[420px] select-none"
+      role="img"
+      aria-label="Diagrama visual de Chrome Delete"
+    >
+      {/* Silhueta lateral decorativa do carro */}
+      <path
+        d="M 48,184 Q 58,144 128,136 L 178,94 Q 245,86 314,98 L 368,142 Q 396,154 396,184 L 392,208 L 52,208 Z"
+        fill="#0c0f10"
+        stroke="rgba(255,255,255,0.1)"
+        strokeWidth="1.2"
+      />
+      <circle cx="116" cy="208" r="24" fill="#07090a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+      <circle cx="328" cy="208" r="24" fill="#07090a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+
+      {/* Barras / frisos de tejadilho */}
+      {renderPart(
+        "chrome_roof_rails",
+        "M 176,72 L 310,72 L 310,94 L 176,94 Z",
+        243,
+        83,
+        "Barras tejadilho"
+      )}
+
+      {/* Frisos das janelas */}
+      {renderPart(
+        "chrome_window_trim",
+        "M 142,102 L 334,102 L 348,142 L 128,142 Z",
+        238,
+        122,
+        "Frisos janelas"
+      )}
+
+      {/* Puxadores */}
+      {renderPart(
+        "chrome_door_handles",
+        "M 186,154 L 288,154 L 288,180 L 186,180 Z",
+        237,
+        167,
+        "Puxadores"
+      )}
+
+      {/* Embaladeiras */}
+      {renderPart(
+        "chrome_rockers",
+        "M 146,192 L 298,192 L 298,218 L 146,218 Z",
+        222,
+        205,
+        "Embaladeiras"
+      )}
+
+      {/* Frente: Grelha + frisos superiores & Frisos para-choques dianteiro */}
+      <text x="115" y="254" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
+        Frente
+      </text>
+      {renderPart(
+        "chrome_grille",
+        "M 30,264 L 200,264 L 200,298 L 30,298 Z",
+        115,
+        281,
+        "Grelha + frisos sup."
+      )}
+      {renderPart(
+        "chrome_front_bumper",
+        "M 30,306 L 200,306 L 200,342 L 30,342 Z",
+        115,
+        324,
+        "Frisos p-choques fr."
+      )}
+
+      {/* Traseira: Emblemas/frisos & Frisos para-choques traseiro */}
+      <text x="325" y="254" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase tracking-widest">
+        Traseira
+      </text>
+      {renderPart(
+        "chrome_emblems_trim",
+        "M 240,264 L 410,264 L 410,298 L 240,298 Z",
+        325,
+        281,
+        "Emblemas / frisos"
+      )}
+      {renderPart(
+        "chrome_rear_bumper",
+        "M 240,306 L 410,306 L 410,342 L 240,342 Z",
+        325,
+        324,
+        "Frisos p-choques tr."
+      )}
+    </svg>
+  );
+}
+
+function ExteriorDetailsSvg({
+  progressMap,
+  selectedPanelCode,
+  onSelectPanel,
+  panelByCode,
+}: {
+  progressMap: Map<string, PanelProgress>;
+  selectedPanelCode: string;
+  onSelectPanel: (code: string) => void;
+  panelByCode: Map<string, PanelDef>;
+}) {
+  const renderPart = (
+    code: string,
+    d: string,
+    labelX: number,
+    labelY: number,
+    shortLabel: string
+  ) => {
+    const panel = panelByCode.get(code);
+    if (!panel) return null;
+    return (
+      <PanelPath
+        key={code}
+        panel={panel}
+        progress={progressMap.get(code)}
+        selected={selectedPanelCode === code}
+        onSelect={onSelectPanel}
+        d={d}
+        labelX={labelX}
+        labelY={labelY}
+        shortLabel={shortLabel}
+      />
+    );
+  };
+
+  return (
+    <svg
+      viewBox="0 0 420 340"
+      className="mx-auto w-full max-w-[400px] select-none"
+      role="img"
+      aria-label="Diagrama visual de Detalhes Exteriores"
+    >
+      {/* Contorno central do carro (vista de cima) */}
+      <path
+        d="M 155,34 Q 210,18 265,34 L 272,298 Q 210,316 148,298 Z"
+        fill="#0c0f10"
+        stroke="rgba(255,255,255,0.1)"
+        strokeWidth="1.2"
+      />
+      <text x="210" y="166" textAnchor="middle" className="fill-[#8a9092]/70 text-[10px] uppercase tracking-widest">
+        Detalhes Exteriores
+      </text>
+
+      {/* Lado Esquerdo */}
+      <text x="74" y="34" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+        Esquerda
+      </text>
+      {renderPart(
+        "door_handles_left",
+        "M 24,52 L 136,52 L 136,112 L 24,112 Z",
+        80,
+        82,
+        "Puxadores + cav. E"
+      )}
+      {renderPart(
+        "pillars_left",
+        "M 24,126 L 136,126 L 136,198 L 24,198 Z",
+        80,
+        162,
+        "Pilares / frisos E"
+      )}
+      {renderPart(
+        "door_sills_left",
+        "M 24,212 L 136,212 L 136,282 L 24,282 Z",
+        80,
+        247,
+        "Soleiras E"
+      )}
+
+      {/* Lado Direito */}
+      <text x="346" y="34" textAnchor="middle" className="fill-[#8a9092] text-[9px] uppercase">
+        Direita
+      </text>
+      {renderPart(
+        "door_handles_right",
+        "M 284,52 L 396,52 L 396,112 L 284,112 Z",
+        340,
+        82,
+        "Puxadores + cav. D"
+      )}
+      {renderPart(
+        "pillars_right",
+        "M 284,126 L 396,126 L 396,198 L 284,198 Z",
+        340,
+        162,
+        "Pilares / frisos D"
+      )}
+      {renderPart(
+        "door_sills_right",
+        "M 284,212 L 396,212 L 396,282 L 284,282 Z",
+        340,
+        247,
+        "Soleiras D"
+      )}
+    </svg>
+  );
+}
+
+function InteriorSvg({
+  progressMap,
+  selectedPanelCode,
+  onSelectPanel,
+  panelByCode,
+}: {
+  progressMap: Map<string, PanelProgress>;
+  selectedPanelCode: string;
+  onSelectPanel: (code: string) => void;
+  panelByCode: Map<string, PanelDef>;
+}) {
+  const renderPart = (
+    code: string,
+    d: string,
+    labelX: number,
+    labelY: number,
+    shortLabel: string
+  ) => {
+    const panel = panelByCode.get(code);
+    if (!panel) return null;
+    return (
+      <PanelPath
+        key={code}
+        panel={panel}
+        progress={progressMap.get(code)}
+        selected={selectedPanelCode === code}
+        onSelect={onSelectPanel}
+        d={d}
+        labelX={labelX}
+        labelY={labelY}
+        shortLabel={shortLabel}
+      />
+    );
+  };
+
+  return (
+    <svg
+      viewBox="0 0 440 340"
+      className="mx-auto w-full max-w-[420px] select-none"
+      role="img"
+      aria-label="Diagrama visual do Interior (PPF / Black Piano)"
+    >
+      {/* Contorno do tablier */}
+      <path
+        d="M 42,64 Q 220,26 398,64 L 406,184 Q 220,172 34,184 Z"
+        fill="#0c0f10"
+        stroke="rgba(255,255,255,0.1)"
+        strokeWidth="1.2"
+      />
+
+      {/* Volante decorativo */}
+      <circle cx="116" cy="128" r="34" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
+      <circle cx="116" cy="128" r="10" fill="#15191a" stroke="rgba(255,255,255,0.12)" strokeWidth="1.2" />
+
+      {/* Ecrãs / display (PPF) */}
+      {renderPart(
+        "interior_screen_ppf",
+        "M 164,54 L 334,54 L 334,104 L 164,104 Z",
+        249,
+        79,
+        "Ecrã / Display (PPF)"
+      )}
+
+      {/* Frisos do tablier */}
+      {renderPart(
+        "interior_dashboard_trim",
+        "M 164,114 L 378,114 L 378,154 L 164,154 Z",
+        271,
+        134,
+        "Frisos tablier"
+      )}
+
+      {/* Consola central */}
+      {renderPart(
+        "interior_console",
+        "M 164,174 L 276,174 L 276,246 L 164,246 Z",
+        220,
+        210,
+        "Consola central"
+      )}
+
+      {/* Detalhes preto / Black Piano */}
+      {renderPart(
+        "interior_piano_black",
+        "M 164,256 L 276,256 L 276,316 L 164,316 Z",
+        220,
+        286,
+        "Black Piano (PPF)"
+      )}
+
+      {/* Frisos das portas interiores */}
+      {renderPart(
+        "interior_door_trims",
+        "M 24,186 L 136,186 L 136,304 L 24,304 Z",
+        80,
+        245,
+        "Frisos portas int."
+      )}
+    </svg>
+  );
+}
+
+type DiagramTab = "body" | "chrome_delete" | "exterior_details" | "interior";
+
+const DIAGRAM_TABS: ReadonlyArray<{ id: DiagramTab; label: string }> = [
+  { id: "body", label: "Carroçaria" },
+  { id: "chrome_delete", label: "Chrome Delete" },
+  { id: "exterior_details", label: "Detalhes Ext." },
+  { id: "interior", label: "Interiores" },
+];
+
 export function VehiclePanelDiagram({
   bodyType,
   panels,
@@ -569,6 +917,24 @@ export function VehiclePanelDiagram({
   const interiorPanels = layout.panels.filter((p) => p.section === "interior");
   const bodyPanels = layout.panels.filter((p) => !p.section || p.section === "body");
 
+  const [diagramTab, setDiagramTab] = useState<DiagramTab>(() => {
+    const sec = panelByCode.get(selectedPanelCode)?.section;
+    if (sec === "chrome_delete" || sec === "exterior_details" || sec === "interior") {
+      return sec;
+    }
+    return "body";
+  });
+
+  const handleSelect = (code: string) => {
+    const sec = panelByCode.get(code)?.section;
+    if (sec === "chrome_delete" || sec === "exterior_details" || sec === "interior") {
+      setDiagramTab(sec);
+    } else if (sec !== "general") {
+      setDiagramTab("body");
+    }
+    onSelectPanel(code);
+  };
+
   const renderPanelChip = (panel: PanelDef) => {
     const p = progressMap.get(panel.code);
     const status = p?.status ?? "pending";
@@ -578,7 +944,7 @@ export function VehiclePanelDiagram({
       <button
         key={panel.code}
         type="button"
-        onClick={() => onSelectPanel(panel.code)}
+        onClick={() => handleSelect(panel.code)}
         aria-pressed={isSelected}
         className={`flex min-h-[40px] items-center justify-between gap-2 rounded-sm border px-2.5 py-1.5 text-left text-xs transition-all cursor-pointer ${
           isSelected
@@ -624,15 +990,58 @@ export function VehiclePanelDiagram({
         <span className="text-[#8a9092]">Clica numa peça para registar tempo</span>
       </div>
 
+      {layout.kind === "car" && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {DIAGRAM_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setDiagramTab(tab.id)}
+              aria-pressed={diagramTab === tab.id}
+              className={`h-8 rounded-sm px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                diagramTab === tab.id
+                  ? "bg-[#d3a548] text-[#050606]"
+                  : "border border-white/[0.08] bg-[#101314] text-[#a9adae] hover:border-white/20 hover:text-[#f1ede5]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="rounded-lg border border-white/[0.06] bg-[#0b0d0e]/80 p-3 sm:p-4">
         {layout.kind === "car" && layout.carShape ? (
-          <CarExplodedSvg
-            carShape={layout.carShape}
-            progressMap={progressMap}
-            selectedPanelCode={selectedPanelCode}
-            onSelectPanel={onSelectPanel}
-            panelByCode={panelByCode}
-          />
+          diagramTab === "chrome_delete" ? (
+            <ChromeDeleteSvg
+              progressMap={progressMap}
+              selectedPanelCode={selectedPanelCode}
+              onSelectPanel={handleSelect}
+              panelByCode={panelByCode}
+            />
+          ) : diagramTab === "exterior_details" ? (
+            <ExteriorDetailsSvg
+              progressMap={progressMap}
+              selectedPanelCode={selectedPanelCode}
+              onSelectPanel={handleSelect}
+              panelByCode={panelByCode}
+            />
+          ) : diagramTab === "interior" ? (
+            <InteriorSvg
+              progressMap={progressMap}
+              selectedPanelCode={selectedPanelCode}
+              onSelectPanel={handleSelect}
+              panelByCode={panelByCode}
+            />
+          ) : (
+            <CarExplodedSvg
+              carShape={layout.carShape}
+              progressMap={progressMap}
+              selectedPanelCode={selectedPanelCode}
+              onSelectPanel={handleSelect}
+              panelByCode={panelByCode}
+            />
+          )
         ) : layout.kind === "motorcycle" ? (
           <MotorcycleSvg
             progressMap={progressMap}
