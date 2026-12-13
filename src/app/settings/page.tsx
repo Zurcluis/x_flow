@@ -3,6 +3,7 @@ import { requireRole } from "@/server/auth";
 import { SettingsView } from "./SettingsView";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 type OrganizationRow = {
   name: string;

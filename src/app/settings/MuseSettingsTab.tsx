@@ -5,7 +5,7 @@ import { Mail, RefreshCw, Send, Clock, CheckCircle2, AlertCircle, Save } from "l
 import { Card } from "@/components/ui/card";
 import { buttonStyles } from "@/components/ui/button";
 import { MUSE_CADENCE_OPTIONS } from "@/domains/muse/rules";
-import { runMuseSyncNowAction, updateMuseConfigAction } from "@/app/actions/muse";
+import { updateMuseConfigAction } from "@/app/actions/muse";
 import type { MuseEmailConfig, MuseEmailLogEntry } from "@/server/muse/bridge";
 
 export function MuseSettingsTab({
@@ -34,7 +34,7 @@ export function MuseSettingsTab({
   );
 
   const [isSaving, startSaving] = useTransition();
-  const [isSyncing, startSyncing] = useTransition();
+  const [isSyncing, setIsSyncing] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
@@ -60,11 +60,19 @@ export function MuseSettingsTab({
     });
   };
 
-  const handleRunSync = (forceBriefing: boolean) => {
+  const handleRunSync = async (forceBriefing: boolean) => {
     setFeedback(null);
-    startSyncing(async () => {
-      const res = await runMuseSyncNowAction({ forceBriefing });
-      if (res.ok) {
+    setIsSyncing(true);
+    try {
+      const response = await fetch("/api/muse/sync", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ forceBriefing }),
+      });
+      const res = (await response.json()) as
+        | { ok: true; report: { ok: boolean; summary: string; errors: string[] }; logs: MuseEmailLogEntry[] }
+        | { ok: false; error: string };
+      if (response.ok && res.ok) {
         setLogs(res.logs);
         setFeedback({
           type: res.report.ok ? "success" : "error",
@@ -73,9 +81,19 @@ export function MuseSettingsTab({
             : `Sincronização com avisos: ${res.report.errors.join("; ")}`,
         });
       } else {
-        setFeedback({ type: "error", text: res.error });
+        setFeedback({
+          type: "error",
+          text: !res.ok ? res.error : "Erro ao sincronizar ponte Muse.",
+        });
       }
-    });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Erro de rede ao sincronizar.",
+      });
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   return (

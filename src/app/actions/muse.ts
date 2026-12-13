@@ -34,9 +34,16 @@ export async function updateMuseConfigAction(input: {
     return { ok: false, error: "Indica um endereço de email válido." };
   }
 
-  const config = await updateMuseEmailConfig(auth.organizationId, input);
-  revalidatePath("/settings");
-  return { ok: true, config };
+  try {
+    const config = await updateMuseEmailConfig(auth.organizationId, input);
+    revalidatePath("/settings");
+    return { ok: true, config };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Erro ao guardar configuração Muse.",
+    };
+  }
 }
 
 export async function runMuseSyncNowAction(options: {
@@ -47,11 +54,18 @@ export async function runMuseSyncNowAction(options: {
 > {
   const auth = await requireRole(["admin"]);
 
-  const report = await runMuseEmailSync(auth.organizationId, {
-    trigger: "manual",
-    forceBriefing: options.forceBriefing,
-  });
-  const logs = await listMuseEmailLogs(auth.organizationId, 15);
-  revalidatePath("/settings");
-  return { ok: true, report, logs };
+  try {
+    const report = await runMuseEmailSync(auth.organizationId, {
+      trigger: "manual",
+      forceBriefing: options.forceBriefing,
+    });
+    const logs = await listMuseEmailLogs(auth.organizationId, 15).catch(() => []);
+    revalidatePath("/settings");
+    return { ok: true, report, logs };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Erro ao sincronizar ponte Muse.",
+    };
+  }
 }

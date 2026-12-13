@@ -259,47 +259,53 @@ export async function runMuseEmailSync(
   options: { trigger: "cron" | "manual"; forceBriefing?: boolean }
 ): Promise<MuseSyncReport> {
   const now = new Date();
-  const config = await getMuseEmailConfig(organizationId);
-
-  if (options.trigger === "cron" && !config.enabled) {
-    const summary = "Ponte Muse desativada.";
-    await updateSyncStatus(organizationId, { status: "skipped", summary });
-    return {
-      ok: true,
-      skippedReason: "disabled",
-      repliedCount: 0,
-      briefingSent: false,
-      errors: [],
-      summary,
-    };
-  }
-
   const provider = new ComposioInboxProvider();
   const errors: string[] = [];
   let repliedCount = 0;
   let briefingSent = false;
 
   try {
-    const gmailAccount = await provider.discoverActiveAccount("gmail");
+    const config = await getMuseEmailConfig(organizationId);
+
+    if (options.trigger === "cron" && !config.enabled) {
+      const summary = "Ponte Muse desativada.";
+      await updateSyncStatus(organizationId, { status: "skipped", summary });
+      return {
+        ok: true,
+        skippedReason: "disabled",
+        repliedCount: 0,
+        briefingSent: false,
+        errors: [],
+        summary,
+      };
+    }
+
+    const [gmailAccount, viewer] = await Promise.all([
+      provider.discoverActiveAccount("gmail"),
+      resolveDefaultViewer(organizationId),
+    ]);
     if (!gmailAccount) {
       throw new Error("Nenhuma conta Gmail ativa ligada no Composio.");
     }
 
-    const labels = await provider.listGmailLabels(gmailAccount.externalAccountId);
+    const [labels, briefing, batch] = await Promise.all([
+      provider.listGmailLabels(gmailAccount.externalAccountId),
+      getAssistantBriefing(viewer, now),
+      config.replyToRequests
+        ? provider.fetchGmailBatch({
+            accountId: gmailAccount.externalAccountId,
+            maxResults: 10,
+            query: `label:${config.labelName} is:unread`,
+          })
+        : Promise.resolve({ messages: [], nextPageToken: null }),
+    ]);
+
     const targetLabel = labels.find(
       (l) => l.name.toLowerCase() === config.labelName.toLowerCase()
     );
 
-    const viewer = await resolveDefaultViewer(organizationId);
-    const briefing = await getAssistantBriefing(viewer, now);
-
     // 1) Entrada: ler pedidos do Muse na etiqueta configurada (ex: label:xflow is:unread)
     if (config.replyToRequests) {
-      const batch = await provider.fetchGmailBatch({
-        accountId: gmailAccount.externalAccountId,
-        maxResults: 10,
-        query: `label:${config.labelName} is:unread`,
-      });
 
       for (const msg of batch.messages) {
         if (!isMuseActionableEmail(msg)) continue;
