@@ -187,7 +187,46 @@ export interface MuseDigestInput {
   leadsSummary: LeadSummaryMetrics;
   leads: LeadItem[];
   timeBookForecast?: WeeklyForecastSummary | null;
+  nextWeekForecast?: WeeklyForecastSummary | null;
   timeBookOrders?: TrackableWorkOrder[];
+  actualHoursByOrderId?: Record<string, number>;
+}
+
+function formatShortLisbonDateTime(isoStr: string | null, tz: string): string | null {
+  if (!isoStr) return null;
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("pt-PT", {
+    timeZone: tz,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
+}
+
+function formatWeekForecastLines(
+  title: string,
+  f: WeeklyForecastSummary,
+  includePast = false
+): string[] {
+  const out: string[] = [
+    `${title} (${f.weekStartKey} a ${f.weekEndKey}): ${f.allocatedHours}h alocadas / ${f.totalCapacityHours}h capacidade · ${f.freeHours}h livres (${f.occupancyPercentage}% ocupação · ${f.remainingFreeFromNowHours}h livres desde agora)`,
+  ];
+  for (const day of f.days) {
+    if (!includePast && day.isPast) continue;
+    const jobsText =
+      day.jobs.length > 0
+        ? ` — [${day.jobs.map((j) => `${j.label} (${j.hours}h)`).join("; ")}]`
+        : "";
+    out.push(
+      `- ${day.dateKey}: ${day.bookedHours}h/${day.capacityHours}h · ${day.remainingFreeFromNowHours}h livres${day.isHoliday ? " [Feriado]" : ""}${jobsText}`
+    );
+  }
+  return out;
 }
 
 export function formatMuseDigestEmail(input: MuseDigestInput): {
@@ -292,29 +331,35 @@ export function formatMuseDigestEmail(input: MuseDigestInput): {
   lines.push("");
 
   // 4) Time Book — Previsões (/time-book)
-  if (input.timeBookForecast || (input.timeBookOrders && input.timeBookOrders.length > 0)) {
+  if (
+    input.timeBookForecast ||
+    input.nextWeekForecast ||
+    (input.timeBookOrders && input.timeBookOrders.length > 0)
+  ) {
     lines.push("## Time Book (Previsões)");
     if (input.timeBookForecast) {
-      const f = input.timeBookForecast;
-      lines.push(
-        `- Semana ${f.weekStartKey} a ${f.weekEndKey}: ${f.allocatedHours}h alocadas / ${f.totalCapacityHours}h capacidade · ${f.freeHours}h livres (${f.occupancyPercentage}% ocupação)`
-      );
-      lines.push(
-        `- Disponibilidade restante desde agora: ${f.remainingFreeFromNowHours}h livres (de ${f.remainingCapacityFromNowHours}h)`
-      );
-      for (const day of f.days) {
-        if (day.isPast) continue;
-        lines.push(
-          `- ${day.dateKey}: ${day.bookedHours}h/${day.capacityHours}h · ${day.remainingFreeFromNowHours}h livres${day.isHoliday ? " [Feriado]" : ""}`
-        );
-      }
+      lines.push(...formatWeekForecastLines("Semana atual", input.timeBookForecast));
+    }
+    if (input.nextWeekForecast) {
+      lines.push(...formatWeekForecastLines("Próxima semana", input.nextWeekForecast, true));
     }
     if (input.timeBookOrders && input.timeBookOrders.length > 0) {
-      lines.push("Viaturas/obras no Time Book:");
-      for (const wo of input.timeBookOrders.slice(0, 8)) {
+      lines.push("Viaturas/obras no Time Book (ligadas à Agenda):");
+      for (const wo of input.timeBookOrders.slice(0, 12)) {
         const plate = wo.plateDisplay ? ` (${wo.plateDisplay})` : "";
+        const startFmt = formatShortLisbonDateTime(wo.startTime, tz);
+        const endFmt = formatShortLisbonDateTime(wo.endTime, tz);
+        const schedulePart = startFmt
+          ? `Agenda: ${startFmt}${endFmt ? ` → ${endFmt}` : ""}`
+          : "Sem marcação na Agenda";
+        const executed = Number(
+          (wo.workOrderId ? input.actualHoursByOrderId?.[wo.workOrderId] : undefined) ??
+            input.actualHoursByOrderId?.[wo.id] ??
+            0
+        );
+        const remaining = Math.max(0, Math.round((wo.estimatedHours - executed) * 10) / 10);
         lines.push(
-          `- ${wo.workOrderNumber}: ${wo.make} ${wo.model}${plate} · ${wo.serviceTitle} · ${wo.status} · ${wo.estimatedHours}h est.`
+          `- ${wo.workOrderNumber}: ${wo.make} ${wo.model}${plate} · ${wo.serviceTitle} · ${wo.status} · ${executed}h/${wo.estimatedHours}h (${remaining}h restantes) · ${schedulePart}`
         );
       }
     }

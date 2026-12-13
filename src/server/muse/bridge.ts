@@ -1,5 +1,11 @@
 import { getDb } from "@/lib/db";
 import {
+  addCivilDays,
+  civilDateFromKey,
+  civilDateKey,
+  todayWorkshopDateKey,
+} from "@/domains/calendar/datetime";
+import {
   formatMuseDigestEmail,
   isBriefingDue,
   isMuseActionableEmail,
@@ -264,6 +270,26 @@ async function updateSyncStatus(
   );
 }
 
+async function loadActualHoursByWorkOrder(
+  organizationId: string
+): Promise<Record<string, number>> {
+  const { rows } = await getDb().query<{
+    work_order_id: string;
+    actual_hours: string | number;
+  }>(
+    `SELECT work_order_id, ROUND((COALESCE(SUM(minutes), 0) / 60.0)::numeric, 1) AS actual_hours
+     FROM work_order_panel_time_entries
+     WHERE organization_id = $1 AND minutes IS NOT NULL
+     GROUP BY work_order_id`,
+    [organizationId]
+  );
+  const map: Record<string, number> = {};
+  for (const row of rows) {
+    map[row.work_order_id] = Number(row.actual_hours ?? 0);
+  }
+  return map;
+}
+
 export async function runMuseEmailSync(
   organizationId: string,
   options: { trigger: "cron" | "manual"; forceBriefing?: boolean }
@@ -306,10 +332,16 @@ export async function runMuseEmailSync(
     let myDay: Awaited<ReturnType<typeof getMyDayData>>;
     let leadsOverview: Awaited<ReturnType<typeof listLeadsOverview>>;
     let timeBookForecast: Awaited<ReturnType<typeof getWeeklyForecastForTimeBook>>;
+    let nextWeekForecast: Awaited<ReturnType<typeof getWeeklyForecastForTimeBook>>;
     let timeBookOrders: Awaited<ReturnType<typeof listTrackableWorkOrders>>;
+    let actualHoursByOrderId: Record<string, number>;
     let unreadMessages: NormalizedMuseMsg[] = [];
     let gmailAccountId: string | null = null;
     let targetLabelId: string | null = null;
+
+    const nextWeekKey = civilDateKey(
+      addCivilDays(civilDateFromKey(todayWorkshopDateKey(now)), 7)
+    );
 
     if (useDirect) {
       const [
@@ -317,14 +349,18 @@ export async function runMuseEmailSync(
         loadedMyDay,
         loadedLeads,
         loadedForecast,
+        loadedNextForecast,
         loadedOrders,
+        loadedActualHours,
         directMsgs,
       ] = await Promise.all([
         getAssistantBriefing(viewer, now),
         getMyDayData(organizationId, viewer.profileId, viewer.name),
         listLeadsOverview(organizationId, { limit: 50 }),
         getWeeklyForecastForTimeBook(organizationId),
+        getWeeklyForecastForTimeBook(organizationId, nextWeekKey),
         listTrackableWorkOrders(organizationId),
+        loadActualHoursByWorkOrder(organizationId),
         config.replyToRequests
           ? fetchRecentDirectGmailByLabel(config.labelName, 15)
           : Promise.resolve([]),
@@ -333,7 +369,9 @@ export async function runMuseEmailSync(
       myDay = loadedMyDay;
       leadsOverview = loadedLeads;
       timeBookForecast = loadedForecast;
+      nextWeekForecast = loadedNextForecast;
       timeBookOrders = loadedOrders;
+      actualHoursByOrderId = loadedActualHours;
       unreadMessages = directMsgs;
     } else if (provider) {
       const gmailAccount = await provider.discoverActiveAccount("gmail");
@@ -350,7 +388,9 @@ export async function runMuseEmailSync(
         loadedMyDay,
         loadedLeads,
         loadedForecast,
+        loadedNextForecast,
         loadedOrders,
+        loadedActualHours,
         batch,
       ] = await Promise.all([
         provider.listGmailLabels(gmailAccountId),
@@ -358,7 +398,9 @@ export async function runMuseEmailSync(
         getMyDayData(organizationId, viewer.profileId, viewer.name),
         listLeadsOverview(organizationId, { limit: 50 }),
         getWeeklyForecastForTimeBook(organizationId),
+        getWeeklyForecastForTimeBook(organizationId, nextWeekKey),
         listTrackableWorkOrders(organizationId),
+        loadActualHoursByWorkOrder(organizationId),
         config.replyToRequests
           ? provider.fetchGmailBatch({
               accountId: gmailAccountId,
@@ -371,7 +413,9 @@ export async function runMuseEmailSync(
       myDay = loadedMyDay;
       leadsOverview = loadedLeads;
       timeBookForecast = loadedForecast;
+      nextWeekForecast = loadedNextForecast;
       timeBookOrders = loadedOrders;
+      actualHoursByOrderId = loadedActualHours;
       targetLabelId =
         labels.find((l) => l.name.toLowerCase() === config.labelName.toLowerCase())?.id ?? null;
       unreadMessages = batch.messages.map((m) => ({
@@ -391,7 +435,9 @@ export async function runMuseEmailSync(
       leadsSummary: leadsOverview.summary,
       leads: leadsOverview.leads,
       timeBookForecast,
+      nextWeekForecast,
       timeBookOrders,
+      actualHoursByOrderId,
     });
 
     // 1) Entrada: ler pedidos do Muse na etiqueta configurada
