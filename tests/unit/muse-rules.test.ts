@@ -265,12 +265,26 @@ describe("Muse email bridge rules", () => {
             updatedAt: "2026-12-14T08:00:00Z",
           },
         ],
+        timeBookForecast: {
+          weekStartKey: "2026-12-14",
+          weekEndKey: "2026-12-19",
+          totalCapacityHours: 44,
+          allocatedHours: 20,
+          freeHours: 24,
+          remainingCapacityFromNowHours: 44,
+          remainingFreeFromNowHours: 24,
+          occupancyPercentage: 45,
+          days: [],
+        },
+        timeBookOrders: [],
       });
 
       expect(digest.subject).toContain("Agenda · O Meu Dia · Leads");
       expect(digest.body).toContain("## Agenda");
       expect(digest.body).toContain("## O Meu Dia");
       expect(digest.body).toContain("## Centro de Leads");
+      expect(digest.body).toContain("## Time Book (Previsões)");
+      expect(digest.body).toContain("24h livres");
       expect(digest.body).toContain("Porsche 911");
       expect(digest.body).toContain("Confirmar película M3");
       expect(digest.body).toContain("[LEAD-001] Carlos Mendes");

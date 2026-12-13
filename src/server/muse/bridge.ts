@@ -12,6 +12,10 @@ import { ComposioInboxProvider } from "@/server/inbox/providers/composio";
 import { listLeadsOverview } from "@/server/leads/repository";
 import { getMyDayData } from "@/server/myday";
 import {
+  getWeeklyForecastForTimeBook,
+  listTrackableWorkOrders,
+} from "@/server/timebook";
+import {
   fetchRecentDirectGmailByLabel,
   isDirectGmailConfigured,
   sendDirectGmailMessage,
@@ -301,15 +305,26 @@ export async function runMuseEmailSync(
     let briefing: Awaited<ReturnType<typeof getAssistantBriefing>>;
     let myDay: Awaited<ReturnType<typeof getMyDayData>>;
     let leadsOverview: Awaited<ReturnType<typeof listLeadsOverview>>;
+    let timeBookForecast: Awaited<ReturnType<typeof getWeeklyForecastForTimeBook>>;
+    let timeBookOrders: Awaited<ReturnType<typeof listTrackableWorkOrders>>;
     let unreadMessages: NormalizedMuseMsg[] = [];
     let gmailAccountId: string | null = null;
     let targetLabelId: string | null = null;
 
     if (useDirect) {
-      const [loadedBriefing, loadedMyDay, loadedLeads, directMsgs] = await Promise.all([
+      const [
+        loadedBriefing,
+        loadedMyDay,
+        loadedLeads,
+        loadedForecast,
+        loadedOrders,
+        directMsgs,
+      ] = await Promise.all([
         getAssistantBriefing(viewer, now),
         getMyDayData(organizationId, viewer.profileId, viewer.name),
         listLeadsOverview(organizationId, { limit: 50 }),
+        getWeeklyForecastForTimeBook(organizationId),
+        listTrackableWorkOrders(organizationId),
         config.replyToRequests
           ? fetchRecentDirectGmailByLabel(config.labelName, 15)
           : Promise.resolve([]),
@@ -317,6 +332,8 @@ export async function runMuseEmailSync(
       briefing = loadedBriefing;
       myDay = loadedMyDay;
       leadsOverview = loadedLeads;
+      timeBookForecast = loadedForecast;
+      timeBookOrders = loadedOrders;
       unreadMessages = directMsgs;
     } else if (provider) {
       const gmailAccount = await provider.discoverActiveAccount("gmail");
@@ -327,11 +344,21 @@ export async function runMuseEmailSync(
       }
       gmailAccountId = gmailAccount.externalAccountId;
 
-      const [labels, loadedBriefing, loadedMyDay, loadedLeads, batch] = await Promise.all([
+      const [
+        labels,
+        loadedBriefing,
+        loadedMyDay,
+        loadedLeads,
+        loadedForecast,
+        loadedOrders,
+        batch,
+      ] = await Promise.all([
         provider.listGmailLabels(gmailAccountId),
         getAssistantBriefing(viewer, now),
         getMyDayData(organizationId, viewer.profileId, viewer.name),
         listLeadsOverview(organizationId, { limit: 50 }),
+        getWeeklyForecastForTimeBook(organizationId),
+        listTrackableWorkOrders(organizationId),
         config.replyToRequests
           ? provider.fetchGmailBatch({
               accountId: gmailAccountId,
@@ -343,6 +370,8 @@ export async function runMuseEmailSync(
       briefing = loadedBriefing;
       myDay = loadedMyDay;
       leadsOverview = loadedLeads;
+      timeBookForecast = loadedForecast;
+      timeBookOrders = loadedOrders;
       targetLabelId =
         labels.find((l) => l.name.toLowerCase() === config.labelName.toLowerCase())?.id ?? null;
       unreadMessages = batch.messages.map((m) => ({
@@ -361,6 +390,8 @@ export async function runMuseEmailSync(
       myDay,
       leadsSummary: leadsOverview.summary,
       leads: leadsOverview.leads,
+      timeBookForecast,
+      timeBookOrders,
     });
 
     // 1) Entrada: ler pedidos do Muse na etiqueta configurada

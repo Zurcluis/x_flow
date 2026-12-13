@@ -6,6 +6,8 @@ import {
   type LeadSummaryMetrics,
 } from "@/domains/leads/types";
 import type { MyDayData } from "@/server/myday";
+import type { WeeklyForecastSummary } from "@/domains/timebook/forecast";
+import type { TrackableWorkOrder } from "@/domains/timebook/types";
 
 export const MUSE_AUTO_MARKER = "[X-Flow Auto]";
 export const MUSE_SUBJECT_PREFIX = "[X-Flow]";
@@ -184,6 +186,8 @@ export interface MuseDigestInput {
   myDay: MyDayData;
   leadsSummary: LeadSummaryMetrics;
   leads: LeadItem[];
+  timeBookForecast?: WeeklyForecastSummary | null;
+  timeBookOrders?: TrackableWorkOrder[];
 }
 
 export function formatMuseDigestEmail(input: MuseDigestInput): {
@@ -287,13 +291,46 @@ export function formatMuseDigestEmail(input: MuseDigestInput): {
   }
   lines.push("");
 
+  // 4) Time Book — Previsões (/time-book)
+  if (input.timeBookForecast || (input.timeBookOrders && input.timeBookOrders.length > 0)) {
+    lines.push("## Time Book (Previsões)");
+    if (input.timeBookForecast) {
+      const f = input.timeBookForecast;
+      lines.push(
+        `- Semana ${f.weekStartKey} a ${f.weekEndKey}: ${f.allocatedHours}h alocadas / ${f.totalCapacityHours}h capacidade · ${f.freeHours}h livres (${f.occupancyPercentage}% ocupação)`
+      );
+      lines.push(
+        `- Disponibilidade restante desde agora: ${f.remainingFreeFromNowHours}h livres (de ${f.remainingCapacityFromNowHours}h)`
+      );
+      for (const day of f.days) {
+        if (day.isPast) continue;
+        lines.push(
+          `- ${day.dateKey}: ${day.bookedHours}h/${day.capacityHours}h · ${day.remainingFreeFromNowHours}h livres${day.isHoliday ? " [Feriado]" : ""}`
+        );
+      }
+    }
+    if (input.timeBookOrders && input.timeBookOrders.length > 0) {
+      lines.push("Viaturas/obras no Time Book:");
+      for (const wo of input.timeBookOrders.slice(0, 8)) {
+        const plate = wo.plateDisplay ? ` (${wo.plateDisplay})` : "";
+        lines.push(
+          `- ${wo.workOrderNumber}: ${wo.make} ${wo.model}${plate} · ${wo.serviceTitle} · ${wo.status} · ${wo.estimatedHours}h est.`
+        );
+      }
+    }
+    lines.push("");
+  }
+
   lines.push(
     "---",
-    "Responde a este email na etiqueta xflow para consultar Agenda, O Meu Dia ou Centro de Leads.",
+    "Responde a este email na etiqueta xflow para consultar Agenda, O Meu Dia, Centro de Leads ou Time Book (Previsões).",
     MUSE_AUTO_MARKER
   );
 
-  const shortSummary = `Agenda: ${input.myDay.upcoming.length} hoje · O Meu Dia: ${input.myDay.notes.length} nota(s) · Leads: ${s.activePipelineCount} ativas (${s.newCount} novas)`;
+  const forecastPart = input.timeBookForecast
+    ? ` · Time Book: ${input.timeBookForecast.remainingFreeFromNowHours}h livres esta semana`
+    : "";
+  const shortSummary = `Agenda: ${input.myDay.upcoming.length} hoje · O Meu Dia: ${input.myDay.notes.length} nota(s) · Leads: ${s.activePipelineCount} ativas (${s.newCount} novas)${forecastPart}`;
 
   return {
     subject,
