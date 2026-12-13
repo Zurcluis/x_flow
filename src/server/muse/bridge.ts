@@ -10,6 +10,11 @@ import {
 import { answerWithGemini, isGeminiConfigured } from "@/server/ai/gemini";
 import { getAssistantBriefing, type AssistantViewer } from "@/server/assistant";
 import { ComposioInboxProvider } from "@/server/inbox/providers/composio";
+import {
+  fetchUnreadDirectGmailByLabel,
+  isDirectGmailConfigured,
+  sendDirectGmailMessage,
+} from "./direct-gmail";
 
 export interface MuseEmailConfig {
   organizationId: string;
@@ -259,7 +264,8 @@ export async function runMuseEmailSync(
   options: { trigger: "cron" | "manual"; forceBriefing?: boolean }
 ): Promise<MuseSyncReport> {
   const now = new Date();
-  const provider = new ComposioInboxProvider();
+  const useDirect = isDirectGmailConfigured();
+  const provider = useDirect ? null : new ComposioInboxProvider();
   const errors: string[] = [];
   let repliedCount = 0;
   let briefingSent = false;
@@ -280,34 +286,68 @@ export async function runMuseEmailSync(
       };
     }
 
-    const [gmailAccount, viewer] = await Promise.all([
-      provider.discoverActiveAccount("gmail"),
-      resolveDefaultViewer(organizationId),
-    ]);
-    if (!gmailAccount) {
-      throw new Error("Nenhuma conta Gmail ativa ligada no Composio.");
+    const viewer = await resolveDefaultViewer(organizationId);
+
+    interface NormalizedMuseMsg {
+      messageId: string;
+      threadId: string;
+      subject: string | null;
+      sender: string | null;
+      messageText: string;
+      inReplyTo?: string | null;
     }
 
-    const [labels, briefing, batch] = await Promise.all([
-      provider.listGmailLabels(gmailAccount.externalAccountId),
-      getAssistantBriefing(viewer, now),
-      config.replyToRequests
-        ? provider.fetchGmailBatch({
-            accountId: gmailAccount.externalAccountId,
-            maxResults: 10,
-            query: `label:${config.labelName} is:unread`,
-          })
-        : Promise.resolve({ messages: [], nextPageToken: null }),
-    ]);
+    let briefing: Awaited<ReturnType<typeof getAssistantBriefing>>;
+    let unreadMessages: NormalizedMuseMsg[] = [];
+    let gmailAccountId: string | null = null;
+    let targetLabelId: string | null = null;
 
-    const targetLabel = labels.find(
-      (l) => l.name.toLowerCase() === config.labelName.toLowerCase()
-    );
+    if (useDirect) {
+      const [loadedBriefing, directMsgs] = await Promise.all([
+        getAssistantBriefing(viewer, now),
+        config.replyToRequests
+          ? fetchUnreadDirectGmailByLabel(config.labelName, 10)
+          : Promise.resolve([]),
+      ]);
+      briefing = loadedBriefing;
+      unreadMessages = directMsgs;
+    } else if (provider) {
+      const gmailAccount = await provider.discoverActiveAccount("gmail");
+      if (!gmailAccount) {
+        throw new Error(
+          "Nenhuma conta Gmail ativa (configura GMAIL_APP_PASSWORD para ligação direta ou liga no Composio)."
+        );
+      }
+      gmailAccountId = gmailAccount.externalAccountId;
 
-    // 1) Entrada: ler pedidos do Muse na etiqueta configurada (ex: label:xflow is:unread)
+      const [labels, loadedBriefing, batch] = await Promise.all([
+        provider.listGmailLabels(gmailAccountId),
+        getAssistantBriefing(viewer, now),
+        config.replyToRequests
+          ? provider.fetchGmailBatch({
+              accountId: gmailAccountId,
+              maxResults: 10,
+              query: `label:${config.labelName} is:unread`,
+            })
+          : Promise.resolve({ messages: [], nextPageToken: null }),
+      ]);
+      briefing = loadedBriefing;
+      targetLabelId =
+        labels.find((l) => l.name.toLowerCase() === config.labelName.toLowerCase())?.id ?? null;
+      unreadMessages = batch.messages.map((m) => ({
+        messageId: m.messageId,
+        threadId: m.threadId,
+        subject: m.subject ?? null,
+        sender: m.sender ?? null,
+        messageText: m.messageText || m.preview?.body || "",
+      }));
+    } else {
+      throw new Error("Sem fornecedor Gmail configurado.");
+    }
+
+    // 1) Entrada: ler pedidos do Muse na etiqueta configurada
     if (config.replyToRequests) {
-
-      for (const msg of batch.messages) {
+      for (const msg of unreadMessages) {
         if (!isMuseActionableEmail(msg)) continue;
         const alreadyProcessed = await hasProcessedMessage(
           organizationId,
@@ -316,7 +356,7 @@ export async function runMuseEmailSync(
         );
         if (alreadyProcessed) continue;
 
-        const promptText = [msg.subject, msg.messageText || msg.preview?.body]
+        const promptText = [msg.subject, msg.messageText]
           .filter(Boolean)
           .join("\n")
           .trim()
@@ -342,18 +382,31 @@ export async function runMuseEmailSync(
 
         const fullReply = `${replyText}\n\n---\n${MUSE_AUTO_MARKER}`;
         try {
-          const sent = await provider.sendGmailReply({
-            accountId: gmailAccount.externalAccountId,
-            threadId: msg.threadId,
-            recipientEmail: config.targetEmail,
-            messageBody: fullReply,
-          });
-          if (targetLabel) {
-            await provider.addLabelToGmailMessage({
-              accountId: gmailAccount.externalAccountId,
-              messageId: sent.externalMessageId,
-              labelId: targetLabel.id,
-            }).catch(() => undefined);
+          if (useDirect) {
+            await sendDirectGmailMessage({
+              to: config.targetEmail,
+              subject: msg.subject?.startsWith("Re:")
+                ? msg.subject
+                : `Re: ${msg.subject || "xflow"}`,
+              body: fullReply,
+              inReplyTo: msg.inReplyTo ?? msg.messageId,
+            });
+          } else if (provider && gmailAccountId) {
+            const sent = await provider.sendGmailReply({
+              accountId: gmailAccountId,
+              threadId: msg.threadId,
+              recipientEmail: config.targetEmail,
+              messageBody: fullReply,
+            });
+            if (targetLabelId) {
+              await provider
+                .addLabelToGmailMessage({
+                  accountId: gmailAccountId,
+                  messageId: sent.externalMessageId,
+                  labelId: targetLabelId,
+                })
+                .catch(() => undefined);
+            }
           }
           await recordLog(organizationId, {
             direction: "inbound_reply",
@@ -393,22 +446,38 @@ export async function runMuseEmailSync(
 
     if (due) {
       const { subject, body } = formatMuseBriefingEmail(briefing);
-      const sent = await provider.sendNewGmailMessage({
-        accountId: gmailAccount.externalAccountId,
-        recipientEmail: config.targetEmail,
-        subject,
-        body,
-      });
-      if (targetLabel) {
-        await provider.addLabelToGmailMessage({
-          accountId: gmailAccount.externalAccountId,
-          messageId: sent.externalMessageId,
-          labelId: targetLabel.id,
-        }).catch(() => undefined);
+      let sentId: string;
+      if (useDirect) {
+        const sent = await sendDirectGmailMessage({
+          to: config.targetEmail,
+          subject,
+          body,
+        });
+        sentId = sent.messageId;
+      } else if (provider && gmailAccountId) {
+        const sent = await provider.sendNewGmailMessage({
+          accountId: gmailAccountId,
+          recipientEmail: config.targetEmail,
+          subject,
+          body,
+        });
+        sentId = sent.externalMessageId;
+        if (targetLabelId) {
+          await provider
+            .addLabelToGmailMessage({
+              accountId: gmailAccountId,
+              messageId: sentId,
+              labelId: targetLabelId,
+            })
+            .catch(() => undefined);
+        }
+      } else {
+        throw new Error("Sem fornecedor Gmail configurado.");
       }
+
       await recordLog(organizationId, {
         direction: "outbound_briefing",
-        gmailMessageId: sent.externalMessageId,
+        gmailMessageId: sentId,
         subject,
         summary: briefing.narration,
         status: "sent",
@@ -417,6 +486,7 @@ export async function runMuseEmailSync(
     }
 
     const summary = [
+      useDirect ? "Gmail Direto" : "Composio",
       repliedCount > 0 ? `${repliedCount} resposta(s) enviada(s)` : "Sem novos pedidos",
       briefingSent ? "resumo enviado" : "resumo não devido",
     ].join(" · ");
