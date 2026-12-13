@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildEmailLeadReply,
+  buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
+  resolveDefaultWhatsAppTemplate,
   computeLeadPriorityScore,
   formatWhatsAppDigits,
   getNonWorkingDayLabel,
@@ -132,6 +134,30 @@ describe("leads/rules", () => {
     const decodedWithColor = decodeURIComponent((urlWithColor ?? "").split("?text=")[1]);
     expect(decodedWithColor).toBe(
       "Olá, boa tarde, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre Detalhes & Óticas para o seu smart fortwo. Para prepararmos um orçamento em preto, pode enviar umas fotos da viatura?"
+    );
+
+    expect(resolveDefaultWhatsAppTemplate("new")).toBe("initial");
+    expect(resolveDefaultWhatsAppTemplate("contacted")).toBe("followup_photos");
+    expect(resolveDefaultWhatsAppTemplate("quoted")).toBe("followup_quote");
+
+    const followupPhotos = buildWhatsAppLeadReplyMessage({
+      contactName: "Tiago",
+      vehicleText: "BMW M3",
+      template: "followup_photos",
+      now: new Date("2026-12-14T10:00:00.000Z"),
+    });
+    expect(followupPhotos).toBe(
+      "Olá, bom dia, daqui é a equipa da X-Motion em Barcelos. Como não chegámos a receber as fotos do seu BMW M3, ficámos só a confirmar se ainda procura orçamento ou se prefere ver mais tarde."
+    );
+
+    const followupQuote = buildWhatsAppLeadReplyMessage({
+      contactName: "Pedro",
+      vehicleText: "BMW 120d",
+      template: "followup_quote",
+      now: new Date("2026-12-14T15:00:00.000Z"),
+    });
+    expect(followupQuote).toBe(
+      "Olá, boa tarde, daqui é a equipa da X-Motion em Barcelos. Só para confirmar se recebeu bem o orçamento para o seu BMW 120d e se ficou com alguma dúvida sobre o material, prazos ou disponibilidade."
     );
   });
 

@@ -356,22 +356,47 @@ export function getLisbonTimeGreeting(now: Date = new Date()): "Olá, bom dia" |
   return "Olá, boa noite";
 }
 
+export type WhatsAppLeadTemplateType =
+  | "initial"
+  | "followup_photos"
+  | "followup_quote";
+
+export function resolveDefaultWhatsAppTemplate(
+  status?: string | null
+): WhatsAppLeadTemplateType {
+  if (status === "quoted") return "followup_quote";
+  if (status === "contacted") return "followup_photos";
+  return "initial";
+}
+
 export function buildWhatsAppLeadReplyMessage(input: {
   contactName: string;
   vehicleText?: string | null;
   serviceRequested?: string | null;
   urgencyWindow?: LeadUrgencyWindow;
   qualificationAnswers?: Record<string, string | string[]> | null;
+  template?: WhatsAppLeadTemplateType;
   now?: Date;
 }): string {
   const greeting = getLisbonTimeGreeting(input.now);
+  const template = input.template ?? "initial";
+  const vehicleClean = input.vehicleText?.trim() || "";
+
+  if (template === "followup_photos") {
+    const vehicleRef = vehicleClean ? `do seu ${vehicleClean}` : "da sua viatura";
+    return `${greeting}, daqui é a equipa da X-Motion em Barcelos. Como não chegámos a receber as fotos ${vehicleRef}, ficámos só a confirmar se ainda procura orçamento ou se prefere ver mais tarde.`;
+  }
+
+  if (template === "followup_quote") {
+    const vehicleRef = vehicleClean ? `para o seu ${vehicleClean}` : "que enviámos";
+    return `${greeting}, daqui é a equipa da X-Motion em Barcelos. Só para confirmar se recebeu bem o orçamento ${vehicleRef} e se ficou com alguma dúvida sobre o material, prazos ou disponibilidade.`;
+  }
+
   const serviceLabel =
     LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
     input.serviceRequested ??
     "proteção e personalização";
-  const vehiclePart = input.vehicleText?.trim()
-    ? ` para o seu ${input.vehicleText.trim()}`
-    : "";
+  const vehiclePart = vehicleClean ? ` para o seu ${vehicleClean}` : "";
   const colorFinish = extractColorFinishAnswer(input.qualificationAnswers);
   const askPart = colorFinish
     ? `Para prepararmos um orçamento em ${colorFinish}, pode enviar umas fotos da viatura?`

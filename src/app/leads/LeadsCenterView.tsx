@@ -49,6 +49,8 @@ import {
   buildWhatsAppLeadReplyMessage,
   buildWhatsAppLeadReplyUrl,
   formatWhatsAppDigits,
+  resolveDefaultWhatsAppTemplate,
+  type WhatsAppLeadTemplateType,
   getNonWorkingDayLabel,
   isLeadSlaOverdue,
   parseVehicleText,
@@ -258,6 +260,9 @@ export function LeadsCenterView({
   const [lostReasonDraft, setLostReasonDraft] = useState<string>(
     selectedLead?.lostReason ?? ""
   );
+  const [whatsappTemplate, setWhatsappTemplate] = useState<WhatsAppLeadTemplateType>(() =>
+    resolveDefaultWhatsAppTemplate(selectedLead?.status)
+  );
   const [whatsappDraft, setWhatsappDraft] = useState<string>(() =>
     selectedLead
       ? buildWhatsAppLeadReplyMessage({
@@ -266,6 +271,7 @@ export function LeadsCenterView({
           serviceRequested: selectedLead.serviceRequested,
           urgencyWindow: selectedLead.urgencyWindow,
           qualificationAnswers: selectedLead.qualificationAnswers,
+          template: resolveDefaultWhatsAppTemplate(selectedLead.status),
         })
       : ""
   );
@@ -390,6 +396,8 @@ export function LeadsCenterView({
     setSelectedLeadId(lead.id);
     setNotesDraft(lead.notes ?? "");
     setLostReasonDraft(lead.lostReason ?? "");
+    const nextTemplate = resolveDefaultWhatsAppTemplate(lead.status);
+    setWhatsappTemplate(nextTemplate);
     setWhatsappDraft(
       buildWhatsAppLeadReplyMessage({
         contactName: lead.contactName,
@@ -397,6 +405,7 @@ export function LeadsCenterView({
         serviceRequested: lead.serviceRequested,
         urgencyWindow: lead.urgencyWindow,
         qualificationAnswers: lead.qualificationAnswers,
+        template: nextTemplate,
       })
     );
     const emailReply = buildEmailLeadReply({
@@ -1120,37 +1129,54 @@ export function LeadsCenterView({
               </div>
             )}
 
-            {/* Mensagem WhatsApp personalizável + Ações rápidas */}
+            {/* Mensagem WhatsApp personalizável + Modelos rápidos */}
             {whatsappDigits && (
-              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="rounded-md border border-white/[0.06] bg-[#15191a] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="lead-whatsapp-draft"
                     className="text-xs font-medium text-[#a9adae]"
                   >
-                    Mensagem WhatsApp (podes adaptar à resposta do cliente)
+                    Mensagem WhatsApp
                   </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWhatsappDraft(
-                        buildWhatsAppLeadReplyMessage({
-                          contactName: selectedLead.contactName,
-                          vehicleText: selectedLead.vehicleText,
-                          serviceRequested: selectedLead.serviceRequested,
-                          urgencyWindow: selectedLead.urgencyWindow,
-                          qualificationAnswers: selectedLead.qualificationAnswers,
-                        })
-                      )
-                    }
-                    className="text-[11px] text-[#d3a548] hover:underline"
-                  >
-                    Repor texto padrão
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "initial", label: "1.ª Abordagem" },
+                        { id: "followup_photos", label: "Repescagem Fotos" },
+                        { id: "followup_quote", label: "Follow-up Orçamento" },
+                      ] as const
+                    ).map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setWhatsappTemplate(tpl.id);
+                          setWhatsappDraft(
+                            buildWhatsAppLeadReplyMessage({
+                              contactName: selectedLead.contactName,
+                              vehicleText: selectedLead.vehicleText,
+                              serviceRequested: selectedLead.serviceRequested,
+                              urgencyWindow: selectedLead.urgencyWindow,
+                              qualificationAnswers: selectedLead.qualificationAnswers,
+                              template: tpl.id,
+                            })
+                          );
+                        }}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors border ${
+                          whatsappTemplate === tpl.id
+                            ? "border-[#d3a548]/60 bg-[#d3a548]/15 text-[#f3dfb0]"
+                            : "border-white/[0.08] bg-[#0d1011] text-[#a9adae] hover:text-[#f1ede5]"
+                        }`}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <textarea
                   id="lead-whatsapp-draft"
-                  rows={2}
+                  rows={3}
                   value={whatsappDraft}
                   onChange={(e) => setWhatsappDraft(e.target.value)}
                   className="w-full rounded-md bg-[#080a0b] border border-white/[0.08] p-2.5 text-xs text-[#f1ede5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d3a548]"
