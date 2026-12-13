@@ -50,7 +50,8 @@ export const PANEL_PHASE_KEYS: readonly PanelPhaseKey[] = [
 ];
 
 const ACTIVE_WO_STATUSES = ["draft", "in_progress", "waiting_parts", "quality_control"];
-const ACTIVE_APPT_STATUSES = ["scheduled", "confirmed", "in_progress"];
+const TRACKABLE_WO_STATUSES = [...ACTIVE_WO_STATUSES, "completed"];
+const TRACKABLE_APPT_STATUSES = ["scheduled", "confirmed", "in_progress", "completed"];
 
 function assertUuid(value: string, label: string): void {
   if (typeof value !== "string" || !UUID_PATTERN.test(value)) {
@@ -83,6 +84,8 @@ function cleanName(value: string): string {
   return name;
 }
 
+const IGNORED_NOTE_HEADERS = new Set(["EXTERIOR", "INTERIOR", "DESCRIÇÃO", "DESCRICAO"]);
+
 function extractServiceTitle(notes: unknown, quoteOptionTitle: unknown): string {
   const fromQuote = typeof quoteOptionTitle === "string" ? quoteOptionTitle.trim() : "";
   if (fromQuote) return fromQuote.slice(0, 120);
@@ -90,7 +93,7 @@ function extractServiceTitle(notes: unknown, quoteOptionTitle: unknown): string 
     const firstLine = notes
       .split(/\r?\n/)
       .map((line) => line.replace(/^[-•*\s]+/, "").trim())
-      .find(Boolean);
+      .find((line) => line.length > 0 && !IGNORED_NOTE_HEADERS.has(line.toUpperCase()));
     if (firstLine) return firstLine.slice(0, 120);
   }
   return "Serviço em Agenda";
@@ -133,10 +136,10 @@ export async function listTimeBookBenchmarks(
         AND p.panel_code = te.panel_code
         AND p.organization_id = te.organization_id
         AND p.status = 'completed'
-       JOIN work_orders w ON w.id = te.work_order_id AND w.organization_id = te.organization_id
-       JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
-       WHERE te.organization_id = $1 AND te.minutes IS NOT NULL
-       GROUP BY v.make, v.model, v.generation_year, v.body_type, v.id,
+        JOIN work_orders w ON w.id = te.work_order_id AND w.organization_id = te.organization_id
+        JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
+        WHERE te.organization_id = $1 AND te.minutes IS NOT NULL AND w.status = 'completed'
+        GROUP BY v.make, v.model, v.generation_year, v.body_type, v.id,
                 w.service_title, w.id, w.estimated_hours, te.panel_code`,
       [organizationId]
     ),
@@ -252,30 +255,43 @@ export async function listTrackableWorkOrders(
          WHERE w.organization_id = a.organization_id
            AND w.vehicle_id = a.vehicle_id
            AND w.status = ANY($3::text[])
-         ORDER BY w.updated_at DESC NULLS LAST, w.created_at DESC
+         ORDER BY
+           CASE WHEN w.status = 'completed' THEN 1 ELSE 0 END,
+           w.updated_at DESC NULLS LAST, w.created_at DESC
          LIMIT 1
        ) wo ON TRUE
        WHERE a.organization_id = $1
          AND a.vehicle_id IS NOT NULL
+         AND (
+           a.status IN ('scheduled', 'confirmed', 'in_progress')
+           OR (a.status = 'completed' AND a.start_time >= NOW() - INTERVAL '90 days')
+         )
          AND a.status = ANY($2::text[])
        ORDER BY
          CASE
            WHEN a.status = 'in_progress' THEN 0
-           WHEN a.start_time <= NOW() AND a.end_time >= NOW() THEN 1
-           WHEN a.start_time > NOW() THEN 2
-           ELSE 3
+           WHEN a.start_time <= NOW() AND a.end_time >= NOW() AND a.status <> 'completed' THEN 1
+           WHEN a.start_time > NOW() AND a.status <> 'completed' THEN 2
+           WHEN a.status <> 'completed' THEN 3
+           ELSE 4
          END,
          ABS(EXTRACT(EPOCH FROM (a.start_time - NOW()))) ASC
        LIMIT 100`,
-      [organizationId, ACTIVE_APPT_STATUSES, ACTIVE_WO_STATUSES]
+      [organizationId, TRACKABLE_APPT_STATUSES, TRACKABLE_WO_STATUSES]
     ),
     db.query<Row>(
       `SELECT w.id, w.work_order_number, w.service_title, w.status, w.estimated_hours, w.vehicle_id,
               v.make, v.model, v.generation_year, v.body_type, v.plate_display
        FROM work_orders w
        JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
-       WHERE w.organization_id = $1 AND w.status = ANY($2::text[])
-       ORDER BY w.updated_at DESC NULLS LAST, w.created_at DESC
+       WHERE w.organization_id = $1
+         AND (
+           w.status = ANY($2::text[])
+           OR (w.status = 'completed' AND w.updated_at >= NOW() - INTERVAL '90 days')
+         )
+       ORDER BY
+         CASE WHEN w.status = 'completed' THEN 1 ELSE 0 END,
+         w.updated_at DESC NULLS LAST, w.created_at DESC
        LIMIT 100`,
       [organizationId, ACTIVE_WO_STATUSES]
     ),
@@ -401,7 +417,7 @@ export async function getWorkOrderPanelBoard(
          LIMIT 1
        ) wo ON TRUE
        WHERE a.id = $1 AND a.organization_id = $2`,
-      [ref.id, organizationId, ACTIVE_WO_STATUSES]
+      [ref.id, organizationId, TRACKABLE_WO_STATUSES]
     );
     if (rows.length === 0) return null;
 
@@ -673,9 +689,6 @@ async function resolveOrCreateWorkOrder(
       [ref.id, organizationId]
     );
     if (rows.length === 0) throw new Error("Ordem de trabalho não encontrada.");
-    if (rows[0].status === "completed") {
-      throw new Error("A ordem de trabalho já está concluída.");
-    }
     if (panelCode !== undefined && !isPanelCodeForBodyType(String(rows[0].body_type), panelCode)) {
       throw new Error("Peça inválida para este tipo de viatura.");
     }
@@ -719,11 +732,12 @@ async function resolveOrCreateWorkOrder(
   const woNumber = `WO-TB-${Date.now().toString().slice(-6)}`;
   const serviceTitle = extractServiceTitle(appt.notes, appt.quote_option_title);
   const estimatedHours = Math.max(0, Number(appt.estimated_hours ?? 0));
+  const initialStatus = appt.status === "completed" ? "completed" : "in_progress";
   const { rows: created } = await client.query<Row>(
     `INSERT INTO work_orders
        (organization_id, work_order_number, vehicle_id, customer_id, quote_id,
-        primary_technician_id, status, service_title, progress_percentage, estimated_hours, actual_hours_spent)
-     VALUES ($1, $2, $3, $4, $5, $6, 'in_progress', $7, 0, $8, 0)
+        primary_technician_id, status, service_title, progress_percentage, estimated_hours, actual_hours_spent, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, 0, CASE WHEN $7 = 'completed' THEN NOW() ELSE NULL END)
      RETURNING id`,
     [
       organizationId,
@@ -732,6 +746,7 @@ async function resolveOrCreateWorkOrder(
       appt.customer_id,
       appt.quote_id ?? null,
       appt.technician_id ?? null,
+      initialStatus,
       serviceTitle,
       estimatedHours,
     ]

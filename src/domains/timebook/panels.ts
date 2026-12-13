@@ -45,7 +45,8 @@ function sidePanels(side: "left" | "right", withRearDoor: boolean): PanelDef[] {
     { code: `quarter_${side}`, label: `Guarda-lamas traseiro ${s}`, side },
     { code: `rocker_${side}`, label: `Embaladeira ${s}`, side },
     { code: `mirror_${side}`, label: `Espelho retrovisor ${s}`, side },
-    { code: `door_handles_${side}`, label: `Puxadores das portas ${s}`, side },
+    { code: `door_handles_${side}`, label: `Puxadores e cavidades ${s}`, side },
+    { code: `door_sills_${side}`, label: `Soleiras das portas ${s}`, side, optional: true },
     { code: `pillars_${side}`, label: `Pilares ${s}`, side }
   );
   return panels;

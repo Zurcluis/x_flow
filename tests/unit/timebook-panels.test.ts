@@ -57,11 +57,13 @@ describe("timebook panel catalog", () => {
   it("validates panel codes per body type and exposes labels", () => {
     expect(isPanelCodeForBodyType("coupe", "hood")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "door_handles_left")).toBe(true);
+    expect(isPanelCodeForBodyType("coupe", "door_sills_left")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "mirror_right")).toBe(true);
     expect(isPanelCodeForBodyType("coupe", "door_rear_left")).toBe(false);
     expect(isPanelCodeForBodyType("motorcycle", "hood")).toBe(false);
     expect(panelLabel("mirror_left")).toBe("Espelho retrovisor esq.");
-    expect(panelLabel("door_handles_right")).toBe("Puxadores das portas dir.");
+    expect(panelLabel("door_handles_right")).toBe("Puxadores e cavidades dir.");
+    expect(panelLabel("door_sills_left")).toBe("Soleiras das portas esq.");
     expect(panelLabel("unknown_code")).toBe("unknown_code");
   });
 });
