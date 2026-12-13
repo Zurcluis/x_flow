@@ -262,6 +262,7 @@ export async function listTrackableWorkOrders(
        ) wo ON TRUE
        WHERE a.organization_id = $1
          AND a.vehicle_id IS NOT NULL
+         AND v.status = 'active'
          AND (
            a.status IN ('scheduled', 'confirmed', 'in_progress')
            OR (a.status = 'completed' AND a.start_time >= NOW() - INTERVAL '90 days')
@@ -285,6 +286,7 @@ export async function listTrackableWorkOrders(
        FROM work_orders w
        JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
        WHERE w.organization_id = $1
+         AND v.status = 'active'
          AND (
            w.status = ANY($2::text[])
            OR (w.status = 'completed' AND w.updated_at >= NOW() - INTERVAL '90 days')
@@ -476,6 +478,7 @@ export async function getWeeklyForecastForTimeBook(
      LEFT JOIN quotes q ON q.id = a.quote_id AND q.organization_id = a.organization_id
      LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
      WHERE a.organization_id = $1
+       AND (v.id IS NULL OR v.status = 'active')
        AND a.status NOT IN ('cancelled', 'no_show')
        AND a.end_time > $2
        AND a.start_time < $3
@@ -865,6 +868,7 @@ export async function getActiveRunningPanelTimer(
      JOIN work_orders w ON w.id = te.work_order_id AND w.organization_id = te.organization_id
      JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
      WHERE te.organization_id = $1
+       AND v.status = 'active'
        AND te.source = 'timer'
        AND te.ended_at IS NULL
        AND te.minutes IS NULL
