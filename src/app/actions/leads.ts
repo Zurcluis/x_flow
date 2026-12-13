@@ -128,7 +128,6 @@ export async function logLeadWhatsappAction(leadId: string): Promise<{
   try {
     const auth = await requireRole(MANAGEMENT_ROLES);
     const lead = await logLeadWhatsappOpened(auth.organizationId, leadId, auth.profileId);
-    revalidatePath("/leads");
     return { ok: true, lead };
   } catch (error) {
     return {
@@ -146,7 +145,6 @@ export async function logLeadEmailAction(leadId: string): Promise<{
   try {
     const auth = await requireRole(MANAGEMENT_ROLES);
     const lead = await logLeadEmailOpened(auth.organizationId, leadId, auth.profileId);
-    revalidatePath("/leads");
     return { ok: true, lead };
   } catch (error) {
     return {

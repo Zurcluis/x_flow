@@ -565,12 +565,27 @@ export function LeadsCenterView({
     });
     if (!url) return;
 
+    const previousLead = lead;
+    if (lead.status === "new") {
+      mergeUpdatedLead({
+        ...lead,
+        status: "contacted",
+        firstResponseAt: lead.firstResponseAt ?? new Date().toISOString(),
+      });
+    }
+
     window.open(url, "_blank", "noopener,noreferrer");
     const res = await logLeadWhatsappAction(lead.id);
     if (res.ok && res.lead) {
       mergeUpdatedLead(res.lead);
       const actRes = await loadLeadActivitiesAction(lead.id);
       if (actRes.ok && actRes.activities) setActivities(actRes.activities);
+    } else {
+      mergeUpdatedLead(previousLead);
+      setFeedback({
+        type: "error",
+        text: res.error ?? "Não foi possível registar o contacto WhatsApp.",
+      });
     }
   }
 
