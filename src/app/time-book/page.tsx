@@ -42,10 +42,15 @@ export default async function TimeBookPage({
 
   const requestedId =
     typeof resolvedParams.workOrderId === "string" ? resolvedParams.workOrderId : "";
-  const targetWorkOrderId =
-    (requestedId && workOrders.some((wo) => wo.id === requestedId)
-      ? requestedId
-      : workOrders[0]?.id) ?? "";
+  const matchedOrder = requestedId
+    ? workOrders.find(
+        (wo) =>
+          wo.id === requestedId ||
+          wo.workOrderId === requestedId ||
+          (wo.appointmentId !== null && `appt:${wo.appointmentId}` === requestedId)
+      )
+    : undefined;
+  const targetWorkOrderId = (matchedOrder ?? workOrders[0])?.id ?? "";
 
   const initialBoard = targetWorkOrderId
     ? await getWorkOrderPanelBoard(auth.organizationId, targetWorkOrderId)

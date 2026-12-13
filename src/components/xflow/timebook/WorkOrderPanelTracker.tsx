@@ -58,11 +58,21 @@ export function WorkOrderPanelTracker({
   initialPanelCode,
 }: WorkOrderPanelTrackerProps) {
   const [jobs, setJobs] = useState<TrackableWorkOrder[]>(workOrders);
+  const [prevWorkOrders, setPrevWorkOrders] = useState<TrackableWorkOrder[]>(workOrders);
+  if (prevWorkOrders !== workOrders) {
+    setPrevWorkOrders(workOrders);
+    setJobs(workOrders);
+  }
   const [board, setBoard] = useState<WorkOrderPanelBoard | null>(initialBoard);
   const [prevInitialBoard, setPrevInitialBoard] = useState<WorkOrderPanelBoard | null>(initialBoard);
   if (prevInitialBoard !== initialBoard) {
     setPrevInitialBoard(initialBoard);
-    setBoard(initialBoard);
+    if (
+      initialBoard &&
+      (!board || initialBoard.workOrder.vehicleId === board.workOrder.vehicleId)
+    ) {
+      setBoard(initialBoard);
+    }
   }
   const [selectedPanelCode, setSelectedPanelCode] = useState<string>(() =>
     defaultPanelForBoard(initialBoard, initialPanelCode)
