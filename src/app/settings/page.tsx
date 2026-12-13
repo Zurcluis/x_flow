@@ -25,9 +25,14 @@ export default async function SettingsPage() {
   let organization: OrganizationRow | null = null;
   let location: LocationRow | null = null;
   let orgSettings: import("@/server/settings").OrganizationSettings | null = null;
+  let museConfig: import("@/server/muse/bridge").MuseEmailConfig | null = null;
+  let museLogs: import("@/server/muse/bridge").MuseEmailLogEntry[] = [];
   try {
     const { getOrganizationSettings } = await import("@/server/settings");
+    const { getMuseEmailConfig, listMuseEmailLogs } = await import("@/server/muse/bridge");
     orgSettings = await getOrganizationSettings(auth.organizationId);
+    museConfig = await getMuseEmailConfig(auth.organizationId).catch(() => null);
+    museLogs = await listMuseEmailLogs(auth.organizationId, 15).catch(() => []);
 
     const { rows: orgRows } = await getDb().query<OrganizationRow>(
       `SELECT name, timezone, locale, currency FROM organizations WHERE id = $1 LIMIT 1`,
@@ -54,6 +59,8 @@ export default async function SettingsPage() {
       organization={organization}
       location={location}
       initialSettings={orgSettings}
+      initialMuseConfig={museConfig}
+      initialMuseLogs={museLogs}
     />
   );
 }

@@ -13,11 +13,14 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
+  Mail,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { buttonStyles } from "@/components/ui/button";
 import { updateOrganizationSettingsAction } from "@/app/actions/settings";
 import type { OrganizationSettings } from "@/server/settings";
+import type { MuseEmailConfig, MuseEmailLogEntry } from "@/server/muse/bridge";
+import { MuseSettingsTab } from "./MuseSettingsTab";
 
 interface OrganizationInfo {
   name: string;
@@ -64,15 +67,19 @@ export function SettingsView({
   organization,
   location,
   initialSettings,
+  initialMuseConfig = null,
+  initialMuseLogs = [],
 }: {
   organization: OrganizationInfo | null;
   location: LocationInfo | null;
   initialSettings: OrganizationSettings | null;
+  initialMuseConfig?: MuseEmailConfig | null;
+  initialMuseLogs?: MuseEmailLogEntry[];
 }) {
-  const [activeTab, setActiveTab] = useUrlState<"general" | "sidebar" | "pricing_jump">(
+  const [activeTab, setActiveTab] = useUrlState<"general" | "sidebar" | "muse">(
     "tab",
     "general",
-    ["general", "sidebar", "pricing_jump"]
+    ["general", "sidebar", "muse"]
   );
   const [isPending, startTransition] = useTransition();
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -187,6 +194,17 @@ export function SettingsView({
         >
           <Sliders className="h-4 w-4" />
           <span>Barra Lateral (Módulos Visíveis)</span>
+        </button>
+        <button
+          onClick={() => setActiveTab("muse")}
+          className={`px-4 py-2 text-xs font-bold rounded-t-md transition-colors border-b-2 flex items-center gap-2 ${
+            activeTab === "muse"
+              ? "border-[#d3a548] text-[#f7d46d] bg-white/[0.02]"
+              : "border-transparent text-[#a9adae] hover:text-[#f1ede5]"
+          }`}
+        >
+          <Mail className="h-4 w-4" />
+          <span>Muse & Email</span>
         </button>
       </div>
 
@@ -350,6 +368,10 @@ export function SettingsView({
             })}
           </div>
         </Card>
+      )}
+
+      {activeTab === "muse" && (
+        <MuseSettingsTab initialConfig={initialMuseConfig} initialLogs={initialMuseLogs} />
       )}
     </div>
   );

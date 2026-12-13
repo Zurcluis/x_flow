@@ -309,6 +309,7 @@ export class ComposioInboxProvider implements InboxChannelProvider {
     maxResults?: number;
     pageToken?: string | null;
     idsOnly?: boolean;
+    query?: string;
   }): Promise<GmailFetchBatchResult> {
     const args: Record<string, unknown> = {
       user_id: "me",
@@ -318,6 +319,7 @@ export class ComposioInboxProvider implements InboxChannelProvider {
       ids_only: Boolean(params.idsOnly),
     };
     if (params.pageToken) args.page_token = params.pageToken;
+    if (params.query) args.query = params.query;
 
     const res = await this.executeSingleTool("gmail", "GMAIL_FETCH_EMAILS", params.accountId, args);
     if (!res.successful) {
@@ -335,6 +337,7 @@ export class ComposioInboxProvider implements InboxChannelProvider {
         maxResults: params.maxResults ?? 5,
         pageToken: params.pageToken,
         idsOnly: true,
+        query: params.query,
       });
       const fetched = await Promise.all(
         idBatch.messages
@@ -537,6 +540,72 @@ export class ComposioInboxProvider implements InboxChannelProvider {
     return {
       messages,
       nextAfter: paging?.cursors?.after ?? null,
+    };
+  }
+
+  async listGmailLabels(
+    accountId: string
+  ): Promise<Array<{ id: string; name: string; type?: string }>> {
+    const res = await this.executeSingleTool("gmail", "GMAIL_LIST_LABELS", accountId, {
+      user_id: "me",
+      include_details: false,
+    });
+    if (!res.successful) {
+      throw new InboxProviderUnavailableError(res.error ?? "Erro ao listar etiquetas Gmail.");
+    }
+    const labels = Array.isArray(res.data.labels)
+      ? (res.data.labels as Array<{ id?: string; name?: string; type?: string }>)
+      : [];
+    return labels
+      .filter((l): l is { id: string; name: string; type?: string } => Boolean(l.id && l.name))
+      .map((l) => ({ id: String(l.id), name: String(l.name), type: l.type }));
+  }
+
+  async addLabelToGmailMessage(params: {
+    accountId: string;
+    messageId: string;
+    labelId: string;
+  }): Promise<void> {
+    if (!/^[0-9a-fA-F]+$/.test(params.messageId)) return;
+    await this.executeSingleTool("gmail", "GMAIL_ADD_LABEL_TO_EMAIL", params.accountId, {
+      user_id: "me",
+      message_id: params.messageId,
+      add_label_ids: [params.labelId],
+      remove_label_ids: [],
+    });
+  }
+
+  async sendNewGmailMessage(params: {
+    accountId: string;
+    recipientEmail: string;
+    subject: string;
+    body: string;
+  }): Promise<SendReplyResult> {
+    const res = await this.executeSingleTool("gmail", "GMAIL_SEND_EMAIL", params.accountId, {
+      user_id: "me",
+      recipient_email: params.recipientEmail,
+      subject: params.subject,
+      body: params.body,
+      is_html: false,
+      include_signature: false,
+    });
+
+    if (!res.successful) {
+      throw new InboxProviderSendError(
+        "gmail",
+        res.error ?? "Não foi possível enviar o email pelo Gmail.",
+        { retryable: true }
+      );
+    }
+
+    const returnedId =
+      (typeof res.data.id === "string" && res.data.id) ||
+      (typeof res.data.messageId === "string" && res.data.messageId) ||
+      `sent-gmail-${Date.now()}`;
+
+    return {
+      externalMessageId: returnedId,
+      sentAt: new Date().toISOString(),
     };
   }
 
