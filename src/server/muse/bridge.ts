@@ -1,5 +1,4 @@
 import { getDb } from "@/lib/db";
-import { answerQuestion } from "@/domains/assistant/intents";
 import {
   formatMuseDigestEmail,
   isBriefingDue,
@@ -300,18 +299,24 @@ export async function runMuseEmailSync(
     }
 
     let briefing: Awaited<ReturnType<typeof getAssistantBriefing>>;
+    let myDay: Awaited<ReturnType<typeof getMyDayData>>;
+    let leadsOverview: Awaited<ReturnType<typeof listLeadsOverview>>;
     let unreadMessages: NormalizedMuseMsg[] = [];
     let gmailAccountId: string | null = null;
     let targetLabelId: string | null = null;
 
     if (useDirect) {
-      const [loadedBriefing, directMsgs] = await Promise.all([
+      const [loadedBriefing, loadedMyDay, loadedLeads, directMsgs] = await Promise.all([
         getAssistantBriefing(viewer, now),
+        getMyDayData(organizationId, viewer.profileId, viewer.name),
+        listLeadsOverview(organizationId, { limit: 50 }),
         config.replyToRequests
           ? fetchRecentDirectGmailByLabel(config.labelName, 15)
           : Promise.resolve([]),
       ]);
       briefing = loadedBriefing;
+      myDay = loadedMyDay;
+      leadsOverview = loadedLeads;
       unreadMessages = directMsgs;
     } else if (provider) {
       const gmailAccount = await provider.discoverActiveAccount("gmail");
@@ -322,9 +327,11 @@ export async function runMuseEmailSync(
       }
       gmailAccountId = gmailAccount.externalAccountId;
 
-      const [labels, loadedBriefing, batch] = await Promise.all([
+      const [labels, loadedBriefing, loadedMyDay, loadedLeads, batch] = await Promise.all([
         provider.listGmailLabels(gmailAccountId),
         getAssistantBriefing(viewer, now),
+        getMyDayData(organizationId, viewer.profileId, viewer.name),
+        listLeadsOverview(organizationId, { limit: 50 }),
         config.replyToRequests
           ? provider.fetchGmailBatch({
               accountId: gmailAccountId,
@@ -334,6 +341,8 @@ export async function runMuseEmailSync(
           : Promise.resolve({ messages: [], nextPageToken: null }),
       ]);
       briefing = loadedBriefing;
+      myDay = loadedMyDay;
+      leadsOverview = loadedLeads;
       targetLabelId =
         labels.find((l) => l.name.toLowerCase() === config.labelName.toLowerCase())?.id ?? null;
       unreadMessages = batch.messages.map((m) => ({
@@ -346,6 +355,13 @@ export async function runMuseEmailSync(
     } else {
       throw new Error("Sem fornecedor Gmail configurado.");
     }
+
+    const digest = formatMuseDigestEmail({
+      now,
+      myDay,
+      leadsSummary: leadsOverview.summary,
+      leads: leadsOverview.leads,
+    });
 
     // 1) Entrada: ler pedidos do Muse na etiqueta configurada
     if (config.replyToRequests) {
@@ -373,13 +389,14 @@ export async function runMuseEmailSync(
               briefing,
               question: promptText,
               history: [],
+              contextOverride: digest.body,
             });
             replyText = ai.answer.text;
           } else {
-            replyText = answerQuestion(promptText, briefing).text;
+            replyText = digest.body;
           }
         } catch {
-          replyText = answerQuestion(promptText, briefing).text;
+          replyText = digest.body;
         }
 
         const fullReply = `${replyText}\n\n---\n${MUSE_AUTO_MARKER}`;
@@ -447,16 +464,7 @@ export async function runMuseEmailSync(
       });
 
     if (due) {
-      const [myDay, leadsOverview] = await Promise.all([
-        getMyDayData(organizationId, viewer.profileId, viewer.name),
-        listLeadsOverview(organizationId, { limit: 30 }),
-      ]);
-      const { subject, body, shortSummary } = formatMuseDigestEmail({
-        now,
-        myDay,
-        leadsSummary: leadsOverview.summary,
-        leads: leadsOverview.leads,
-      });
+      const { subject, body, shortSummary } = digest;
       let sentId: string;
       if (useDirect) {
         const sent = await sendDirectGmailMessage({

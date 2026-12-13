@@ -45,6 +45,7 @@ export interface GeminiAnswerInput {
   question?: string;
   audio?: AssistantAudioInput;
   history?: GeminiHistoryMessage[];
+  contextOverride?: string;
 }
 
 export interface GeminiAnswerResult {
@@ -339,7 +340,7 @@ export async function answerWithGemini(
     {
       text: [
         "CONTEXTO (fonte de verdade, não o repitas):",
-        buildAssistantContext(input.briefing),
+        input.contextOverride?.trim() || buildAssistantContext(input.briefing),
         "",
         question
           ? `PERGUNTA ESCRITA: ${question}`
