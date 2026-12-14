@@ -1002,21 +1002,48 @@ export async function deleteMaterial(
 ): Promise<void> {
   assertOrganizationId(organizationId);
   assertUuid(materialId, "Material");
+  const client = await getDb().connect();
   try {
-    const { rowCount } = await getDb().query(
+    await waitForBootstrap(client);
+    await client.query("BEGIN");
+
+    const { rows } = await client.query<Row>(
+      `SELECT 1 FROM materials WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      [materialId, organizationId]
+    );
+    if (rows.length === 0) {
+      throw new Error("Material não encontrado.");
+    }
+
+    // Preserve historical work-order and quote lines while detaching the catalog reference.
+    await client.query(
+      `UPDATE work_order_material_usages SET material_id = NULL WHERE material_id = $1`,
+      [materialId]
+    );
+    await client.query(
+      `UPDATE quote_cost_lines SET material_id = NULL WHERE material_id = $1`,
+      [materialId]
+    );
+    await client.query(
+      `DELETE FROM material_movements WHERE material_id = $1 AND organization_id = $2`,
+      [materialId, organizationId]
+    );
+    await client.query(
       `DELETE FROM materials WHERE id = $1 AND organization_id = $2`,
       [materialId, organizationId]
     );
-    if (rowCount === 0) {
-      throw new Error("Material não encontrado.");
-    }
+
+    await client.query("COMMIT");
   } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
     if ((e as { code?: string }).code === "23503") {
       throw new Error(
         "Este material tem movimentos, usos ou linhas de custo associados e não pode ser eliminado."
       );
     }
     throw e;
+  } finally {
+    client.release();
   }
 }
 
