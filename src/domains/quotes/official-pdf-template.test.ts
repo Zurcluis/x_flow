@@ -29,6 +29,10 @@ describe("official-pdf-template", () => {
     expect(QUICK_QUOTE_SERVICE_PRESETS.chrome_delete.isLargeJob).toBe(false);
     expect(QUICK_QUOTE_SERVICE_PRESETS.moto_parcial.isLargeJob).toBe(false);
     expect(QUICK_QUOTE_SERVICE_PRESETS.ppf_frontal.isLargeJob).toBe(false);
+    expect(QUICK_QUOTE_SERVICE_PRESETS.peliculas_solares.isLargeJob).toBe(false);
+    expect(QUICK_QUOTE_SERVICE_PRESETS.vinil_interiores.isLargeJob).toBe(false);
+    expect(QUICK_QUOTE_SERVICE_PRESETS.publicidade_viatura.isLargeJob).toBe(false);
+    expect(QUICK_QUOTE_SERVICE_PRESETS.publicidade_montra.isLargeJob).toBe(false);
   });
 
   it("infers service key from lead serviceRequested", () => {
@@ -36,6 +40,10 @@ describe("official-pdf-template", () => {
     expect(inferQuickQuoteServiceKey("Color PPF")).toBe("color_ppf");
     expect(inferQuickQuoteServiceKey("Mota")).toBe("moto_parcial");
     expect(inferQuickQuoteServiceKey("Chrome Delete")).toBe("chrome_delete");
+    expect(inferQuickQuoteServiceKey("Películas Solares")).toBe("peliculas_solares");
+    expect(inferQuickQuoteServiceKey("Vinil de Interiores")).toBe("vinil_interiores");
+    expect(inferQuickQuoteServiceKey("Publicidade em Viaturas")).toBe("publicidade_viatura");
+    expect(inferQuickQuoteServiceKey("Publicidade em Montras")).toBe("publicidade_montra");
   });
 
   it("renders official HTML with 20% reason when enabled and omits date", () => {

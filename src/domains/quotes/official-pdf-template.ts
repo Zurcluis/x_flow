@@ -4,7 +4,11 @@ export type QuickQuoteServiceKey =
   | "ppf_frontal"
   | "color_ppf"
   | "chrome_delete"
-  | "moto_parcial";
+  | "moto_parcial"
+  | "peliculas_solares"
+  | "vinil_interiores"
+  | "publicidade_viatura"
+  | "publicidade_montra";
 
 export type QuickQuoteMode = "single" | "dual_essencial_premium" | "dual_essencial_supremo";
 
@@ -195,10 +199,130 @@ export const QUICK_QUOTE_SERVICE_PRESETS: Record<
     defaultFilmUpper: "Gama Superior",
     defaultQualityUpper: "Elevada conformabilidade em curvas apertadas",
   },
+  peliculas_solares: {
+    key: "peliculas_solares",
+    label: "Películas Solares",
+    isLargeJob: false,
+    defaultHeading: "Aplicação de Películas Solares",
+    defaultScopeLine: "Vidros selecionados da viatura",
+    defaultBulletsSingle: [
+      "Limpeza técnica, desengorduramento e descontaminação rigorosa de todos os vidros incluídos;",
+      "Termomoldagem exterior e recorte preciso de película solar com proteção UV e conforto térmico;",
+      "Aplicação interior livre de poeiras com acabamento limpo junto às borrachas e margens;",
+      "Controlo de qualidade final e verificação da tonalidade selecionada.",
+    ],
+    defaultBulletsEssencial: [
+      "Limpeza técnica e preparação rigorosa dos vidros incluídos;",
+      "Aplicação de película solar de gama standard com proteção UV e privacidade;",
+      "Acabamento limpo junto às margens e borrachas.",
+    ],
+    defaultBulletsUpper: [
+      "Limpeza técnica e preparação rigorosa dos vidros incluídos;",
+      "Aplicação de película solar cerâmica de gama superior com rejeição térmica avançada;",
+      "Elevada clareza ótica, bloqueio UV e menor aquecimento do habitáculo.",
+    ],
+    defaultFilmStandard: "Película Solar Standard",
+    defaultQualityStandard: "Privacidade, conforto e proteção solar UV",
+    defaultFilmUpper: "Película Solar Cerâmica",
+    defaultQualityUpper: "Rejeição térmica superior e máxima clareza ótica",
+  },
+  vinil_interiores: {
+    key: "vinil_interiores",
+    label: "Vinil de Interiores",
+    isLargeJob: false,
+    defaultHeading: "Revestimento em Vinil de Interiores",
+    defaultScopeLine: "Mobiliário, portas, bancadas ou superfícies interiores",
+    defaultBulletsSingle: [
+      "Limpeza técnica, desengorduramento e preparação das superfícies a revestir;",
+      "Aplicação de película vinílica decorativa / arquitetónica de elevada resistência ao desgaste;",
+      "Acabamento cuidado em arestas, cantos, puxadores e juntas com pós-aquecimento de fixação;",
+      "Renovação limpa e rápida, sem obras invasivas e de manutenção fácil.",
+    ],
+    defaultBulletsEssencial: [
+      "Limpeza técnica e preparação das superfícies a revestir;",
+      "Aplicação de vinil decorativo de gama standard com acabamento uniforme;",
+      "Selagem cuidada em arestas e contornos.",
+    ],
+    defaultBulletsUpper: [
+      "Limpeza técnica e preparação das superfícies a revestir;",
+      "Aplicação de vinil arquitetónico premium de alta resistência a riscos, humidade e calor;",
+      "Textura realista e durabilidade superior para zonas de uso intensivo.",
+    ],
+    defaultFilmStandard: "Vinil Decorativo Standard",
+    defaultQualityStandard: "Renovação estética limpa de superfícies interiores",
+    defaultFilmUpper: "Vinil Arquitetónico Premium",
+    defaultQualityUpper: "Elevada resistência ao desgaste, humidade e limpeza",
+  },
+  publicidade_viatura: {
+    key: "publicidade_viatura",
+    label: "Publicidade em Viaturas",
+    isLargeJob: false,
+    defaultHeading: "Publicidade & Rotulagem em Viatura",
+    defaultScopeLine: "Decoração comercial em viatura (vinil impresso / recorte)",
+    defaultBulletsSingle: [
+      "Lavagem técnica, desengorduramento e preparação das zonas da carroçaria a decorar;",
+      "Produção em vinil impresso de alta definição com laminação protetora UV e/ou vinil de recorte;",
+      "Aplicação alinhada com o layout aprovado, garantindo legibilidade e acabamento em vincos;",
+      "Pós-aquecimento em contornos e selagem técnica para durabilidade exterior.",
+    ],
+    defaultBulletsEssencial: [
+      "Limpeza técnica e preparação das zonas a decorar;",
+      "Aplicação de vinil comercial de recorte e/ou impresso em painéis planos;",
+      "Acabamento limpo e alinhamento fiel ao layout aprovado.",
+    ],
+    defaultBulletsUpper: [
+      "Limpeza técnica e preparação das zonas a decorar;",
+      "Aplicação de vinil fundido (Cast) com laminação protetora UV para zonas com curvas e vincos;",
+      "Máxima durabilidade exterior, resistência à lavagem e estabilidade cromática.",
+    ],
+    defaultFilmStandard: "Vinil Polimérico c/ Laminação",
+    defaultQualityStandard: "Comunicação visual comercial para painéis e frotas",
+    defaultFilmUpper: "Vinil Fundido (Cast) c/ Laminação UV",
+    defaultQualityUpper: "Máxima durabilidade exterior e conformabilidade em vincos",
+  },
+  publicidade_montra: {
+    key: "publicidade_montra",
+    label: "Publicidade em Montras",
+    isLargeJob: false,
+    defaultHeading: "Publicidade & Vinil em Montra",
+    defaultScopeLine: "Decoração comercial em vidros e montras",
+    defaultBulletsSingle: [
+      "Limpeza técnica e preparação completa dos vidros da montra antes da aplicação;",
+      "Produção em vinil impresso, microperfurado ou vinil de recorte com proteção UV;",
+      "Aplicação alinhada no local, sem bolhas e com recorte preciso nas juntas dos vidros;",
+      "Acabamento comercial limpo para elevada visibilidade e resistência em exterior.",
+    ],
+    defaultBulletsEssencial: [
+      "Limpeza técnica e preparação dos vidros da montra;",
+      "Aplicação de vinil de recorte ou impresso monomérico conforme maquete;",
+      "Acabamento alinhado e limpo nas juntas.",
+    ],
+    defaultBulletsUpper: [
+      "Limpeza técnica e preparação dos vidros da montra;",
+      "Aplicação de vinil polimérico ou microperfurado com laminação protetora UV;",
+      "Maior durabilidade ao sol, estabilidade de cor e remoção limpa no futuro.",
+    ],
+    defaultFilmStandard: "Vinil Monomérico / Recorte",
+    defaultQualityStandard: "Identidade visual e destaque comercial em montra",
+    defaultFilmUpper: "Vinil Polimérico / Microperfurado UV",
+    defaultQualityUpper: "Elevada resistência solar e acabamento profissional",
+  },
 };
 
 export function inferQuickQuoteServiceKey(serviceRequested: string): QuickQuoteServiceKey {
   const normalized = serviceRequested.trim().toLowerCase();
+  if (normalized.includes("solar")) return "peliculas_solares";
+  if (normalized.includes("interior") || normalized.includes("mobili")) return "vinil_interiores";
+  if (normalized.includes("montra") || normalized.includes("vidro")) return "publicidade_montra";
+  if (
+    normalized.includes("publicidade") ||
+    normalized.includes("rotulagem") ||
+    normalized.includes("comunicacao_visual") ||
+    normalized.includes("comunicação visual") ||
+    normalized.includes("frota")
+  ) {
+    return "publicidade_viatura";
+  }
   if (normalized.includes("color")) return "color_ppf";
   if (normalized.includes("chrome")) return "chrome_delete";
   if (normalized.includes("mota") || normalized.includes("moto")) return "moto_parcial";

@@ -207,6 +207,8 @@ export const LEAD_SERVICE_LABELS: Record<string, string> = {
   car_wrap: "Car Wrap",
   chrome_delete: "Chrome Delete",
   details: "Detalhes & Óticas",
+  peliculas_solares: "Películas Solares",
+  vinil_interiores: "Vinil de Interiores",
   motorcycle: "Mota",
   comunicacao_visual: "Comunicação Visual",
   decoracao_interiores: "Decoração de Interiores",
