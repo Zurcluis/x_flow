@@ -42,6 +42,15 @@ const inputCls =
 
 const SERVICE_OPTIONS = Object.values(QUICK_QUOTE_SERVICE_PRESETS);
 
+const PARTS_PLACEHOLDERS: Partial<Record<QuickQuoteServiceKey, string>> = {
+  chrome_delete: "Ex.: Frisos das janelas, grelha frontal, barras de tejadilho e emblemas",
+  vinil_interiores: "Ex.: Consola central, frisos das portas, tablier ou bancada/portas",
+  peliculas_solares: "Ex.: Vidros traseiros laterais e óculo traseiro (5%)",
+  publicidade_viatura: "Ex.: Laterais, capot e portão traseiro com logótipo e contactos",
+  publicidade_montra: "Ex.: 2 vidros principais da montra (vinil microperfurado + recorte)",
+  moto_parcial: "Ex.: Depósito, guarda-lamas dianteiro e carenagens laterais",
+};
+
 export function LeadQuickQuoteModal({
   lead,
   onClose,
@@ -59,6 +68,7 @@ export function LeadQuickQuoteModal({
   const [originalColor, setOriginalColor] = useState("");
   const [targetColor, setTargetColor] = useState("");
   const [serviceKey, setServiceKey] = useState<QuickQuoteServiceKey>(initialServiceKey);
+  const [customParts, setCustomParts] = useState("");
   const [mode, setMode] = useState<QuickQuoteMode>(
     initialPreset.isLargeJob ? "dual_essencial_premium" : "single",
   );
@@ -144,6 +154,9 @@ export function LeadQuickQuoteModal({
 
     const baseName = buildOfficialQuoteBaseName(clientName, vehicleLabel, tierKind);
     const notes = buildNotesList();
+    const partsTrimmed = customParts.trim();
+    const applyPartsBullets = (baseBullets: string[]) =>
+      partsTrimmed ? [`Peças / Zonas incluídas: ${partsTrimmed};`, ...baseBullets] : baseBullets;
 
     if (tierKind === "single") {
       return {
@@ -158,8 +171,8 @@ export function LeadQuickQuoteModal({
           tierKind,
           tierEyebrowLabel: "Orçamento Prestação de Serviços",
           serviceHeading: preset.defaultHeading,
-          serviceRefSubtitle: preset.defaultScopeLine,
-          bullets: preset.defaultBulletsSingle,
+          serviceRefSubtitle: partsTrimmed || preset.defaultScopeLine,
+          bullets: applyPartsBullets(preset.defaultBulletsSingle),
           filmSpecLabel: preset.defaultFilmUpper,
           qualitySpecLabel: preset.defaultQualityUpper,
           priceInput: priceSingle,
@@ -182,8 +195,10 @@ export function LeadQuickQuoteModal({
           tierKind,
           tierEyebrowLabel: "Orçamento Prestação de Serviços · Opção Essencial",
           serviceHeading: preset.defaultHeading,
-          serviceRefSubtitle: `Película ${preset.defaultFilmStandard}`,
-          bullets: preset.defaultBulletsEssencial,
+          serviceRefSubtitle: partsTrimmed
+            ? `${partsTrimmed} · ${preset.defaultFilmStandard}`
+            : `Película ${preset.defaultFilmStandard}`,
+          bullets: applyPartsBullets(preset.defaultBulletsEssencial),
           filmSpecLabel: preset.defaultFilmStandard,
           qualitySpecLabel: preset.defaultQualityStandard,
           priceInput: priceEssencial,
@@ -206,8 +221,10 @@ export function LeadQuickQuoteModal({
         tierKind,
         tierEyebrowLabel: `Orçamento Prestação de Serviços · Opção ${upperLabel}`,
         serviceHeading: preset.defaultHeading,
-        serviceRefSubtitle: `Película de Gama ${upperLabel}`,
-        bullets: preset.defaultBulletsUpper,
+        serviceRefSubtitle: partsTrimmed
+          ? `${partsTrimmed} · Gama ${upperLabel}`
+          : `Película de Gama ${upperLabel}`,
+        bullets: applyPartsBullets(preset.defaultBulletsUpper),
         filmSpecLabel: `Gama ${upperLabel}`,
         qualitySpecLabel: preset.defaultQualityUpper,
         priceInput: priceUpper,
@@ -235,7 +252,7 @@ export function LeadQuickQuoteModal({
         optionsToSave.push({
           tier: "recommended",
           name: preset.defaultHeading,
-          description: preset.defaultScopeLine,
+          description: customParts.trim() || preset.defaultScopeLine,
           isRecommended: true,
           priceBeforeVat: val,
         });
@@ -243,11 +260,12 @@ export function LeadQuickQuoteModal({
     } else {
       const essVal = parseQuotePriceNumber(priceEssencial);
       const upVal = parseQuotePriceNumber(priceUpper);
+      const partsPrefix = customParts.trim() ? `${customParts.trim()} · ` : "";
       if (essVal && essVal > 0) {
         optionsToSave.push({
           tier: "essential",
           name: `${preset.defaultHeading} — Opção Essencial`,
-          description: preset.defaultFilmStandard,
+          description: `${partsPrefix}${preset.defaultFilmStandard}`,
           isRecommended: false,
           priceBeforeVat: essVal,
         });
@@ -256,7 +274,7 @@ export function LeadQuickQuoteModal({
         optionsToSave.push({
           tier: "premium",
           name: `${preset.defaultHeading} — Opção ${upperLabel}`,
-          description: `Película de Gama ${upperLabel}`,
+          description: `${partsPrefix}Película de Gama ${upperLabel}`,
           isRecommended: true,
           priceBeforeVat: upVal,
         });
@@ -451,6 +469,21 @@ export function LeadQuickQuoteModal({
                 </option>
               ))}
             </select>
+          </div>
+          <div className="md:col-span-2 space-y-1">
+            <label htmlFor="qq-parts" className="text-xs text-[#a9adae]">
+              Peças / Zonas a fazer (vai para o PDF — opcional)
+            </label>
+            <input
+              id="qq-parts"
+              value={customParts}
+              onChange={(e) => setCustomParts(e.target.value)}
+              placeholder={
+                PARTS_PLACEHOLDERS[serviceKey] ??
+                "Ex.: Para-choques dianteiro, capot, frisos ou peças específicas"
+              }
+              className={inputCls}
+            />
           </div>
         </div>
 
