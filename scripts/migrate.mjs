@@ -651,6 +651,18 @@ if (!(await hasTable("muse_email_configs")) || !(await hasTable("muse_email_logs
   console.log("20260828000052 já aplicada.");
 }
 
+// 000053 — WhatsApp Cloud API integrada no Centro de Leads (lead_whatsapp_messages)
+if (!(await hasTable("lead_whatsapp_messages"))) {
+  const migration53 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000053_whatsapp_cloud_leads.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration53);
+  console.log("OK: 20260828000053");
+} else {
+  console.log("20260828000053 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
