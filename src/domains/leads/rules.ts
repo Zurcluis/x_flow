@@ -344,16 +344,27 @@ function extractColorFinishAnswer(
   return undefined;
 }
 
-export function getLisbonTimeGreeting(now: Date = new Date()): "Olá, bom dia" | "Olá, boa tarde" | "Olá, boa noite" {
+export function getLisbonTimeGreeting(
+  now: Date = new Date(),
+  contactName?: string | null
+): string {
   const hourStr = new Intl.DateTimeFormat("pt-PT", {
     timeZone: "Europe/Lisbon",
     hour: "2-digit",
     hour12: false,
   }).format(now);
   const hour = Number.parseInt(hourStr, 10);
-  if (Number.isFinite(hour) && hour >= 5 && hour < 12) return "Olá, bom dia";
-  if (Number.isFinite(hour) && hour >= 12 && hour < 20) return "Olá, boa tarde";
-  return "Olá, boa noite";
+  const period =
+    Number.isFinite(hour) && hour >= 5 && hour < 12
+      ? "bom dia"
+      : Number.isFinite(hour) && hour >= 12 && hour < 20
+      ? "boa tarde"
+      : "boa noite";
+  const firstName = contactName?.trim().split(/\s+/)[0] || "";
+  if (firstName && !firstName.includes("@")) {
+    return `Olá ${firstName}, ${period}`;
+  }
+  return `Olá, ${period}`;
 }
 
 export type WhatsAppLeadTemplateType =
@@ -392,6 +403,7 @@ export function buildWhatsAppLeadReplyMessage(input: {
     return `${greeting}, daqui é a equipa da X-Motion em Barcelos. Só para confirmar se recebeu bem o orçamento ${vehicleRef} e se ficou com alguma dúvida sobre o material, prazos ou disponibilidade.`;
   }
 
+  const initialGreeting = getLisbonTimeGreeting(input.now, input.contactName);
   const serviceLabel =
     LEAD_SERVICE_LABELS[input.serviceRequested ?? ""] ??
     input.serviceRequested ??
@@ -402,7 +414,7 @@ export function buildWhatsAppLeadReplyMessage(input: {
     ? `Para prepararmos um orçamento em ${colorFinish}, pode enviar umas fotos da viatura?`
     : "Para prepararmos um orçamento, pode indicar-nos que cor ou acabamento procura e enviar umas fotos da viatura?";
 
-  return `${greeting}, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre ${serviceLabel}${vehiclePart}. ${askPart}`;
+  return `${initialGreeting}, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre ${serviceLabel}${vehiclePart}. ${askPart}`;
 }
 
 export function buildWhatsAppLeadReplyUrl(input: {

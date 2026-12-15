@@ -104,7 +104,7 @@ describe("leads/rules", () => {
     expect(verifyMetaWebhookSignature(body, sig, "")).toBe(false);
   });
 
-  it("gera link WhatsApp em pt-PT formal, sem nome, com saudação pela hora e pedido de cor/fotos", () => {
+  it("gera link WhatsApp em pt-PT formal, com primeiro nome na 1.ª abordagem, saudação pela hora e pedido de cor/fotos", () => {
     const url = buildWhatsAppLeadReplyUrl({
       phone: "910000000",
       contactName: "Tiago Silva",
@@ -115,8 +115,7 @@ describe("leads/rules", () => {
 
     expect(url).toContain("https://wa.me/351910000000?text=");
     const decoded = decodeURIComponent((url ?? "").split("?text=")[1]);
-    expect(decoded).toContain("Olá, bom dia, daqui é a equipa da X-Motion em Barcelos.");
-    expect(decoded).not.toContain("Tiago");
+    expect(decoded).toContain("Olá Tiago, bom dia, daqui é a equipa da X-Motion em Barcelos.");
     expect(decoded).toContain("Car Wrap");
     expect(decoded).toContain("para o seu Porsche Macan 2016");
     expect(decoded).toContain("que cor ou acabamento procura");
@@ -133,7 +132,7 @@ describe("leads/rules", () => {
     });
     const decodedWithColor = decodeURIComponent((urlWithColor ?? "").split("?text=")[1]);
     expect(decodedWithColor).toBe(
-      "Olá, boa tarde, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre Detalhes & Óticas para o seu smart fortwo. Para prepararmos um orçamento em preto, pode enviar umas fotos da viatura?"
+      "Olá Gonçalo, boa tarde, daqui é a equipa da X-Motion em Barcelos. Recebemos o seu pedido sobre Detalhes & Óticas para o seu smart fortwo. Para prepararmos um orçamento em preto, pode enviar umas fotos da viatura?"
     );
 
     expect(resolveDefaultWhatsAppTemplate("new")).toBe("initial");
