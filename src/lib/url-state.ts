@@ -1,18 +1,8 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const URL_STATE_EVENT = "xflow-url-state";
-
-function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("popstate", callback);
-  window.addEventListener(URL_STATE_EVENT, callback);
-  return () => {
-    window.removeEventListener("popstate", callback);
-    window.removeEventListener(URL_STATE_EVENT, callback);
-  };
-}
 
 /**
  * Atualiza parâmetros de query no URL sem recarregar a página,
@@ -52,7 +42,7 @@ export function useUrlState<T extends string>(
   defaultValue: T,
   allowed?: readonly T[]
 ): [T, (next: T) => void] {
-  const getSnapshot = useCallback((): T => {
+  const readFromUrl = useCallback((): T => {
     if (typeof window === "undefined") return defaultValue;
     const raw = new URLSearchParams(window.location.search).get(key);
     if (raw === null || raw === "") return defaultValue;
@@ -60,12 +50,25 @@ export function useUrlState<T extends string>(
     return raw as T;
   }, [key, defaultValue, allowed]);
 
-  const getServerSnapshot = useCallback((): T => defaultValue, [defaultValue]);
+  const [value, setStateValue] = useState<T>(defaultValue);
 
-  const value = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      setStateValue(readFromUrl());
+    });
+    const onUrlChange = () => setStateValue(readFromUrl());
+    window.addEventListener("popstate", onUrlChange);
+    window.addEventListener(URL_STATE_EVENT, onUrlChange);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("popstate", onUrlChange);
+      window.removeEventListener(URL_STATE_EVENT, onUrlChange);
+    };
+  }, [readFromUrl]);
 
   const setValue = useCallback(
     (next: T) => {
+      setStateValue(next);
       replaceUrlParams({ [key]: next === defaultValue ? null : next });
     },
     [key, defaultValue]

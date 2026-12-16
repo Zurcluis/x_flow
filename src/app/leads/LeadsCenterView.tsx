@@ -242,6 +242,7 @@ export function LeadsCenterView({
   const [sources, setSources] = useState<LeadSourceItem[]>(initialSources);
   const [recentQuotes, setRecentQuotes] = useState<LeadQuoteSummary[]>(initialRecentQuotes);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(initialSelectedLeadId);
+  const selectedLeadIdRef = useRef<string | null>(initialSelectedLeadId);
   const autoSyncTriggeredRef = useRef(false);
   const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
   const [loadingActivities, setLoadingActivities] = useState(false);
@@ -405,6 +406,7 @@ export function LeadsCenterView({
   }, [baseFilteredLeads, statusFilter]);
 
   async function selectLead(lead: LeadItem) {
+    selectedLeadIdRef.current = lead.id;
     setSelectedLeadId(lead.id);
     setNotesDraft(lead.notes ?? "");
     setLostReasonDraft(lead.lostReason ?? "");
@@ -431,20 +433,30 @@ export function LeadsCenterView({
     setEmailBodyDraft(emailReply.body);
     setShowEmailPanel(false);
     setLoadingActivities(true);
-    const [res, waRes] = await Promise.all([
-      loadLeadActivitiesAction(lead.id),
-      loadLeadWhatsappMessagesAction(lead.id),
-    ]);
-    setLoadingActivities(false);
-    if (res.ok && res.activities) {
-      setActivities(res.activities);
-    } else {
+    try {
+      const [res, waRes] = await Promise.all([
+        loadLeadActivitiesAction(lead.id),
+        loadLeadWhatsappMessagesAction(lead.id),
+      ]);
+      if (selectedLeadIdRef.current !== lead.id) return;
+      if (res.ok && res.activities) {
+        setActivities(res.activities);
+      } else {
+        setActivities([]);
+      }
+      if (waRes.ok && waRes.messages) {
+        setWhatsappMessages(waRes.messages);
+      } else {
+        setWhatsappMessages([]);
+      }
+    } catch {
+      if (selectedLeadIdRef.current !== lead.id) return;
       setActivities([]);
-    }
-    if (waRes.ok && waRes.messages) {
-      setWhatsappMessages(waRes.messages);
-    } else {
       setWhatsappMessages([]);
+    } finally {
+      if (selectedLeadIdRef.current === lead.id) {
+        setLoadingActivities(false);
+      }
     }
   }
 
@@ -481,7 +493,6 @@ export function LeadsCenterView({
           text: `Sincronização concluída (${r.provider}): ${r.leadsFetched} leads lidas · ${r.leadsInserted} novas · ${r.leadsUpdated} atualizadas.`,
         });
       }
-      router.refresh();
     });
   }
 

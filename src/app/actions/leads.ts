@@ -56,7 +56,6 @@ export async function syncMetaLeadsAction(): Promise<{
       syncQualifiedInboxLeads(auth.organizationId).catch(() => ({ checked: 0, inserted: 0 })),
     ]);
     const overview = await listLeadsOverview(auth.organizationId, { limit: 200 });
-    revalidatePath("/leads");
     return {
       ok: true,
       report,
@@ -112,7 +111,6 @@ export async function updateLeadStatusAction(
       auth.profileId,
       input
     );
-    revalidatePath("/leads");
     revalidatePath("/customers");
     revalidatePath("/inbox");
     return { ok: true, lead };
