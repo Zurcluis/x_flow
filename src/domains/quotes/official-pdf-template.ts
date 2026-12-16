@@ -1,3 +1,5 @@
+import { getLisbonTimeGreeting } from "@/domains/leads/rules";
+
 export type QuickQuoteServiceKey =
   | "car_wrap"
   | "ppf_integral"
@@ -1039,20 +1041,69 @@ export function buildSimpleSendMessage(params: {
   clientName: string;
   vehicleLabel: string;
   serviceLabel: string;
+  customParts?: string;
   isDual: boolean;
+  now?: Date;
 }): string {
-  const firstName = params.clientName.trim().split(/\s+/)[0] || "Olá";
+  const greeting = getLisbonTimeGreeting(params.now, params.clientName);
   const proposalWord = params.isDual ? "as propostas de orçamento" : "a proposta de orçamento";
+  const scopeExtra = params.customParts?.trim()
+    ? `${params.serviceLabel} — ${params.customParts.trim()}`
+    : params.serviceLabel;
+  const targetRef = params.vehicleLabel.trim()
+    ? `para ${params.vehicleLabel.trim()} (${scopeExtra})`
+    : `para o seu projeto (${scopeExtra})`;
+
   return [
-    `Olá ${firstName},`,
+    `${greeting},`,
     "",
-    `Segue em anexo ${proposalWord} para ${params.vehicleLabel} (${params.serviceLabel}).`,
+    `Segue em anexo ${proposalWord} ${targetRef}.`,
     "",
-    "Se quiseres avançar ou esclarecer alguma dúvida, estamos disponíveis por aqui ou pelo +351 937 360 653.",
+    "Se precisar de esclarecer alguma dúvida sobre o material, prazos ou agendamento, estamos disponíveis por aqui ou pelo +351 937 360 653.",
     "",
     "Obrigado,",
-    "Luís Cruz · X-Motion · Barcelos",
+    "Equipa X-Motion · Barcelos",
   ].join("\n");
+}
+
+export function buildQuoteSendEmailDraft(params: {
+  clientName: string;
+  vehicleLabel: string;
+  serviceLabel: string;
+  customParts?: string;
+  isDual: boolean;
+  now?: Date;
+}): { subject: string; body: string } {
+  const greeting = getLisbonTimeGreeting(params.now, params.clientName);
+  const proposalWord = params.isDual ? "as propostas de orçamento" : "a proposta de orçamento";
+  const scopeExtra = params.customParts?.trim()
+    ? `${params.serviceLabel} — ${params.customParts.trim()}`
+    : params.serviceLabel;
+  const vehicleClean = params.vehicleLabel.trim();
+  const targetRef = vehicleClean
+    ? `para ${vehicleClean} (${scopeExtra})`
+    : `para o seu projeto (${scopeExtra})`;
+
+  const subject = [
+    "X-Motion Barcelos — Orçamento",
+    params.serviceLabel,
+    vehicleClean || undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const body = [
+    `${greeting},`,
+    "",
+    `Conforme solicitado, enviamos em anexo ${proposalWord} ${targetRef}.`,
+    "",
+    "Ficamos inteiramente disponíveis para esclarecer qualquer dúvida sobre os materiais, prazos de execução ou disponibilidade de agenda (pode responder a este email ou contactar-nos pelo +351 937 360 653).",
+    "",
+    "Com os melhores cumprimentos,",
+    "Equipa X-Motion · Barcelos",
+  ].join("\n");
+
+  return { subject, body };
 }
 
 const LIGHT_OR_VIVID_COLOR_KEYWORDS = [

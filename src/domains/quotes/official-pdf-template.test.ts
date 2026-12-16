@@ -3,6 +3,8 @@ import {
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
   buildOriginalColorCareNote,
+  buildQuoteSendEmailDraft,
+  buildSimpleSendMessage,
   formatQuotePricePt,
   inferQuickQuoteServiceKey,
   QUICK_QUOTE_SERVICE_PRESETS,
@@ -70,6 +72,32 @@ describe("official-pdf-template", () => {
     expect(html).toContain("para reserva de material e agendamento");
     expect(html).toContain("Satin Burnt Copper");
     expect(html).not.toContain("DATA");
+  });
+
+  it("builds formal pt-PT WhatsApp and Email messages for sending quotes", () => {
+    const wa = buildSimpleSendMessage({
+      clientName: "Tiago Silva",
+      vehicleLabel: "Porsche 911",
+      serviceLabel: "PPF Integral",
+      isDual: false,
+      now: new Date("2026-12-16T15:00:00.000Z"),
+    });
+    expect(wa).toContain("Olá Tiago, boa tarde,");
+    expect(wa).toContain("Segue em anexo a proposta de orçamento para Porsche 911 (PPF Integral).");
+    expect(wa).toContain("Se precisar de esclarecer alguma dúvida");
+
+    const email = buildQuoteSendEmailDraft({
+      clientName: "Gonçalo",
+      vehicleLabel: "BMW iX3",
+      serviceLabel: "Chrome Delete / Detalhes",
+      customParts: "Frisos e grelha",
+      isDual: true,
+      now: new Date("2026-12-16T10:00:00.000Z"),
+    });
+    expect(email.subject).toBe("X-Motion Barcelos — Orçamento · Chrome Delete / Detalhes · BMW iX3");
+    expect(email.body).toContain("Olá Gonçalo, bom dia,");
+    expect(email.body).toContain("as propostas de orçamento para BMW iX3 (Chrome Delete / Detalhes — Frisos e grelha)");
+    expect(email.body).toContain("Com os melhores cumprimentos,");
   });
 
   it("detects light, red and yellow original colors for extra disassembly note", () => {

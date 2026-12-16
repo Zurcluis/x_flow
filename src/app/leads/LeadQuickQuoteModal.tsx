@@ -8,6 +8,8 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Mail,
+  MessageCircle,
   Printer,
   Save,
   X,
@@ -15,11 +17,13 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { createAndLinkLeadQuickQuoteAction } from "@/app/actions/leads";
+import { buildGmailComposeUrl, formatWhatsAppDigits } from "@/domains/leads/rules";
 import type { LeadItem, LeadQuoteSummary } from "@/domains/leads/types";
 import {
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
   buildOriginalColorCareNote,
+  buildQuoteSendEmailDraft,
   buildSimpleSendMessage,
   formatQuotePricePt,
   inferQuickQuoteServiceKey,
@@ -352,10 +356,57 @@ export function LeadQuickQuoteModal({
       clientName,
       vehicleLabel,
       serviceLabel: preset.label,
+      customParts,
       isDual,
     });
     try {
       await navigator.clipboard.writeText(message);
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 2500);
+    } catch {
+      setActionError("Não foi possível copiar automaticamente para a área de transferência.");
+    }
+  }
+
+  function handleOpenWhatsappWithQuote() {
+    const digits = formatWhatsAppDigits(contactPhone || lead.contactPhone);
+    if (!digits) {
+      setActionError("Número de telemóvel inválido para abrir no WhatsApp.");
+      return;
+    }
+    const message = buildSimpleSendMessage({
+      clientName,
+      vehicleLabel,
+      serviceLabel: preset.label,
+      customParts,
+      isDual,
+    });
+    window.open(
+      `https://wa.me/${digits}?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  async function handleOpenOrCopyEmailWithQuote() {
+    const draft = buildQuoteSendEmailDraft({
+      clientName,
+      vehicleLabel,
+      serviceLabel: preset.label,
+      customParts,
+      isDual,
+    });
+    const gmailUrl = buildGmailComposeUrl({
+      email: lead.contactEmail,
+      subject: draft.subject,
+      body: draft.body,
+    });
+    if (gmailUrl) {
+      window.open(gmailUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`Assunto: ${draft.subject}\n\n${draft.body}`);
       setCopiedMessage(true);
       setTimeout(() => setCopiedMessage(false), 2500);
     } catch {
@@ -653,23 +704,43 @@ export function LeadQuickQuoteModal({
             <span>Guardar e associar automaticamente à lead</span>
           </label>
 
-          <button
-            type="button"
-            onClick={handleCopyMessage}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#15191a] px-3 py-1.5 text-xs font-medium text-[#f1ede5] hover:border-[#d3a548]/60 transition-colors"
-          >
-            {copiedMessage ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[#9ed3a0]" />
-                <span>Mensagem copiada</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 text-[#d3a548]" />
-                <span>Copiar mensagem simples</span>
-              </>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#15191a] px-3 py-1.5 text-xs font-medium text-[#f1ede5] hover:border-[#d3a548]/60 transition-colors"
+            >
+              {copiedMessage ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#9ed3a0]" />
+                  <span>Mensagem copiada</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-[#d3a548]" />
+                  <span>Copiar msg WhatsApp</span>
+                </>
+              )}
+            </button>
+            {formatWhatsAppDigits(contactPhone || lead.contactPhone) && (
+              <button
+                type="button"
+                onClick={handleOpenWhatsappWithQuote}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:border-emerald-400/60 transition-colors"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Abrir WhatsApp</span>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={handleOpenOrCopyEmailWithQuote}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#15191a] px-3 py-1.5 text-xs font-medium text-[#f1ede5] hover:border-[#d3a548]/60 transition-colors"
+            >
+              <Mail className="h-3.5 w-3.5 text-[#d3a548]" />
+              <span>{lead.contactEmail ? "Abrir Email (Gmail)" : "Copiar Email"}</span>
+            </button>
+          </div>
         </div>
 
         {savedQuoteSummary && (
