@@ -17,8 +17,10 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { createAndLinkLeadQuickQuoteAction } from "@/app/actions/leads";
+import { createStandaloneQuickQuoteAction } from "@/app/actions/quotes";
 import { buildGmailComposeUrl, formatWhatsAppDigits } from "@/domains/leads/rules";
 import type { LeadItem, LeadQuoteSummary } from "@/domains/leads/types";
+import type { Quote } from "@/domains/quotes/types";
 import {
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
@@ -35,10 +37,31 @@ import {
   type QuickQuoteTierKind,
 } from "@/domains/quotes/official-pdf-template";
 
+export interface QuoteQuickVehicleOption {
+  id: string;
+  customerId: string;
+  customerName: string;
+  make: string;
+  model: string;
+  year?: number;
+  plate?: string;
+  color?: string;
+}
+
+export interface QuoteQuickCustomerOption {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+}
+
 interface LeadQuickQuoteModalProps {
-  lead: LeadItem;
+  lead?: LeadItem;
+  vehicles?: QuoteQuickVehicleOption[];
+  customers?: QuoteQuickCustomerOption[];
   onClose: () => void;
   onQuoteLinked?: (lead: LeadItem, quote: LeadQuoteSummary) => void;
+  onQuoteCreated?: (quote: Quote) => void;
 }
 
 const inputCls =
@@ -57,18 +80,24 @@ const PARTS_PLACEHOLDERS: Partial<Record<QuickQuoteServiceKey, string>> = {
 
 export function LeadQuickQuoteModal({
   lead,
+  vehicles = [],
+  customers = [],
   onClose,
   onQuoteLinked,
+  onQuoteCreated,
 }: LeadQuickQuoteModalProps) {
   const initialServiceKey = useMemo(
-    () => inferQuickQuoteServiceKey(lead.serviceRequested),
-    [lead.serviceRequested],
+    () => inferQuickQuoteServiceKey(lead?.serviceRequested ?? ""),
+    [lead?.serviceRequested],
   );
   const initialPreset = QUICK_QUOTE_SERVICE_PRESETS[initialServiceKey];
 
-  const [clientName, setClientName] = useState(lead.contactName);
-  const [vehicleLabel, setVehicleLabel] = useState(lead.vehicleText);
-  const [contactPhone, setContactPhone] = useState(lead.contactPhone ?? "");
+  const [selectedExistingVehicleId, setSelectedExistingVehicleId] = useState("");
+  const [selectedExistingCustomerId, setSelectedExistingCustomerId] = useState("");
+  const [clientName, setClientName] = useState(lead?.contactName ?? "");
+  const [vehicleLabel, setVehicleLabel] = useState(lead?.vehicleText ?? "");
+  const [contactPhone, setContactPhone] = useState(lead?.contactPhone ?? "");
+  const [contactEmail, setContactEmail] = useState(lead?.contactEmail ?? "");
   const [originalColor, setOriginalColor] = useState("");
   const [targetColor, setTargetColor] = useState("");
   const [serviceKey, setServiceKey] = useState<QuickQuoteServiceKey>(initialServiceKey);
@@ -347,30 +376,65 @@ export function LeadQuickQuoteModal({
 
     setSavingQuote(true);
     try {
-      const res = await createAndLinkLeadQuickQuoteAction({
-        leadId: lead.id,
-        existingCustomerId: lead.convertedCustomerId,
-        existingVehicleId: lead.convertedVehicleId,
-        matchedCustomerId: lead.matchedCustomer?.customerId,
-        clientName,
-        contactEmail: lead.contactEmail,
-        contactPhone,
-        vehicleLabel,
-        originalColor,
-        targetColor,
-        serviceHeading: preset.defaultHeading,
-        isLargeJob: preset.isLargeJob,
-        notes: buildNotesList().join(" "),
-        options: optionsToSave,
-      });
+      if (lead) {
+        const res = await createAndLinkLeadQuickQuoteAction({
+          leadId: lead.id,
+          existingCustomerId: lead.convertedCustomerId,
+          existingVehicleId: lead.convertedVehicleId,
+          matchedCustomerId: lead.matchedCustomer?.customerId,
+          clientName,
+          contactEmail: lead.contactEmail,
+          contactPhone,
+          vehicleLabel,
+          originalColor,
+          targetColor,
+          serviceHeading: headingToSave,
+          isLargeJob: preset.isLargeJob,
+          notes: buildNotesList().join(" "),
+          options: optionsToSave,
+        });
 
-      if (!res.ok || !res.lead || !res.quote) {
-        setActionError(res.error ?? "Não foi possível guardar e associar o orçamento à lead.");
-        return;
+        if (!res.ok || !res.lead || !res.quote) {
+          setActionError(res.error ?? "Não foi possível guardar e associar o orçamento à lead.");
+          return;
+        }
+
+        setSavedQuoteSummary(res.quote);
+        onQuoteLinked?.(res.lead, res.quote);
+      } else {
+        const res = await createStandaloneQuickQuoteAction({
+          existingCustomerId: selectedExistingCustomerId || undefined,
+          existingVehicleId: selectedExistingVehicleId || undefined,
+          clientName,
+          contactEmail: contactEmail.trim() || undefined,
+          contactPhone: contactPhone.trim() || undefined,
+          vehicleLabel,
+          originalColor,
+          targetColor,
+          serviceHeading: headingToSave,
+          isLargeJob: preset.isLargeJob,
+          notes: buildNotesList().join(" "),
+          options: optionsToSave,
+        });
+
+        if (!res.ok) {
+          setActionError(res.error ?? "Não foi possível guardar o orçamento.");
+          return;
+        }
+
+        setSavedQuoteSummary({
+          id: res.quote.id,
+          quoteNumber: res.quote.quoteNumber,
+          status: res.quote.status,
+          publicToken: res.quote.publicToken,
+          customerId: res.quote.customerId,
+          customerName: res.quote.customerName,
+          vehicleId: res.quote.vehicleId,
+          vehicleLabel: vehicleLabel.trim() || res.quote.vehiclePlate || "",
+          createdAt: res.quote.createdAt,
+        });
+        onQuoteCreated?.(res.quote);
       }
-
-      setSavedQuoteSummary(res.quote);
-      onQuoteLinked?.(res.lead, res.quote);
     } finally {
       setSavingQuote(false);
     }
@@ -424,7 +488,7 @@ export function LeadQuickQuoteModal({
   }
 
   function handleOpenWhatsappWithQuote() {
-    const digits = formatWhatsAppDigits(contactPhone || lead.contactPhone);
+    const digits = formatWhatsAppDigits(contactPhone || lead?.contactPhone);
     if (!digits) {
       setActionError("Número de telemóvel inválido para abrir no WhatsApp.");
       return;
@@ -451,8 +515,9 @@ export function LeadQuickQuoteModal({
       customParts,
       isDual,
     });
+    const targetEmail = (contactEmail || lead?.contactEmail || "").trim();
     const gmailUrl = buildGmailComposeUrl({
-      email: lead.contactEmail,
+      email: targetEmail || undefined,
       subject: draft.subject,
       body: draft.body,
     });
@@ -499,6 +564,51 @@ export function LeadQuickQuoteModal({
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Seletor opcional de Viatura registada (quando aberto em /quotes) */}
+        {!lead && vehicles.length > 0 && (
+          <div className="space-y-1">
+            <label htmlFor="qq-existing-vehicle" className="text-xs text-[#a9adae]">
+              Partir de viatura já adicionada (opcional — preenche cliente e viatura)
+            </label>
+            <select
+              id="qq-existing-vehicle"
+              value={selectedExistingVehicleId}
+              onChange={(e) => {
+                const vid = e.target.value;
+                setSelectedExistingVehicleId(vid);
+                const v = vehicles.find((item) => item.id === vid);
+                if (!v) {
+                  setSelectedExistingCustomerId("");
+                  return;
+                }
+                const cust = customers.find((c) => c.id === v.customerId);
+                setSelectedExistingCustomerId(v.customerId);
+                setClientName(cust?.name || v.customerName || "");
+                setVehicleLabel(
+                  [v.make, v.model, v.year ? String(v.year) : "", v.plate ? `(${v.plate})` : ""]
+                    .filter(Boolean)
+                    .join(" ")
+                );
+                if (v.color && v.color !== "Por identificar") {
+                  handleOriginalColorChange(v.color);
+                }
+                setContactPhone(cust?.phone ?? "");
+                setContactEmail(cust?.email ?? "");
+              }}
+              className={inputCls}
+            >
+              <option value="">— Novo cliente / viatura ou projeto livre —</option>
+              {vehicles.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {[v.make, v.model, v.plate ? `(${v.plate})` : "", v.customerName ? `— ${v.customerName}` : ""]
+                    .filter(Boolean)
+                    .join(" ")}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Dados do Cliente & Viatura */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -559,6 +669,21 @@ export function LeadQuickQuoteModal({
               className={inputCls}
             />
           </div>
+          {!lead && (
+            <div className="space-y-1">
+              <label htmlFor="qq-email" className="text-xs text-[#a9adae]">
+                Email (opcional)
+              </label>
+              <input
+                id="qq-email"
+                type="email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="cliente@exemplo.pt"
+                className={inputCls}
+              />
+            </div>
+          )}
           <div className="space-y-1">
             <label htmlFor="qq-service" className="text-xs text-[#a9adae]">
               Serviço
@@ -938,7 +1063,11 @@ export function LeadQuickQuoteModal({
               onChange={(e) => setAutoSaveAndLink(e.target.checked)}
               className="accent-[#d3a548]"
             />
-            <span>Guardar e associar automaticamente à lead</span>
+            <span>
+              {lead
+                ? "Guardar e associar automaticamente à lead"
+                : "Guardar automaticamente na página de Orçamentos"}
+            </span>
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -959,7 +1088,7 @@ export function LeadQuickQuoteModal({
                 </>
               )}
             </button>
-            {formatWhatsAppDigits(contactPhone || lead.contactPhone) && (
+            {formatWhatsAppDigits(contactPhone || lead?.contactPhone) && (
               <button
                 type="button"
                 onClick={handleOpenWhatsappWithQuote}
@@ -975,7 +1104,11 @@ export function LeadQuickQuoteModal({
               className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#15191a] px-3 py-1.5 text-xs font-medium text-[#f1ede5] hover:border-[#d3a548]/60 transition-colors"
             >
               <Mail className="h-3.5 w-3.5 text-[#d3a548]" />
-              <span>{lead.contactEmail ? "Abrir Email (Gmail)" : "Copiar Email"}</span>
+              <span>
+                {(contactEmail || lead?.contactEmail || "").trim()
+                  ? "Abrir Email (Gmail)"
+                  : "Copiar Email"}
+              </span>
             </button>
           </div>
         </div>

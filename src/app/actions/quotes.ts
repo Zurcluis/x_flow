@@ -15,7 +15,10 @@ import {
   rejectQuote,
   updateDraftQuote,
 } from "@/server/quotes";
-import type { CreateQuoteInput, DraftQuoteData, Quote } from "@/domains/quotes/types";
+import { normalizePtPhone, parseVehicleText } from "@/domains/leads/rules";
+import type { CreateQuoteInput, DraftQuoteData, Quote, QuoteOptionInput } from "@/domains/quotes/types";
+import { createCustomer, CustomerValidationError } from "@/server/customers";
+import { createVehicle, VehicleValidationError } from "@/server/vehicles";
 
 export type ApproveQuoteResult =
   | { ok: true; workOrderId: string }
@@ -301,6 +304,141 @@ export async function registerQuoteDepositAction(
     return {
       ok: false,
       error: quoteErrorMessage(e, "Erro ao registar o pagamento do sinal."),
+    };
+  }
+}
+
+export async function createStandaloneQuickQuoteAction(input: {
+  existingCustomerId?: string;
+  existingVehicleId?: string;
+  clientName: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  vehicleLabel: string;
+  originalColor?: string;
+  targetColor?: string;
+  serviceHeading: string;
+  isLargeJob: boolean;
+  notes?: string;
+  options: Array<{
+    tier: "essential" | "recommended" | "premium";
+    name: string;
+    description?: string;
+    isRecommended?: boolean;
+    priceBeforeVat: number;
+  }>;
+}): Promise<{ ok: true; quote: Quote } | { ok: false; error: string }> {
+  const auth = await requireRole(FINANCIAL_ROLES);
+  try {
+    if (!input.options || input.options.length === 0) {
+      return { ok: false, error: "Indica pelo menos uma opção com valor válido." };
+    }
+
+    const cleanName = input.clientName.trim();
+    if (!cleanName) {
+      return { ok: false, error: "Indica o nome do cliente para guardar o orçamento." };
+    }
+
+    let customerId = input.existingCustomerId?.trim() || undefined;
+    let vehicleId = input.existingVehicleId?.trim() || undefined;
+
+    if (!customerId) {
+      const cleanPhone = input.contactPhone?.trim() || undefined;
+      const cleanEmail = input.contactEmail?.trim() || undefined;
+      if (!cleanPhone && !cleanEmail) {
+        return {
+          ok: false,
+          error:
+            "Para criar um cliente novo, indica pelo menos o contacto ou email (ou seleciona uma viatura/cliente já registado).",
+        };
+      }
+      const customer = await createCustomer(auth.organizationId, {
+        type: "individual",
+        name: cleanName,
+        phone: cleanPhone ?? "",
+        phoneNormalized: normalizePtPhone(cleanPhone ?? "") || "",
+        email: cleanEmail ?? "",
+        notes: "Criado via Orçamento PDF rápido",
+      });
+      customerId = customer.id;
+    }
+
+    if (!vehicleId) {
+      const parsed = parseVehicleText(input.vehicleLabel);
+      const cleanLabel = input.vehicleLabel.trim();
+      const make = parsed.make?.trim() || cleanLabel || "Projeto";
+      const model = parsed.model?.trim() || cleanLabel || "Personalizado";
+      const vehicle = await createVehicle(auth.organizationId, {
+        customerId,
+        itemType: "object",
+        bodyType: "other",
+        plateDisplay: "",
+        plateNormalized: "",
+        make,
+        model,
+        generationYear: parsed.year ?? new Date().getUTCFullYear(),
+        originalColorName: input.originalColor?.trim() || "Por identificar",
+        originalColorFamily: "other",
+      });
+      vehicleId = vehicle.id;
+    }
+
+    const mode = input.isLargeJob ? "complete" : "spot";
+    const defaultHours = input.isLargeJob ? 16 : 4;
+    const serviceTitle = input.targetColor?.trim()
+      ? `${input.serviceHeading.trim()} (${input.targetColor.trim()})`
+      : input.serviceHeading.trim();
+
+    const quoteOptions: QuoteOptionInput[] = input.options.map((opt, index) => ({
+      tier: opt.tier,
+      name: opt.name.trim(),
+      description: opt.description?.trim() || null,
+      isRecommended: opt.isRecommended ?? index === input.options.length - 1,
+      kind: "flexible",
+      serviceLines: [
+        {
+          name: serviceTitle,
+          description: opt.description?.trim() || null,
+          mode,
+          hours: defaultHours,
+          sortOrder: 0,
+        },
+      ],
+      costLines: [],
+      adjustKind: "manual_price",
+      manualPriceBeforeVat: Math.round(opt.priceBeforeVat * 100) / 100,
+    }));
+
+    const noteParts = [
+      input.originalColor?.trim() ? `Cor original: ${input.originalColor.trim()}` : null,
+      input.targetColor?.trim() ? `Cor pretendida: ${input.targetColor.trim()}` : null,
+      input.notes?.trim() || null,
+    ].filter(Boolean);
+
+    const quote = await createQuote(
+      auth.organizationId,
+      {
+        customerId,
+        vehicleId,
+        intent: "send",
+        notes: noteParts.join(" · ") || null,
+        options: quoteOptions,
+      },
+      auth.profileId
+    );
+
+    revalidatePath("/quotes");
+    revalidatePath("/");
+    revalidatePath("/customers");
+    revalidatePath("/vehicles");
+    return { ok: true, quote };
+  } catch (e) {
+    if (e instanceof CustomerValidationError || e instanceof VehicleValidationError) {
+      return { ok: false, error: e.message };
+    }
+    return {
+      ok: false,
+      error: quoteErrorMessage(e, "Erro ao guardar o orçamento."),
     };
   }
 }

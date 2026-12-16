@@ -16,8 +16,13 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { buttonStyles } from "@/components/ui/button";
+import { buttonStyles, Button } from "@/components/ui/button";
 import { QuoteCard } from "@/components/xflow/quotes/QuoteCard";
+import {
+  LeadQuickQuoteModal,
+  type QuoteQuickCustomerOption,
+  type QuoteQuickVehicleOption,
+} from "@/app/leads/LeadQuickQuoteModal";
 import { deleteQuoteAction } from "@/app/actions/quotes";
 import { Quote } from "@/domains/quotes/types";
 import { formatCurrency } from "@/lib/formatting";
@@ -26,6 +31,8 @@ interface QuotesViewProps {
   initialQuotes: Quote[];
   waitingOverFourDays: number;
   canUseCalculator?: boolean;
+  vehicles?: QuoteQuickVehicleOption[];
+  customers?: QuoteQuickCustomerOption[];
 }
 
 const subscribeToOrigin = () => () => {};
@@ -34,6 +41,8 @@ export function QuotesView({
   initialQuotes,
   waitingOverFourDays,
   canUseCalculator = false,
+  vehicles = [],
+  customers = [],
 }: QuotesViewProps) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
@@ -50,6 +59,7 @@ export function QuotesView({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [quickPdfModalOpen, setQuickPdfModalOpen] = useState(false);
   const [confirmDeleteQuoteId, setConfirmDeleteQuoteId] = useState<string | null>(null);
   const [deletingQuoteId, setDeletingQuoteId] = useState<string | null>(null);
   const [deleteFeedback, setDeleteFeedback] = useState<
@@ -148,6 +158,14 @@ export function QuotesView({
               <span>Calculadora</span>
             </Link>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setQuickPdfModalOpen(true)}
+          >
+            <FileText className="h-4 w-4 text-[#d3a548]" />
+            <span>Orçamento PDF Rápido</span>
+          </Button>
           <Link
             href="/quotes/new"
             className={buttonStyles({
@@ -380,6 +398,18 @@ export function QuotesView({
             Tenta ajustar os filtros de pesquisa ou cria uma nova proposta comercial.
           </p>
         </div>
+      )}
+
+      {quickPdfModalOpen && (
+        <LeadQuickQuoteModal
+          vehicles={vehicles}
+          customers={customers}
+          onClose={() => setQuickPdfModalOpen(false)}
+          onQuoteCreated={(newQuote) => {
+            setQuotes((prev) => [newQuote, ...prev]);
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );
