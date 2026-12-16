@@ -90,6 +90,25 @@ export function LeadQuickQuoteModal({
   const [noteOriginalColorCare, setNoteOriginalColorCare] = useState(false);
   const [noteInspection, setNoteInspection] = useState(initialPreset.isLargeJob);
   const [customNote, setCustomNote] = useState("");
+  const [showPdfEditor, setShowPdfEditor] = useState(false);
+  const [pdfHeading, setPdfHeading] = useState(initialPreset.defaultHeading);
+  const [pdfScopeLine, setPdfScopeLine] = useState(initialPreset.defaultScopeLine);
+  const [pdfBulletsSingleText, setPdfBulletsSingleText] = useState(
+    initialPreset.defaultBulletsSingle.join("\n"),
+  );
+  const [pdfBulletsEssencialText, setPdfBulletsEssencialText] = useState(
+    initialPreset.defaultBulletsEssencial.join("\n"),
+  );
+  const [pdfBulletsUpperText, setPdfBulletsUpperText] = useState(
+    initialPreset.defaultBulletsUpper.join("\n"),
+  );
+  const [pdfFilmStandard, setPdfFilmStandard] = useState(initialPreset.defaultFilmStandard);
+  const [pdfQualityStandard, setPdfQualityStandard] = useState(
+    initialPreset.defaultQualityStandard,
+  );
+  const [pdfFilmUpper, setPdfFilmUpper] = useState(initialPreset.defaultFilmUpper);
+  const [pdfQualityUpper, setPdfQualityUpper] = useState(initialPreset.defaultQualityUpper);
+  const [pdfExtraTermNote, setPdfExtraTermNote] = useState("");
   const [autoSaveAndLink, setAutoSaveAndLink] = useState(true);
   const [savingQuote, setSavingQuote] = useState(false);
   const [savedQuoteSummary, setSavedQuoteSummary] = useState<LeadQuoteSummary | null>(null);
@@ -111,6 +130,19 @@ export function LeadQuickQuoteModal({
     }
   }
 
+  function syncPdfFieldsFromPreset(nextPreset: (typeof QUICK_QUOTE_SERVICE_PRESETS)[QuickQuoteServiceKey]) {
+    setPdfHeading(nextPreset.defaultHeading);
+    setPdfScopeLine(nextPreset.defaultScopeLine);
+    setPdfBulletsSingleText(nextPreset.defaultBulletsSingle.join("\n"));
+    setPdfBulletsEssencialText(nextPreset.defaultBulletsEssencial.join("\n"));
+    setPdfBulletsUpperText(nextPreset.defaultBulletsUpper.join("\n"));
+    setPdfFilmStandard(nextPreset.defaultFilmStandard);
+    setPdfQualityStandard(nextPreset.defaultQualityStandard);
+    setPdfFilmUpper(nextPreset.defaultFilmUpper);
+    setPdfQualityUpper(nextPreset.defaultQualityUpper);
+    setPdfExtraTermNote("");
+  }
+
   function handleServiceChange(nextKey: QuickQuoteServiceKey) {
     const nextPreset = QUICK_QUOTE_SERVICE_PRESETS[nextKey];
     setServiceKey(nextKey);
@@ -123,6 +155,7 @@ export function LeadQuickQuoteModal({
     setNoteOriginalColorCare(
       isColorChange && requiresExtraDisassemblyForOriginalColor(originalColor),
     );
+    syncPdfFieldsFromPreset(nextPreset);
   }
 
   function buildNotesList(): string[] {
@@ -159,8 +192,21 @@ export function LeadQuickQuoteModal({
     const baseName = buildOfficialQuoteBaseName(clientName, vehicleLabel, tierKind);
     const notes = buildNotesList();
     const partsTrimmed = customParts.trim();
-    const applyPartsBullets = (baseBullets: string[]) =>
-      partsTrimmed ? [`Peças / Zonas incluídas: ${partsTrimmed};`, ...baseBullets] : baseBullets;
+    const parseBulletsText = (raw: string) =>
+      raw
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    const applyPartsBullets = (rawText: string) => {
+      const parsed = parseBulletsText(rawText);
+      return partsTrimmed ? [`Peças / Zonas incluídas: ${partsTrimmed};`, ...parsed] : parsed;
+    };
+    const headingText = pdfHeading.trim() || preset.defaultHeading;
+    const scopeText = pdfScopeLine.trim() || preset.defaultScopeLine;
+    const filmStd = pdfFilmStandard.trim() || preset.defaultFilmStandard;
+    const qualStd = pdfQualityStandard.trim() || preset.defaultQualityStandard;
+    const filmUp = pdfFilmUpper.trim() || preset.defaultFilmUpper;
+    const qualUp = pdfQualityUpper.trim() || preset.defaultQualityUpper;
 
     if (tierKind === "single") {
       return {
@@ -174,14 +220,15 @@ export function LeadQuickQuoteModal({
           contactPhone,
           tierKind,
           tierEyebrowLabel: "Orçamento Prestação de Serviços",
-          serviceHeading: preset.defaultHeading,
-          serviceRefSubtitle: partsTrimmed || preset.defaultScopeLine,
-          bullets: applyPartsBullets(preset.defaultBulletsSingle),
-          filmSpecLabel: preset.defaultFilmUpper,
-          qualitySpecLabel: preset.defaultQualityUpper,
+          serviceHeading: headingText,
+          serviceRefSubtitle: partsTrimmed || scopeText,
+          bullets: applyPartsBullets(pdfBulletsSingleText),
+          filmSpecLabel: filmUp,
+          qualitySpecLabel: qualUp,
           priceInput: priceSingle,
           notes,
           includeDepositClause,
+          extraTermNote: pdfExtraTermNote.trim() || undefined,
         }),
       };
     }
@@ -198,17 +245,19 @@ export function LeadQuickQuoteModal({
           contactPhone,
           tierKind,
           tierEyebrowLabel: "Orçamento Prestação de Serviços · Opção Essencial",
-          serviceHeading: preset.defaultHeading,
+          serviceHeading: headingText,
           serviceRefSubtitle: partsTrimmed
-            ? `${partsTrimmed} · ${preset.defaultFilmStandard}`
-            : `Película ${preset.defaultFilmStandard}`,
-          bullets: applyPartsBullets(preset.defaultBulletsEssencial),
-          filmSpecLabel: preset.defaultFilmStandard,
-          qualitySpecLabel: preset.defaultQualityStandard,
+            ? `${partsTrimmed} · ${filmStd}`
+            : `Película ${filmStd}`,
+          bullets: applyPartsBullets(pdfBulletsEssencialText),
+          filmSpecLabel: filmStd,
+          qualitySpecLabel: qualStd,
           priceInput: priceEssencial,
           notes,
           includeDepositClause,
-          extraTermNote: `Esta opção utiliza película de gama standard, com menor durabilidade e estabilidade face à gama ${upperLabel.toLowerCase()}.`,
+          extraTermNote:
+            pdfExtraTermNote.trim() ||
+            `Esta opção utiliza película de gama standard, com menor durabilidade e estabilidade face à gama ${upperLabel.toLowerCase()}.`,
         }),
       };
     }
@@ -224,17 +273,19 @@ export function LeadQuickQuoteModal({
         contactPhone,
         tierKind,
         tierEyebrowLabel: `Orçamento Prestação de Serviços · Opção ${upperLabel}`,
-        serviceHeading: preset.defaultHeading,
+        serviceHeading: headingText,
         serviceRefSubtitle: partsTrimmed
           ? `${partsTrimmed} · Gama ${upperLabel}`
           : `Película de Gama ${upperLabel}`,
-        bullets: applyPartsBullets(preset.defaultBulletsUpper),
-        filmSpecLabel: `Gama ${upperLabel}`,
-        qualitySpecLabel: preset.defaultQualityUpper,
+        bullets: applyPartsBullets(pdfBulletsUpperText),
+        filmSpecLabel: `Gama ${upperLabel} (${filmUp})`,
+        qualitySpecLabel: qualUp,
         priceInput: priceUpper,
         notes,
         includeDepositClause,
-        extraTermNote: `Esta opção utiliza película de gama ${upperLabel.toLowerCase()}, com maior durabilidade, estabilidade de cor e acabamento nos contornos.`,
+        extraTermNote:
+          pdfExtraTermNote.trim() ||
+          `Esta opção utiliza película de gama ${upperLabel.toLowerCase()}, com maior durabilidade, estabilidade de cor e acabamento nos contornos.`,
       }),
     };
   }
@@ -250,13 +301,17 @@ export function LeadQuickQuoteModal({
       priceBeforeVat: number;
     }> = [];
 
+    const headingToSave = pdfHeading.trim() || preset.defaultHeading;
+    const scopeToSave = pdfScopeLine.trim() || preset.defaultScopeLine;
+    const filmStdSave = pdfFilmStandard.trim() || preset.defaultFilmStandard;
+
     if (mode === "single") {
       const val = parseQuotePriceNumber(priceSingle);
       if (val && val > 0) {
         optionsToSave.push({
           tier: "recommended",
-          name: preset.defaultHeading,
-          description: customParts.trim() || preset.defaultScopeLine,
+          name: headingToSave,
+          description: customParts.trim() || scopeToSave,
           isRecommended: true,
           priceBeforeVat: val,
         });
@@ -268,8 +323,8 @@ export function LeadQuickQuoteModal({
       if (essVal && essVal > 0) {
         optionsToSave.push({
           tier: "essential",
-          name: `${preset.defaultHeading} — Opção Essencial`,
-          description: `${partsPrefix}${preset.defaultFilmStandard}`,
+          name: `${headingToSave} — Opção Essencial`,
+          description: `${partsPrefix}${filmStdSave}`,
           isRecommended: false,
           priceBeforeVat: essVal,
         });
@@ -277,7 +332,7 @@ export function LeadQuickQuoteModal({
       if (upVal && upVal > 0) {
         optionsToSave.push({
           tier: "premium",
-          name: `${preset.defaultHeading} — Opção ${upperLabel}`,
+          name: `${headingToSave} — Opção ${upperLabel}`,
           description: `${partsPrefix}Película de Gama ${upperLabel}`,
           isRecommended: true,
           priceBeforeVat: upVal,
@@ -689,6 +744,188 @@ export function LeadQuickQuoteModal({
               placeholder="Nota adicional opcional (deixar vazio se não for preciso)..."
               className={inputCls}
             />
+          </div>
+
+          {/* Editor completo de textos do PDF */}
+          <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPdfEditor((prev) => !prev)}
+                className="text-xs font-medium text-[#d3a548] hover:underline"
+              >
+                {showPdfEditor
+                  ? "Ocultar editor completo dos textos do PDF"
+                  : "Editar todos os textos do PDF (título, pontos incluídos, película, qualidade e condições)"}
+              </button>
+              {showPdfEditor && (
+                <button
+                  type="button"
+                  onClick={() => syncPdfFieldsFromPreset(preset)}
+                  className="text-[11px] text-[#a9adae] hover:text-[#f1ede5] underline"
+                >
+                  Repor textos padrão do serviço
+                </button>
+              )}
+            </div>
+
+            {showPdfEditor && (
+              <div className="rounded-md border border-white/[0.08] bg-[#0e1011] p-3.5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="qq-pdf-heading" className="text-[11px] text-[#a9adae]">
+                      Título do serviço no PDF
+                    </label>
+                    <input
+                      id="qq-pdf-heading"
+                      value={pdfHeading}
+                      onChange={(e) => setPdfHeading(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="qq-pdf-scope" className="text-[11px] text-[#a9adae]">
+                      Subtítulo / Âmbito no PDF
+                    </label>
+                    <input
+                      id="qq-pdf-scope"
+                      value={pdfScopeLine}
+                      onChange={(e) => setPdfScopeLine(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                {mode === "single" ? (
+                  <>
+                    <div className="space-y-1">
+                      <label htmlFor="qq-pdf-bullets-single" className="text-[11px] text-[#a9adae]">
+                        Trabalhos incluídos no PDF (1 ponto por linha)
+                      </label>
+                      <textarea
+                        id="qq-pdf-bullets-single"
+                        rows={4}
+                        value={pdfBulletsSingleText}
+                        onChange={(e) => setPdfBulletsSingleText(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-film-single" className="text-[11px] text-[#a9adae]">
+                          Película / Material
+                        </label>
+                        <input
+                          id="qq-pdf-film-single"
+                          value={pdfFilmUpper}
+                          onChange={(e) => setPdfFilmUpper(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-qual-single" className="text-[11px] text-[#a9adae]">
+                          Qualidade / Objetivo
+                        </label>
+                        <input
+                          id="qq-pdf-qual-single"
+                          value={pdfQualityUpper}
+                          onChange={(e) => setPdfQualityUpper(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-bullets-ess" className="text-[11px] text-[#a9adae]">
+                          Pontos incluídos — Essencial (1 por linha)
+                        </label>
+                        <textarea
+                          id="qq-pdf-bullets-ess"
+                          rows={4}
+                          value={pdfBulletsEssencialText}
+                          onChange={(e) => setPdfBulletsEssencialText(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-bullets-up" className="text-[11px] text-[#a9adae]">
+                          Pontos incluídos — {upperLabel} (1 por linha)
+                        </label>
+                        <textarea
+                          id="qq-pdf-bullets-up"
+                          rows={4}
+                          value={pdfBulletsUpperText}
+                          onChange={(e) => setPdfBulletsUpperText(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-film-std" className="text-[11px] text-[#a9adae]">
+                          Película — Essencial
+                        </label>
+                        <input
+                          id="qq-pdf-film-std"
+                          value={pdfFilmStandard}
+                          onChange={(e) => setPdfFilmStandard(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-film-up" className="text-[11px] text-[#a9adae]">
+                          Película — {upperLabel}
+                        </label>
+                        <input
+                          id="qq-pdf-film-up"
+                          value={pdfFilmUpper}
+                          onChange={(e) => setPdfFilmUpper(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-qual-std" className="text-[11px] text-[#a9adae]">
+                          Qualidade — Essencial
+                        </label>
+                        <input
+                          id="qq-pdf-qual-std"
+                          value={pdfQualityStandard}
+                          onChange={(e) => setPdfQualityStandard(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="qq-pdf-qual-up" className="text-[11px] text-[#a9adae]">
+                          Qualidade — {upperLabel}
+                        </label>
+                        <input
+                          id="qq-pdf-qual-up"
+                          value={pdfQualityUpper}
+                          onChange={(e) => setPdfQualityUpper(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label htmlFor="qq-pdf-extra-term" className="text-[11px] text-[#a9adae]">
+                    Condição / Nota de gama personalizada (opcional — substitui o texto padrão)
+                  </label>
+                  <input
+                    id="qq-pdf-extra-term"
+                    value={pdfExtraTermNote}
+                    onChange={(e) => setPdfExtraTermNote(e.target.value)}
+                    placeholder="Ex.: Garantia de 5 anos contra descolamento e bolhas..."
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
