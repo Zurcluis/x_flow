@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyPartnerCommissionMarkup,
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
   buildOriginalColorCareNote,
@@ -98,6 +99,12 @@ describe("official-pdf-template", () => {
     expect(email.body).toContain("Olá Gonçalo, bom dia,");
     expect(email.body).toContain("as propostas de orçamento para BMW iX3 (Chrome Delete / Detalhes — Frisos e grelha)");
     expect(email.body).toContain("Com os melhores cumprimentos,");
+  });
+
+  it("applies +20% partner commission markup cleanly when enabled", () => {
+    expect(applyPartnerCommissionMarkup("1000", false)).toBe("1000");
+    expect(applyPartnerCommissionMarkup("1000", true)).toBe("1200");
+    expect(applyPartnerCommissionMarkup("328", true)).toBe("393.6");
   });
 
   it("detects light, red and yellow original colors for extra disassembly note", () => {

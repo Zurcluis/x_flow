@@ -22,6 +22,7 @@ import { buildGmailComposeUrl, formatWhatsAppDigits } from "@/domains/leads/rule
 import type { LeadItem, LeadQuoteSummary } from "@/domains/leads/types";
 import type { Quote } from "@/domains/quotes/types";
 import {
+  applyPartnerCommissionMarkup,
   buildOfficialQuoteBaseName,
   buildOfficialQuoteHtml,
   buildOriginalColorCareNote,
@@ -31,6 +32,7 @@ import {
   inferQuickQuoteServiceKey,
   parseQuotePriceNumber,
   QUICK_QUOTE_SERVICE_PRESETS,
+  QUOTE_PARTNER_COMMISSION_PERCENT,
   requiresExtraDisassemblyForOriginalColor,
   type QuickQuoteMode,
   type QuickQuoteServiceKey,
@@ -108,6 +110,7 @@ export function LeadQuickQuoteModal({
   const [includeDepositClause, setIncludeDepositClause] = useState(
     initialPreset.isLargeJob,
   );
+  const [includePartner20, setIncludePartner20] = useState(false);
   const [priceSingle, setPriceSingle] = useState(
     initialPreset.isLargeJob ? "2000" : "295",
   );
@@ -149,6 +152,10 @@ export function LeadQuickQuoteModal({
   const upperLabel = mode === "dual_essencial_supremo" ? "Supremo" : "Premium";
   const upperTierKind: QuickQuoteTierKind =
     mode === "dual_essencial_supremo" ? "supremo" : "premium";
+
+  const effectivePriceSingle = applyPartnerCommissionMarkup(priceSingle, includePartner20);
+  const effectivePriceEssencial = applyPartnerCommissionMarkup(priceEssencial, includePartner20);
+  const effectivePriceUpper = applyPartnerCommissionMarkup(priceUpper, includePartner20);
 
   function handleOriginalColorChange(nextColor: string) {
     setOriginalColor(nextColor);
@@ -254,7 +261,7 @@ export function LeadQuickQuoteModal({
           bullets: applyPartsBullets(pdfBulletsSingleText),
           filmSpecLabel: filmUp,
           qualitySpecLabel: qualUp,
-          priceInput: priceSingle,
+          priceInput: effectivePriceSingle,
           notes,
           includeDepositClause,
           extraTermNote: pdfExtraTermNote.trim() || undefined,
@@ -281,7 +288,7 @@ export function LeadQuickQuoteModal({
           bullets: applyPartsBullets(pdfBulletsEssencialText),
           filmSpecLabel: filmStd,
           qualitySpecLabel: qualStd,
-          priceInput: priceEssencial,
+          priceInput: effectivePriceEssencial,
           notes,
           includeDepositClause,
           extraTermNote:
@@ -309,7 +316,7 @@ export function LeadQuickQuoteModal({
         bullets: applyPartsBullets(pdfBulletsUpperText),
         filmSpecLabel: `Gama ${upperLabel} (${filmUp})`,
         qualitySpecLabel: qualUp,
-        priceInput: priceUpper,
+        priceInput: effectivePriceUpper,
         notes,
         includeDepositClause,
         extraTermNote:
@@ -335,7 +342,7 @@ export function LeadQuickQuoteModal({
     const filmStdSave = pdfFilmStandard.trim() || preset.defaultFilmStandard;
 
     if (mode === "single") {
-      const val = parseQuotePriceNumber(priceSingle);
+      const val = parseQuotePriceNumber(effectivePriceSingle);
       if (val && val > 0) {
         optionsToSave.push({
           tier: "recommended",
@@ -346,8 +353,8 @@ export function LeadQuickQuoteModal({
         });
       }
     } else {
-      const essVal = parseQuotePriceNumber(priceEssencial);
-      const upVal = parseQuotePriceNumber(priceUpper);
+      const essVal = parseQuotePriceNumber(effectivePriceEssencial);
+      const upVal = parseQuotePriceNumber(effectivePriceUpper);
       const partsPrefix = customParts.trim() ? `${customParts.trim()} · ` : "";
       if (essVal && essVal > 0) {
         optionsToSave.push({
@@ -374,6 +381,13 @@ export function LeadQuickQuoteModal({
       return;
     }
 
+    const partnerInternalNote = includePartner20
+      ? `Parceiro (+${QUOTE_PARTNER_COMMISSION_PERCENT}% incluído no orçamento)`
+      : null;
+    const internalNotesText = [partnerInternalNote, buildNotesList().join(" ")]
+      .filter(Boolean)
+      .join(" · ");
+
     setSavingQuote(true);
     try {
       if (lead) {
@@ -390,7 +404,7 @@ export function LeadQuickQuoteModal({
           targetColor,
           serviceHeading: headingToSave,
           isLargeJob: preset.isLargeJob,
-          notes: buildNotesList().join(" "),
+          notes: internalNotesText,
           options: optionsToSave,
         });
 
@@ -413,7 +427,7 @@ export function LeadQuickQuoteModal({
           targetColor,
           serviceHeading: headingToSave,
           isLargeJob: preset.isLargeJob,
-          notes: buildNotesList().join(" "),
+          notes: internalNotesText,
           options: optionsToSave,
         });
 
@@ -764,8 +778,11 @@ export function LeadQuickQuoteModal({
           {mode === "single" ? (
             <div className="space-y-1">
               <label htmlFor="qq-price-single" className="text-xs text-[#a9adae]">
-                Valor (€ + IVA) — pré-visualização:{" "}
-                <strong className="text-[#f7d46d]">{formatQuotePricePt(priceSingle)} + IVA</strong>
+                Valor base (€ + IVA) —{" "}
+                {includePartner20 ? "no PDF (+20% parceiro):" : "pré-visualização:"}{" "}
+                <strong className="text-[#f7d46d]">
+                  {formatQuotePricePt(effectivePriceSingle)} + IVA
+                </strong>
               </label>
               <input
                 id="qq-price-single"
@@ -779,9 +796,9 @@ export function LeadQuickQuoteModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="qq-price-essencial" className="text-xs text-[#a9adae]">
-                  Opção Essencial:{" "}
+                  Opção Essencial{includePartner20 ? " (c/ +20%)" : ""}:{" "}
                   <strong className="text-[#f7d46d]">
-                    {formatQuotePricePt(priceEssencial)} + IVA
+                    {formatQuotePricePt(effectivePriceEssencial)} + IVA
                   </strong>
                 </label>
                 <input
@@ -794,9 +811,9 @@ export function LeadQuickQuoteModal({
               </div>
               <div className="space-y-1">
                 <label htmlFor="qq-price-upper" className="text-xs text-[#a9adae]">
-                  Opção {upperLabel}:{" "}
+                  Opção {upperLabel}{includePartner20 ? " (c/ +20%)" : ""}:{" "}
                   <strong className="text-[#f7d46d]">
-                    {formatQuotePricePt(priceUpper)} + IVA
+                    {formatQuotePricePt(effectivePriceUpper)} + IVA
                   </strong>
                 </label>
                 <input
@@ -810,8 +827,22 @@ export function LeadQuickQuoteModal({
             </div>
           )}
 
-          {/* Regra 20% + Notas */}
+          {/* Regra 20% + Parceiro + Notas */}
           <div className="pt-2 border-t border-white/[0.06] space-y-2 text-xs text-[#c7cbcc]">
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includePartner20}
+                onChange={(e) => setIncludePartner20(e.target.checked)}
+                className="mt-0.5 accent-[#d3a548]"
+              />
+              <span>
+                Adicionar <strong>+{QUOTE_PARTNER_COMMISSION_PERCENT}% para o parceiro</strong>{" "}
+                <span className="text-[#8a9092]">
+                  (soma 20% ao valor final do PDF e em Orçamentos; não aparece discriminado ao cliente)
+                </span>
+              </span>
+            </label>
             <label className="flex items-start gap-2 cursor-pointer">
               <input
                 type="checkbox"

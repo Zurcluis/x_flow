@@ -358,6 +358,20 @@ export function parseQuotePriceNumber(rawValue: string): number | null {
   return Math.round(parsed * 100) / 100;
 }
 
+export const QUOTE_PARTNER_COMMISSION_PERCENT = 20;
+
+export function applyPartnerCommissionMarkup(
+  rawValue: string,
+  enabled: boolean,
+  percent: number = QUOTE_PARTNER_COMMISSION_PERCENT
+): string {
+  if (!enabled) return rawValue;
+  const parsed = parseQuotePriceNumber(rawValue);
+  if (parsed === null) return rawValue;
+  const adjusted = Math.round(parsed * (1 + percent / 100) * 100) / 100;
+  return String(adjusted);
+}
+
 export function formatQuotePricePt(rawValue: string): string {
   const parsed = parseQuotePriceNumber(rawValue);
   if (parsed === null) {
