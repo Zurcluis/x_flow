@@ -44,6 +44,7 @@ const UUID_RE =
 const VALID_STATUSES = new Set<LeadStatus>([
   "new",
   "contacted",
+  "contacted_phone",
   "qualified",
   "quoted",
   "won",
@@ -225,7 +226,12 @@ export function computeLeadsSummary(leads: LeadItem[], now = new Date()): LeadSu
     ) {
       urgentThisMonthCount += 1;
     }
-    if (lead.status === "contacted" || lead.status === "qualified" || lead.status === "quoted") {
+    if (
+      lead.status === "contacted" ||
+      lead.status === "contacted_phone" ||
+      lead.status === "qualified" ||
+      lead.status === "quoted"
+    ) {
       activePipelineCount += 1;
     }
     if (lead.status === "won") {
@@ -947,7 +953,7 @@ export async function convertLeadToCustomerAndVehicle(
            converted_vehicle_id = $2,
            vehicle_make = COALESCE(vehicle_make, $3),
            vehicle_model = COALESCE(vehicle_model, $4),
-           status = CASE WHEN status IN ('new', 'contacted') THEN 'qualified' ELSE status END,
+           status = CASE WHEN status IN ('new', 'contacted', 'contacted_phone') THEN 'qualified' ELSE status END,
            first_response_at = COALESCE(first_response_at, NOW()),
            updated_at = NOW()
        WHERE organization_id = $5 AND id = $6
@@ -960,7 +966,7 @@ export async function convertLeadToCustomerAndVehicle(
         `UPDATE website_leads
          SET converted_customer_id = $1,
              converted_vehicle_id = $2,
-             status = CASE WHEN status IN ('new', 'contacted') THEN 'qualified' ELSE status END,
+             status = CASE WHEN status IN ('new', 'contacted', 'contacted_phone') THEN 'qualified' ELSE status END,
              first_response_at = COALESCE(first_response_at, NOW()),
              updated_at = NOW()
          WHERE organization_id = $3 AND id = $4`,

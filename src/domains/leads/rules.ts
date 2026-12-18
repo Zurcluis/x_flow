@@ -376,7 +376,7 @@ export function resolveDefaultWhatsAppTemplate(
   status?: string | null
 ): WhatsAppLeadTemplateType {
   if (status === "quoted") return "followup_quote";
-  if (status === "contacted") return "followup_photos";
+  if (status === "contacted" || status === "contacted_phone") return "followup_photos";
   return "initial";
 }
 

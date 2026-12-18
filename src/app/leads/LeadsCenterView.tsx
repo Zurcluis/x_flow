@@ -115,6 +115,7 @@ const BODY_TYPE_OPTIONS: ReadonlyArray<{ value: BodyType; label: string }> = [
 const STATUS_TRANSITIONS: ReadonlyArray<LeadStatus> = [
   "new",
   "contacted",
+  "contacted_phone",
   "qualified",
   "quoted",
   "won",
@@ -131,6 +132,7 @@ function statusBadgeVariant(status: LeadStatus): BadgeProps["variant"] {
     case "new":
       return "gold";
     case "contacted":
+    case "contacted_phone":
       return "in_progress";
     case "qualified":
       return "waiting_parts";
@@ -211,7 +213,12 @@ function computeSummaryFromList(leads: LeadItem[]): LeadSummaryMetrics {
     ) {
       urgentThisMonthCount += 1;
     }
-    if (lead.status === "contacted" || lead.status === "qualified" || lead.status === "quoted") {
+    if (
+      lead.status === "contacted" ||
+      lead.status === "contacted_phone" ||
+      lead.status === "qualified" ||
+      lead.status === "quoted"
+    ) {
       activePipelineCount += 1;
     }
     if (lead.status === "won") wonCount += 1;
@@ -374,6 +381,7 @@ export function LeadsCenterView({
       active: 0,
       new: 0,
       contacted: 0,
+      contacted_phone: 0,
       qualified: 0,
       quoted: 0,
       won: 0,
@@ -898,6 +906,7 @@ export function LeadsCenterView({
               { id: "active", label: "Ativas" },
               { id: "new", label: "Novas" },
               { id: "contacted", label: "Contactadas" },
+              { id: "contacted_phone", label: "Contactada por telefone" },
               { id: "qualified", label: "Qualificadas" },
               { id: "quoted", label: "Orçamentadas" },
               { id: "won", label: "Adjudicadas" },
@@ -1090,7 +1099,7 @@ export function LeadsCenterView({
 
         {/* Painel de Detalhe */}
         {selectedLead ? (
-          <div className="flex flex-col gap-5 rounded-lg border border-white/[0.08] bg-[#101314] p-5">
+          <div className="flex flex-col gap-5 rounded-lg border border-white/[0.08] bg-[#101314] p-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
             {/* Cabeçalho da Lead */}
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-white/[0.06]">
               <div className="space-y-1.5">

@@ -9,6 +9,7 @@ export type LeadSourceChannel =
 export type LeadStatus =
   | "new"
   | "contacted"
+  | "contacted_phone"
   | "qualified"
   | "quoted"
   | "won"
@@ -176,6 +177,7 @@ export interface LeadSummaryMetrics {
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   new: "Nova",
   contacted: "Contactada",
+  contacted_phone: "Contactada por telefone",
   qualified: "Qualificada",
   quoted: "Orçamentada",
   won: "Adjudicada",

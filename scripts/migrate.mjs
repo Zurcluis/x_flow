@@ -663,6 +663,93 @@ if (!(await hasTable("lead_whatsapp_messages"))) {
   console.log("20260828000053 já aplicada.");
 }
 
+// 000054 — Estado 'contacted_phone' em leads e website_leads
+const hasPhoneStatusCheck = await client.query(
+  `SELECT 1 FROM pg_constraint WHERE conname = 'leads_status_check' AND pg_get_constraintdef(oid) LIKE '%contacted_phone%' LIMIT 1`
+);
+if (hasPhoneStatusCheck.rows.length === 0) {
+  const migration54 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000054_lead_status_contacted_phone.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration54);
+  console.log("OK: 20260828000054");
+} else {
+  console.log("20260828000054 já aplicada.");
+}
+
+// 000054 — Finanças: edição completa de movimentos e conciliação de conta
+const guardFnSrc = await client.query(
+  `SELECT p.prosrc FROM pg_proc p
+   JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.proname = 'guard_transactions_mutation'
+   LIMIT 1`
+);
+if (!guardFnSrc.rows[0]?.prosrc?.includes("'recurring'")) {
+  const migration54 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000054_finance_transaction_full_edit.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration54);
+  console.log("OK: 20260828000054");
+} else {
+  console.log("20260828000054 já aplicada.");
+}
+
+// 000055 — Finanças: categorias Vídeos, Fotos e Marketing e Publicidade
+const mediaCatCheck = await client.query(
+  `SELECT count(*)::int AS missing
+   FROM organizations o
+   CROSS JOIN (VALUES ('Vídeos'), ('Fotos'), ('Marketing e Publicidade')) AS v(name)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM transaction_categories c
+     WHERE c.organization_id = o.id AND c.name = v.name
+   )`
+);
+if ((mediaCatCheck.rows[0]?.missing ?? 0) > 0) {
+  const migration55 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000055_finance_marketing_media_categories.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration55);
+  console.log("OK: 20260828000055");
+} else {
+  console.log("20260828000055 já aplicada.");
+}
+
+// 000056 — Finanças: categorias Vinil e PPF
+const vinylPpfCheck = await client.query(
+  `SELECT count(*)::int AS missing
+   FROM organizations o
+   CROSS JOIN (VALUES ('Vinil'), ('PPF')) AS v(name)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM transaction_categories c
+     WHERE c.organization_id = o.id AND c.name = v.name
+   )`
+);
+if ((vinylPpfCheck.rows[0]?.missing ?? 0) > 0) {
+  const migration56 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000056_finance_vinyl_ppf_categories.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration56);
+  console.log("OK: 20260828000056");
+} else {
+  console.log("20260828000056 já aplicada.");
+}
+
+// 000057 — Finanças: dinheiro a receber (expected_receivables)
+if (!(await hasTable("expected_receivables"))) {
+  const migration57 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000057_finance_expected_receivables.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration57);
+  console.log("OK: 20260828000057");
+} else {
+  console.log("20260828000057 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",
