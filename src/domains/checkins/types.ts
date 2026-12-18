@@ -99,6 +99,22 @@ export interface WorkOrder {
   actualHoursSpent: number;
   startedAt: string;
   completedAt?: string;
+  quoteId?: string;
+  primaryTechnicianId?: string;
+  materialCategory?:
+    | "ppf_gloss"
+    | "ppf_matte"
+    | "color_ppf"
+    | "cast_vinyl"
+    | "chrome_delete"
+    | "detailing"
+    | "tint"
+    | "other";
+  supplierName?: string;
+  workDoneSummary?: string;
+  internalNotes?: string;
+  agreedPriceWithVat?: number;
+  estimatedCostManual?: number;
   estimatedTotalWithVat?: number;
   estimatedTaxableBase?: number;
   estimatedMarginAmount?: number;

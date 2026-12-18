@@ -1,4 +1,5 @@
-import { getDb } from "@/lib/db";
+import { getDb, waitForBootstrap } from "@/lib/db";
+import type { PoolClient } from "pg";
 import { generateQcCertificateNumber } from "@/lib/tokens";
 import { WorkOrder } from "@/domains/checkins/types";
 import {
@@ -9,9 +10,17 @@ import {
   QCItem,
   QCItemStatus,
   WorkOrderChecklistItem,
+  WorkOrderComment,
+  WorkOrderLinkedRecords,
+  WorkOrderPanelSummary,
   WorkOrderPhase,
   WorkOrderTimeEntry,
 } from "@/domains/production/types";
+import {
+  buildWorkOrderDeleteBlockMessage,
+  resolveWorkOrderFinancials,
+  VALID_WORK_ORDER_MATERIAL_CATEGORIES,
+} from "@/domains/production/dossier";
 import { initialBMWQCInspection } from "@/lib/demo-data/production-phases-data";
 import {
   addCivilDays,
@@ -166,8 +175,8 @@ export async function listWorkOrders(organizationId: string): Promise<WorkOrder[
             qo.estimated_margin_amount AS quote_estimated_margin,
             CASE WHEN q.deposit_status = 'paid' THEN COALESCE(q.deposit_amount, 0) ELSE 0 END AS quote_deposit_paid
      FROM work_orders w
-     JOIN vehicles v ON v.id = w.vehicle_id
-     JOIN customers c ON c.id = w.customer_id
+     JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
+     JOIN customers c ON c.id = w.customer_id AND c.organization_id = w.organization_id
      LEFT JOIN profiles p ON p.id = w.primary_technician_id
      LEFT JOIN quotes q ON q.id = w.quote_id AND q.organization_id = w.organization_id
      LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
@@ -182,22 +191,35 @@ export async function listWorkOrders(organizationId: string): Promise<WorkOrder[
 }
 
 function mapWorkOrder(r: Row): WorkOrder {
-  const totalWithVat =
-    r.quote_total_with_vat !== null && r.quote_total_with_vat !== undefined
-      ? num(r.quote_total_with_vat)
+  const agreedPrice =
+    r.agreed_price_with_vat !== null && r.agreed_price_with_vat !== undefined
+      ? num(r.agreed_price_with_vat)
       : undefined;
-  const taxableBase =
-    r.quote_taxable_base !== null && r.quote_taxable_base !== undefined
-      ? num(r.quote_taxable_base)
+  const manualCost =
+    r.estimated_cost_manual !== null && r.estimated_cost_manual !== undefined
+      ? num(r.estimated_cost_manual)
       : undefined;
-  const marginAmount =
-    r.quote_estimated_margin !== null && r.quote_estimated_margin !== undefined
-      ? num(r.quote_estimated_margin)
-      : undefined;
-  const depositPaid =
-    r.quote_deposit_paid !== null && r.quote_deposit_paid !== undefined
-      ? num(r.quote_deposit_paid)
-      : undefined;
+
+  const financials = resolveWorkOrderFinancials({
+    agreedPriceWithVat: agreedPrice ?? null,
+    estimatedCostManual: manualCost ?? null,
+    quoteTotalWithVat:
+      r.quote_total_with_vat !== null && r.quote_total_with_vat !== undefined
+        ? num(r.quote_total_with_vat)
+        : null,
+    quoteTaxableBase:
+      r.quote_taxable_base !== null && r.quote_taxable_base !== undefined
+        ? num(r.quote_taxable_base)
+        : null,
+    quoteEstimatedMargin:
+      r.quote_estimated_margin !== null && r.quote_estimated_margin !== undefined
+        ? num(r.quote_estimated_margin)
+        : null,
+    depositPaidAmount:
+      r.quote_deposit_paid !== null && r.quote_deposit_paid !== undefined
+        ? num(r.quote_deposit_paid)
+        : null,
+  });
 
   return {
     id: String(r.id),
@@ -209,6 +231,10 @@ function mapWorkOrder(r: Row): WorkOrder {
     customerId: String(r.customer_id),
     customerName: String(r.customer_name ?? ""),
     checkinId: r.checkin_id ? String(r.checkin_id) : "",
+    quoteId: r.quote_id ? String(r.quote_id) : undefined,
+    primaryTechnicianId: r.primary_technician_id
+      ? String(r.primary_technician_id)
+      : undefined,
     status: r.status as WorkOrder["status"],
     serviceTitle: String(r.service_title),
     primaryTechnicianName: (r.technician_name as string) ?? "Sem técnico",
@@ -217,10 +243,15 @@ function mapWorkOrder(r: Row): WorkOrder {
     actualHoursSpent: num(r.actual_hours_spent),
     startedAt: r.started_at ? iso(r.started_at) : "",
     completedAt: r.completed_at ? iso(r.completed_at) : undefined,
-    estimatedTotalWithVat: totalWithVat,
-    estimatedTaxableBase: taxableBase,
-    estimatedMarginAmount: marginAmount,
-    depositPaidAmount: depositPaid,
+    materialCategory: r.material_category
+      ? (String(r.material_category) as WorkOrder["materialCategory"])
+      : undefined,
+    supplierName: r.supplier_name ? String(r.supplier_name) : undefined,
+    workDoneSummary: r.work_done_summary ? String(r.work_done_summary) : undefined,
+    internalNotes: r.internal_notes ? String(r.internal_notes) : undefined,
+    agreedPriceWithVat: agreedPrice,
+    estimatedCostManual: manualCost,
+    ...financials,
   };
 }
 
@@ -232,27 +263,50 @@ export async function getWorkOrderDetail(
   phases: WorkOrderPhase[];
   timeEntries: WorkOrderTimeEntry[];
   materialUsage: MaterialUsage[];
+  comments: WorkOrderComment[];
+  panelSummary: WorkOrderPanelSummary[];
+  links: WorkOrderLinkedRecords;
 } | null> {
   if (!UUID_PATTERN.test(workOrderId)) return null;
   const db = getDb();
   const { rows } = await db.query<Row>(
     `SELECT w.*, v.plate_display, v.make || ' ' || v.model AS vehicle_model,
-            c.name AS customer_name, p.name AS technician_name
+            v.color AS vehicle_color, v.body_type AS vehicle_body_type,
+            c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+            p.name AS technician_name,
+            q.quote_number AS quote_number, q.status AS quote_status,
+            q.deposit_amount AS quote_deposit_amount, q.deposit_status AS quote_deposit_status,
+            qo.total_with_vat AS quote_total_with_vat,
+            qo.taxable_base AS quote_taxable_base,
+            qo.estimated_margin_amount AS quote_estimated_margin,
+            CASE WHEN q.deposit_status = 'paid' THEN COALESCE(q.deposit_amount, 0) ELSE 0 END AS quote_deposit_paid
      FROM work_orders w
-     JOIN vehicles v ON v.id = w.vehicle_id
-     JOIN customers c ON c.id = w.customer_id
+     JOIN vehicles v ON v.id = w.vehicle_id AND v.organization_id = w.organization_id
+     JOIN customers c ON c.id = w.customer_id AND c.organization_id = w.organization_id
      LEFT JOIN profiles p ON p.id = w.primary_technician_id
+     LEFT JOIN quotes q ON q.id = w.quote_id AND q.organization_id = w.organization_id
+     LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
      WHERE w.organization_id = $1 AND w.id = $2`,
     [organizationId, workOrderId]
   );
   if (rows.length === 0) return null;
-  const workOrder = mapWorkOrder(rows[0]);
+  const woRow = rows[0];
+  const workOrder = mapWorkOrder(woRow);
 
   const [
     { rows: phaseRows },
     { rows: checklistRows },
     { rows: entryRows },
     { rows: usageRows },
+    { rows: commentRows },
+    { rows: panelRows },
+    { rows: panelTimeRows },
+    { rows: appointmentRows },
+    { rows: qcRows },
+    { rows: deliveryRows },
+    { rows: invoiceRows },
+    { rows: warrantyRows },
+    { rows: checkinRows },
   ] = await Promise.all([
     db.query<Row>(
       `SELECT * FROM work_order_phases WHERE work_order_id = $1 ORDER BY order_index`,
@@ -269,12 +323,80 @@ export async function getWorkOrderDetail(
       [workOrderId]
     ),
     db.query<Row>(
-      `SELECT mu.*, m.roll_width_meters, m.cost_per_meter
+      `SELECT mu.*, m.roll_width_meters, m.cost_per_meter, m.supplier_name AS material_supplier
        FROM work_order_material_usages mu
-       LEFT JOIN materials m ON m.id = mu.material_id
+       LEFT JOIN materials m ON m.id = mu.material_id AND m.organization_id = $2
        WHERE mu.work_order_id = $1 ORDER BY mu.created_at DESC`,
+      [workOrderId, organizationId]
+    ),
+    db.query<Row>(
+      `SELECT id, work_order_id, author_profile_id, author_name, body, created_at
+       FROM work_order_comments
+       WHERE organization_id = $1 AND work_order_id = $2
+       ORDER BY created_at DESC`,
+      [organizationId, workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT panel_code, status FROM work_order_panels
+       WHERE organization_id = $1 AND work_order_id = $2`,
+      [organizationId, workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT panel_code, source, started_at, ended_at, minutes, technician_name, created_at
+       FROM work_order_panel_time_entries
+       WHERE organization_id = $1 AND work_order_id = $2
+       ORDER BY created_at DESC`,
+      [organizationId, workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT a.id, a.start_time, a.end_time, a.status, a.estimated_hours, b.name AS bay_name
+       FROM appointments a
+       LEFT JOIN bays b ON b.id = a.bay_id AND b.organization_id = a.organization_id
+       WHERE a.organization_id = $1
+         AND (
+           a.vehicle_id = $2
+           OR ($3::uuid IS NOT NULL AND a.quote_id = $3::uuid)
+         )
+       ORDER BY a.start_time DESC
+       LIMIT 8`,
+      [organizationId, workOrder.vehicleId, workOrder.quoteId ?? null]
+    ),
+    db.query<Row>(
+      `SELECT id, status, certificate_number, approved_at
+       FROM qc_inspections
+       WHERE work_order_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [workOrderId]
     ),
+    db.query<Row>(
+      `SELECT id, delivered_at, receiver_name
+       FROM deliveries
+       WHERE organization_id = $1 AND work_order_id = $2
+       ORDER BY delivered_at DESC`,
+      [organizationId, workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT id, invoice_number, payment_status, total_amount, issued_at
+       FROM invoices
+       WHERE organization_id = $1 AND work_order_id = $2
+       ORDER BY issued_at DESC`,
+      [organizationId, workOrderId]
+    ),
+    db.query<Row>(
+      `SELECT id, certificate_number, material_name, warranty_years, status
+       FROM warranties
+       WHERE organization_id = $1 AND work_order_id = $2
+       ORDER BY starts_at DESC`,
+      [organizationId, workOrderId]
+    ),
+    workOrder.checkinId
+      ? db.query<Row>(
+          `SELECT id, status, created_at FROM checkins
+           WHERE organization_id = $1 AND id = $2 LIMIT 1`,
+          [organizationId, workOrder.checkinId]
+        )
+      : Promise.resolve({ rows: [] as Row[] }),
   ]);
 
   const phases: WorkOrderPhase[] = phaseRows.map((r) => {
@@ -320,6 +442,7 @@ export async function getWorkOrderDetail(
     materialId: r.material_id ? String(r.material_id) : "",
     materialName: String(r.material_name),
     batchNumber: String(r.batch_number),
+    supplierName: r.material_supplier ? String(r.material_supplier) : undefined,
     estimatedMeters: num(r.estimated_meters),
     actualMeters: num(r.actual_meters),
     scrapPercentage: num(r.scrap_percentage),
@@ -327,7 +450,140 @@ export async function getWorkOrderDetail(
     costPerMeter: num(r.cost_per_meter),
   }));
 
-  return { workOrder, phases, timeEntries, materialUsage };
+  const comments: WorkOrderComment[] = commentRows.map((r) => ({
+    id: String(r.id),
+    workOrderId: String(r.work_order_id),
+    authorProfileId: r.author_profile_id ? String(r.author_profile_id) : undefined,
+    authorName: String(r.author_name),
+    body: String(r.body),
+    createdAt: iso(r.created_at),
+  }));
+
+  const panelMap = new Map<string, WorkOrderPanelSummary>();
+  for (const r of panelRows) {
+    const code = String(r.panel_code);
+    panelMap.set(code, {
+      panelCode: code,
+      status: r.status === "completed" ? "completed" : "in_progress",
+      totalMinutes: 0,
+      hasRunningTimer: false,
+    });
+  }
+  for (const r of panelTimeRows) {
+    const code = String(r.panel_code);
+    let summary = panelMap.get(code);
+    if (!summary) {
+      summary = {
+        panelCode: code,
+        status: "in_progress",
+        totalMinutes: 0,
+        hasRunningTimer: false,
+      };
+      panelMap.set(code, summary);
+    }
+    if (r.source === "timer" && !r.ended_at) {
+      summary.hasRunningTimer = true;
+    }
+    summary.totalMinutes += num(r.minutes);
+    if (!summary.lastTechnicianName && r.technician_name) {
+      summary.lastTechnicianName = String(r.technician_name);
+    }
+  }
+  const panelSummary = Array.from(panelMap.values()).map((p) => ({
+    ...p,
+    totalMinutes: Math.round(p.totalMinutes * 10) / 10,
+  }));
+
+  const links: WorkOrderLinkedRecords = {
+    customer: {
+      id: workOrder.customerId,
+      name: workOrder.customerName,
+      phone: woRow.customer_phone ? String(woRow.customer_phone) : undefined,
+      email: woRow.customer_email ? String(woRow.customer_email) : undefined,
+    },
+    vehicle: {
+      id: workOrder.vehicleId,
+      plate: workOrder.vehiclePlate,
+      makeModel: workOrder.vehicleModel,
+      color: woRow.vehicle_color ? String(woRow.vehicle_color) : undefined,
+      bodyType: woRow.vehicle_body_type ? String(woRow.vehicle_body_type) : undefined,
+    },
+    quote: workOrder.quoteId
+      ? {
+          id: workOrder.quoteId,
+          quoteNumber: String(woRow.quote_number ?? "Orçamento"),
+          status: String(woRow.quote_status ?? ""),
+          totalWithVat:
+            woRow.quote_total_with_vat !== null && woRow.quote_total_with_vat !== undefined
+              ? num(woRow.quote_total_with_vat)
+              : undefined,
+          depositAmount:
+            woRow.quote_deposit_amount !== null && woRow.quote_deposit_amount !== undefined
+              ? num(woRow.quote_deposit_amount)
+              : undefined,
+          depositStatus: woRow.quote_deposit_status
+            ? String(woRow.quote_deposit_status)
+            : undefined,
+        }
+      : undefined,
+    checkin: checkinRows[0]
+      ? {
+          id: String(checkinRows[0].id),
+          status: String(checkinRows[0].status),
+          createdAt: iso(checkinRows[0].created_at),
+        }
+      : undefined,
+    appointments: appointmentRows.map((a) => ({
+      id: String(a.id),
+      startTime: iso(a.start_time),
+      endTime: iso(a.end_time),
+      status: String(a.status),
+      bayName: String(a.bay_name ?? "Baia"),
+      estimatedHours: num(a.estimated_hours),
+    })),
+    qcInspection: qcRows[0]
+      ? {
+          id: String(qcRows[0].id),
+          status: String(qcRows[0].status),
+          certificateNumber: qcRows[0].certificate_number
+            ? String(qcRows[0].certificate_number)
+            : undefined,
+          approvedAt: qcRows[0].approved_at ? iso(qcRows[0].approved_at) : undefined,
+        }
+      : undefined,
+    deliveries: deliveryRows.map((d) => ({
+      id: String(d.id),
+      deliveredAt: iso(d.delivered_at),
+      receiverName: String(d.receiver_name),
+    })),
+    invoices: invoiceRows.map((inv) => ({
+      id: String(inv.id),
+      invoiceNumber: String(inv.invoice_number),
+      paymentStatus: String(inv.payment_status),
+      totalAmount:
+        inv.total_amount !== null && inv.total_amount !== undefined
+          ? num(inv.total_amount)
+          : undefined,
+      issuedAt: iso(inv.issued_at),
+    })),
+    warranties: warrantyRows.map((w) => ({
+      id: String(w.id),
+      certificateNumber: String(w.certificate_number),
+      materialName: String(w.material_name),
+      warrantyYears: num(w.warranty_years),
+      status: String(w.status),
+    })),
+  };
+
+  return {
+    workOrder,
+    phases,
+    timeEntries,
+    materialUsage,
+    comments,
+    panelSummary,
+    links,
+  };
 }
 
 async function recalcProgress(
@@ -991,6 +1247,374 @@ export async function saveQcInspection(
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
+  } finally {
+    client.release();
+  }
+}
+
+export interface UpdateWorkOrderInput {
+  serviceTitle?: string;
+  status?: WorkOrder["status"];
+  primaryTechnicianId?: string | null;
+  estimatedHours?: number;
+  materialCategory?: WorkOrder["materialCategory"] | null;
+  supplierName?: string | null;
+  workDoneSummary?: string | null;
+  internalNotes?: string | null;
+  agreedPriceWithVat?: number | null;
+  estimatedCostManual?: number | null;
+}
+
+export async function updateWorkOrder(
+  organizationId: string,
+  workOrderId: string,
+  input: UpdateWorkOrderInput,
+  options: { allowFinancials: boolean }
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(workOrderId, "Ordem de trabalho");
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Dados inválidos." };
+  }
+
+  const db = getDb();
+  const client = (await db.connect()) as PoolClient;
+  try {
+    await waitForBootstrap(client);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
+      organizationId,
+    ]);
+
+    const { rows: existingRows } = await client.query<Row>(
+      `SELECT id, status FROM work_orders WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      [workOrderId, organizationId]
+    );
+    if (existingRows.length === 0) {
+      throw new Error("Ordem de trabalho não encontrada.");
+    }
+
+    const setClauses: string[] = [];
+    const values: unknown[] = [workOrderId, organizationId];
+    const pushParam = (sqlCol: string, value: unknown) => {
+      values.push(value);
+      setClauses.push(`${sqlCol} = $${values.length}`);
+    };
+
+    if (input.serviceTitle !== undefined) {
+      const cleanTitle = input.serviceTitle.trim().slice(0, 255);
+      if (!cleanTitle) throw new Error("O título do serviço é obrigatório.");
+      pushParam("service_title", cleanTitle);
+    }
+
+    if (input.status !== undefined) {
+      if (!VALID_STATUSES.includes(input.status)) {
+        throw new Error("Estado inválido.");
+      }
+      if (input.status === "completed") {
+        const { rows: phaseCounts } = await client.query<Row>(
+          `SELECT count(*)::text AS total,
+                  count(*) FILTER (WHERE ph.status = 'completed')::text AS done
+           FROM work_order_phases ph
+           JOIN work_orders w ON w.id = ph.work_order_id
+           WHERE ph.work_order_id = $1 AND w.organization_id = $2`,
+          [workOrderId, organizationId]
+        );
+        const total = Number(phaseCounts[0]?.total ?? 0);
+        const done = Number(phaseCounts[0]?.done ?? 0);
+        if (total === 0 || done < total) {
+          throw new Error("Conclui todas as fases antes de fechar a ordem de trabalho.");
+        }
+      }
+      pushParam("status", input.status);
+      if (input.status === "completed") {
+        setClauses.push("completed_at = COALESCE(completed_at, NOW())");
+      } else {
+        setClauses.push("completed_at = NULL");
+      }
+    }
+
+    if (input.primaryTechnicianId !== undefined) {
+      if (input.primaryTechnicianId === null || input.primaryTechnicianId === "") {
+        pushParam("primary_technician_id", null);
+      } else {
+        assertUuid(input.primaryTechnicianId, "Técnico");
+        const { rows: techRows } = await client.query<Row>(
+          `SELECT profile_id FROM organization_memberships
+           WHERE organization_id = $1 AND profile_id = $2 AND status = 'active' LIMIT 1`,
+          [organizationId, input.primaryTechnicianId]
+        );
+        if (techRows.length === 0) {
+          throw new Error("Técnico não encontrado nesta organização.");
+        }
+        pushParam("primary_technician_id", input.primaryTechnicianId);
+      }
+    }
+
+    if (input.estimatedHours !== undefined) {
+      const hours = Number(input.estimatedHours);
+      if (!Number.isFinite(hours) || hours < 0 || hours > 999) {
+        throw new Error("As horas previstas têm de estar entre 0 e 999.");
+      }
+      pushParam("estimated_hours", Math.round(hours * 100) / 100);
+    }
+
+    if (input.materialCategory !== undefined) {
+      if (input.materialCategory === null || String(input.materialCategory) === "") {
+        pushParam("material_category", null);
+      } else if (VALID_WORK_ORDER_MATERIAL_CATEGORIES.includes(input.materialCategory)) {
+        pushParam("material_category", input.materialCategory);
+      } else {
+        throw new Error("Tipo de material inválido.");
+      }
+    }
+
+    if (input.supplierName !== undefined) {
+      const cleanSupplier = input.supplierName?.trim().slice(0, 120) || null;
+      pushParam("supplier_name", cleanSupplier);
+    }
+
+    if (input.workDoneSummary !== undefined) {
+      const cleanSummary = input.workDoneSummary?.trim().slice(0, 4000) || null;
+      pushParam("work_done_summary", cleanSummary);
+    }
+
+    if (input.internalNotes !== undefined) {
+      const cleanNotes = input.internalNotes?.trim().slice(0, 4000) || null;
+      pushParam("internal_notes", cleanNotes);
+    }
+
+    if (options.allowFinancials) {
+      if (input.agreedPriceWithVat !== undefined) {
+        if (input.agreedPriceWithVat === null) {
+          pushParam("agreed_price_with_vat", null);
+        } else {
+          const val = Number(input.agreedPriceWithVat);
+          if (!Number.isFinite(val) || val < 0 || val > 999999) {
+            throw new Error("Valor acordado inválido.");
+          }
+          pushParam("agreed_price_with_vat", Math.round(val * 100) / 100);
+        }
+      }
+      if (input.estimatedCostManual !== undefined) {
+        if (input.estimatedCostManual === null) {
+          pushParam("estimated_cost_manual", null);
+        } else {
+          const val = Number(input.estimatedCostManual);
+          if (!Number.isFinite(val) || val < 0 || val > 999999) {
+            throw new Error("Custo estimado inválido.");
+          }
+          pushParam("estimated_cost_manual", Math.round(val * 100) / 100);
+        }
+      }
+    }
+
+    if (setClauses.length === 0) {
+      await client.query("COMMIT");
+      return { ok: true };
+    }
+
+    setClauses.push("updated_at = NOW()");
+    await client.query(
+      `UPDATE work_orders SET ${setClauses.join(", ")} WHERE id = $1 AND organization_id = $2`,
+      values
+    );
+
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao atualizar a ordem de trabalho.",
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteWorkOrder(
+  organizationId: string,
+  workOrderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(workOrderId, "Ordem de trabalho");
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Dados inválidos." };
+  }
+
+  const db = getDb();
+  const client = (await db.connect()) as PoolClient;
+  try {
+    await waitForBootstrap(client);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
+      organizationId,
+    ]);
+
+    const { rows: existing } = await client.query<Row>(
+      `SELECT id FROM work_orders WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      [workOrderId, organizationId]
+    );
+    if (existing.length === 0) {
+      throw new Error("Ordem de trabalho não encontrada.");
+    }
+
+    const { rows: depRows } = await client.query<Row>(
+      `SELECT
+         (SELECT count(*)::int FROM invoices WHERE organization_id = $2 AND work_order_id = $1) AS invoices,
+         (SELECT count(*)::int FROM deliveries WHERE organization_id = $2 AND work_order_id = $1) AS deliveries,
+         (SELECT count(*)::int FROM warranties WHERE organization_id = $2 AND work_order_id = $1) AS warranties`,
+      [workOrderId, organizationId]
+    );
+
+    const blockMessage = buildWorkOrderDeleteBlockMessage({
+      invoices: Number(depRows[0]?.invoices ?? 0),
+      deliveries: Number(depRows[0]?.deliveries ?? 0),
+      warranties: Number(depRows[0]?.warranties ?? 0),
+    });
+    if (blockMessage) {
+      throw new Error(blockMessage);
+    }
+
+    await client.query(
+      `DELETE FROM work_orders WHERE id = $1 AND organization_id = $2`,
+      [workOrderId, organizationId]
+    );
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao eliminar a ordem de trabalho.",
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function addWorkOrderComment(
+  organizationId: string,
+  workOrderId: string,
+  author: { profileId?: string; name: string },
+  body: string
+): Promise<{ ok: true; comment: WorkOrderComment } | { ok: false; error: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(workOrderId, "Ordem de trabalho");
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Dados inválidos." };
+  }
+
+  const cleanBody = body.trim().slice(0, 2000);
+  if (!cleanBody) {
+    return { ok: false, error: "Escreve um comentário antes de enviar." };
+  }
+  const authorName = (author.name.trim() || "Equipa").slice(0, 100);
+  const authorProfileId =
+    author.profileId && UUID_PATTERN.test(author.profileId) ? author.profileId : null;
+
+  const db = getDb();
+  const client = (await db.connect()) as PoolClient;
+  try {
+    await waitForBootstrap(client);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
+      organizationId,
+    ]);
+
+    const { rows: woRows } = await client.query<Row>(
+      `SELECT id FROM work_orders WHERE id = $1 AND organization_id = $2`,
+      [workOrderId, organizationId]
+    );
+    if (woRows.length === 0) {
+      throw new Error("Ordem de trabalho não encontrada.");
+    }
+
+    const { rows } = await client.query<Row>(
+      `INSERT INTO work_order_comments
+         (organization_id, work_order_id, author_profile_id, author_name, body)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, work_order_id, author_profile_id, author_name, body, created_at`,
+      [organizationId, workOrderId, authorProfileId, authorName, cleanBody]
+    );
+
+    await client.query("COMMIT");
+    const r = rows[0];
+    return {
+      ok: true,
+      comment: {
+        id: String(r.id),
+        workOrderId: String(r.work_order_id),
+        authorProfileId: r.author_profile_id ? String(r.author_profile_id) : undefined,
+        authorName: String(r.author_name),
+        body: String(r.body),
+        createdAt: iso(r.created_at),
+      },
+    };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao adicionar comentário.",
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteWorkOrderComment(
+  organizationId: string,
+  workOrderId: string,
+  commentId: string,
+  actor: { profileId?: string; canManage: boolean }
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    assertUuid(organizationId, "Organização");
+    assertUuid(workOrderId, "Ordem de trabalho");
+    assertUuid(commentId, "Comentário");
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Dados inválidos." };
+  }
+
+  const db = getDb();
+  const client = (await db.connect()) as PoolClient;
+  try {
+    await waitForBootstrap(client);
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.current_organization_id', $1, true)", [
+      organizationId,
+    ]);
+
+    const { rows } = await client.query<Row>(
+      `SELECT id, author_profile_id FROM work_order_comments
+       WHERE id = $1 AND work_order_id = $2 AND organization_id = $3`,
+      [commentId, workOrderId, organizationId]
+    );
+    if (rows.length === 0) {
+      throw new Error("Comentário não encontrado.");
+    }
+    const ownerId = rows[0].author_profile_id ? String(rows[0].author_profile_id) : null;
+    if (!actor.canManage && (!actor.profileId || ownerId !== actor.profileId)) {
+      throw new Error("Sem permissão para eliminar este comentário.");
+    }
+
+    await client.query(
+      `DELETE FROM work_order_comments
+       WHERE id = $1 AND work_order_id = $2 AND organization_id = $3`,
+      [commentId, workOrderId, organizationId]
+    );
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Erro ao eliminar comentário.",
+    };
   } finally {
     client.release();
   }

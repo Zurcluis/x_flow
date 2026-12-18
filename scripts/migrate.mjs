@@ -750,6 +750,21 @@ if (!(await hasTable("expected_receivables"))) {
   console.log("20260828000057 já aplicada.");
 }
 
+// 000058 — Ficha da Obra (material, fornecedor, notas, valores e comentários)
+if (
+  !(await hasColumn("work_orders", "work_done_summary")) ||
+  !(await hasTable("work_order_comments"))
+) {
+  const migration58 = fs.readFileSync(
+    new URL("../supabase/migrations/20260828000058_work_order_dossier.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(migration58);
+  console.log("OK: 20260828000058");
+} else {
+  console.log("20260828000058 já aplicada.");
+}
+
 // Backfill de passwords demo (idempotente): só preenche password_hash IS NULL
 const teamEmails = [
   "luis@xmotion.pt",

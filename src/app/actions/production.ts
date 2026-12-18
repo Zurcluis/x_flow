@@ -1,17 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { PhaseKey, QCInspection } from "@/domains/production/types";
+import { PhaseKey, QCInspection, WorkOrderComment } from "@/domains/production/types";
 import { WorkOrder } from "@/domains/checkins/types";
 import { requireAuth, type AuthContext } from "@/server/auth";
-import { hasRole, SCHEDULING_ROLES } from "@/lib/roles";
+import { canSeeFinancials, hasRole, MANAGEMENT_ROLES, SCHEDULING_ROLES } from "@/lib/roles";
 import {
   addTimeEntry,
+  addWorkOrderComment,
   completePhase,
+  deleteWorkOrder,
+  deleteWorkOrderComment,
   saveQcInspection,
   startPhase,
   toggleChecklistItem,
+  updateWorkOrder,
   updateWorkOrderStatus,
+  type UpdateWorkOrderInput,
 } from "@/server/production";
 
 function assertSchedulingAccess(auth: AuthContext): void {
@@ -164,4 +169,93 @@ export async function saveQcInspectionAction(
           : "Erro ao gravar a inspeção de Controlo de Qualidade.",
     };
   }
+}
+
+export async function updateWorkOrderAction(
+  workOrderId: string,
+  input: UpdateWorkOrderInput
+) {
+  const auth = await requireAuth();
+  try {
+    assertSchedulingAccess(auth);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
+  }
+  const result = await updateWorkOrder(auth.organizationId, workOrderId, input, {
+    allowFinancials: canSeeFinancials(auth.role),
+  });
+  if (result.ok) {
+    revalidatePath("/production");
+    revalidatePath(`/production/${workOrderId}`);
+    revalidatePath("/time-book");
+  }
+  return result;
+}
+
+export async function deleteWorkOrderAction(workOrderId: string) {
+  const auth = await requireAuth();
+  if (!hasRole(auth.role, MANAGEMENT_ROLES)) {
+    return {
+      ok: false,
+      error: "Apenas a gestão pode eliminar ordens de trabalho.",
+    };
+  }
+  const result = await deleteWorkOrder(auth.organizationId, workOrderId);
+  if (result.ok) {
+    revalidatePath("/production");
+    revalidatePath(`/production/${workOrderId}`);
+    revalidatePath("/time-book");
+    revalidatePath("/vehicles");
+  }
+  return result;
+}
+
+export async function addWorkOrderCommentAction(
+  workOrderId: string,
+  body: string
+): Promise<{ ok: true; comment: WorkOrderComment } | { ok: false; error: string }> {
+  const auth = await requireAuth();
+  try {
+    assertSchedulingAccess(auth);
+  } catch (e) {
+    return {
+      ok: false as const,
+      error: e instanceof Error ? e.message : "Sem permissão.",
+    };
+  }
+  const result = await addWorkOrderComment(
+    auth.organizationId,
+    workOrderId,
+    { profileId: auth.profileId, name: auth.name },
+    body
+  );
+  if (result.ok) {
+    revalidatePath(`/production/${workOrderId}`);
+  }
+  return result;
+}
+
+export async function deleteWorkOrderCommentAction(
+  workOrderId: string,
+  commentId: string
+) {
+  const auth = await requireAuth();
+  try {
+    assertSchedulingAccess(auth);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
+  }
+  const result = await deleteWorkOrderComment(
+    auth.organizationId,
+    workOrderId,
+    commentId,
+    {
+      profileId: auth.profileId,
+      canManage: hasRole(auth.role, MANAGEMENT_ROLES),
+    }
+  );
+  if (result.ok) {
+    revalidatePath(`/production/${workOrderId}`);
+  }
+  return result;
 }

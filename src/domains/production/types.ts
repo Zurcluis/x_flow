@@ -50,11 +50,91 @@ export interface MaterialUsage {
   materialId: string;
   materialName: string;
   batchNumber: string;
+  supplierName?: string;
   estimatedMeters: number;
   actualMeters: number;
   scrapPercentage: number;
   rollWidthMeters: number;
   costPerMeter: number;
+}
+
+export interface WorkOrderComment {
+  id: string;
+  workOrderId: string;
+  authorProfileId?: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface WorkOrderPanelSummary {
+  panelCode: string;
+  status: "in_progress" | "completed";
+  totalMinutes: number;
+  hasRunningTimer: boolean;
+  lastTechnicianName?: string;
+}
+
+export interface WorkOrderLinkedRecords {
+  customer?: {
+    id: string;
+    name: string;
+    phone?: string;
+    email?: string;
+  };
+  vehicle?: {
+    id: string;
+    plate: string;
+    makeModel: string;
+    color?: string;
+    bodyType?: string;
+  };
+  quote?: {
+    id: string;
+    quoteNumber: string;
+    status: string;
+    totalWithVat?: number;
+    depositAmount?: number;
+    depositStatus?: string;
+  };
+  checkin?: {
+    id: string;
+    status: string;
+    createdAt: string;
+  };
+  appointments: Array<{
+    id: string;
+    startTime: string;
+    endTime: string;
+    status: string;
+    bayName: string;
+    estimatedHours: number;
+  }>;
+  qcInspection?: {
+    id: string;
+    status: string;
+    certificateNumber?: string;
+    approvedAt?: string;
+  };
+  deliveries: Array<{
+    id: string;
+    deliveredAt: string;
+    receiverName: string;
+  }>;
+  invoices: Array<{
+    id: string;
+    invoiceNumber: string;
+    paymentStatus: string;
+    totalAmount?: number;
+    issuedAt: string;
+  }>;
+  warranties: Array<{
+    id: string;
+    certificateNumber: string;
+    materialName: string;
+    warrantyYears: number;
+    status: string;
+  }>;
 }
 
 export type QCCategory = "finish" | "edges" | "alignment" | "cleanliness" | "safety";

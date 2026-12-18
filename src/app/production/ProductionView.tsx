@@ -18,13 +18,25 @@ import {
   ChevronDown,
   ChevronUp,
   TrendingUp,
+  Pencil,
+  Trash2,
 } from "lucide-react";
-import { updateWorkOrderStatusAction } from "@/app/actions/production";
+import {
+  deleteWorkOrderAction,
+  updateWorkOrderAction,
+  updateWorkOrderStatusAction,
+} from "@/app/actions/production";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  DeleteWorkOrderModal,
+  EditWorkOrderModal,
+} from "@/components/xflow/production/EditWorkOrderModal";
 import { WorkOrder } from "@/domains/checkins/types";
-import type { ProductionCalendarItem } from "@/server/production";
+import { getMaterialCategoryLabel } from "@/domains/production/dossier";
+import type { TechnicianOption } from "@/server/calendar";
+import type { ProductionCalendarItem, UpdateWorkOrderInput } from "@/server/production";
 import { formatCurrency } from "@/lib/formatting";
 
 const KANBAN_COLUMNS: Array<{
@@ -57,13 +69,17 @@ function statusLabel(status: WorkOrder["status"]): string {
 interface ProductionViewProps {
   initialWorkOrders: WorkOrder[];
   calendarAppointments?: ProductionCalendarItem[];
+  technicians?: TechnicianOption[];
   showFinancials?: boolean;
+  canManage?: boolean;
 }
 
 export function ProductionView({
   initialWorkOrders,
   calendarAppointments = [],
+  technicians = [],
   showFinancials = false,
+  canManage = false,
 }: ProductionViewProps) {
   const router = useRouter();
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(initialWorkOrders);
@@ -82,6 +98,9 @@ export function ProductionView({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropColumn, setDropColumn] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<WorkOrder | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<WorkOrder | null>(null);
+  const [modalPending, setModalPending] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
     null
   );
@@ -133,6 +152,56 @@ export function ProductionView({
       });
     } finally {
       setPendingId(null);
+    }
+  };
+
+  const handleSaveOrderEdit = async (input: UpdateWorkOrderInput) => {
+    if (!editingOrder || modalPending) return;
+    setModalPending(true);
+    setFeedback(null);
+    try {
+      const result = await updateWorkOrderAction(editingOrder.id, input);
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error || "Não foi possível atualizar a obra.",
+        });
+        return;
+      }
+      setFeedback({
+        tone: "success",
+        message: `Ficha de ${editingOrder.workOrderNumber} atualizada.`,
+      });
+      setEditingOrder(null);
+      router.refresh();
+    } finally {
+      setModalPending(false);
+    }
+  };
+
+  const handleConfirmDeleteOrder = async () => {
+    if (!deletingOrder || modalPending) return;
+    setModalPending(true);
+    setFeedback(null);
+    try {
+      const result = await deleteWorkOrderAction(deletingOrder.id);
+      if (!result.ok) {
+        setFeedback({
+          tone: "error",
+          message: result.error || "Não foi possível eliminar a obra.",
+        });
+        setDeletingOrder(null);
+        return;
+      }
+      setWorkOrders((prev) => prev.filter((w) => w.id !== deletingOrder.id));
+      setFeedback({
+        tone: "success",
+        message: `Ordem ${deletingOrder.workOrderNumber} eliminada.`,
+      });
+      setDeletingOrder(null);
+      router.refresh();
+    } finally {
+      setModalPending(false);
     }
   };
 
@@ -540,6 +609,20 @@ export function ProductionView({
                       <span className="text-[11px] text-[#8a9092] block truncate">
                         {wo.serviceTitle}
                       </span>
+                      {(wo.materialCategory || wo.supplierName) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {wo.materialCategory && (
+                            <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#d6d9d8]">
+                              {getMaterialCategoryLabel(wo.materialCategory, true)}
+                            </span>
+                          )}
+                          {wo.supplierName && (
+                            <span className="rounded bg-[#d3a548]/10 border border-[#d3a548]/25 px-1.5 py-0.5 text-[10px] text-[#f7d46d]">
+                              {wo.supplierName}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {showFinancials && wo.estimatedTotalWithVat !== undefined && (
                         <div className="mt-1.5 flex items-center justify-between gap-2 rounded bg-[#68a46b]/10 border border-[#68a46b]/20 px-2 py-1 text-[11px]">
                           <span className="font-mono font-bold text-[#9ed3a0]">
@@ -591,13 +674,37 @@ export function ProductionView({
                         <span className="font-mono">{wo.progressPercentage}%</span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-2">
-                        <Link
-                          href={`/production/${wo.id}`}
-                          draggable={false}
-                          className="text-[11px] font-semibold text-[#d3a548] hover:underline"
-                        >
-                          Painel da Obra →
-                        </Link>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/production/${wo.id}`}
+                            draggable={false}
+                            className="text-[11px] font-semibold text-[#d3a548] hover:underline"
+                          >
+                            Ficha →
+                          </Link>
+                          <button
+                            type="button"
+                            draggable={false}
+                            onClick={() => setEditingOrder(wo)}
+                            aria-label={`Editar ${wo.workOrderNumber}`}
+                            title="Editar ficha"
+                            className="p-1 rounded text-[#8a9092] hover:text-[#f7d46d] hover:bg-white/[0.05] cursor-pointer"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          {canManage && (
+                            <button
+                              type="button"
+                              draggable={false}
+                              onClick={() => setDeletingOrder(wo)}
+                              aria-label={`Eliminar ${wo.workOrderNumber}`}
+                              title="Eliminar obra"
+                              className="p-1 rounded text-[#8a9092] hover:text-[#f8a19b] hover:bg-[#f05a50]/10 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                         <select
                           value={wo.status}
                           disabled={isPending}
@@ -722,6 +829,20 @@ export function ProductionView({
                 <div className="flex flex-col gap-0.5 mt-3 text-xs">
                   <span className="font-semibold text-[#f1ede5]">{wo.serviceTitle}</span>
                   <span className="text-[#a9adae]">Cliente: {wo.customerName}</span>
+                  {(wo.materialCategory || wo.supplierName) && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      {wo.materialCategory && (
+                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[11px] text-[#d6d9d8]">
+                          {getMaterialCategoryLabel(wo.materialCategory)}
+                        </span>
+                      )}
+                      {wo.supplierName && (
+                        <span className="rounded bg-[#d3a548]/10 border border-[#d3a548]/25 px-2 py-0.5 text-[11px] text-[#f7d46d]">
+                          Fornecedor: {wo.supplierName}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {showFinancials && wo.estimatedTotalWithVat !== undefined && (
                     <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
                       <span className="font-mono font-bold text-[#9ed3a0]">
@@ -782,11 +903,33 @@ export function ProductionView({
                   <span className="text-[#5a6062]">Sem check-in</span>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setEditingOrder(wo)}
+                    aria-label={`Editar ${wo.workOrderNumber}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-[#d3a548]" />
+                    <span>Editar</span>
+                  </Button>
+                  {canManage && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeletingOrder(wo)}
+                      aria-label={`Eliminar ${wo.workOrderNumber}`}
+                      className="text-[#f8a19b] hover:bg-[#f05a50]/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                   <Link href={`/production/${wo.id}`}>
                     <Button variant="outline" size="sm" className="bg-[#15191a]">
                       <Wrench className="h-3.5 w-3.5" />
-                      <span>Painel da Obra</span>
+                      <span>Ficha</span>
                     </Button>
                   </Link>
                   <Link href={`/production/${wo.id}/qc`}>
@@ -813,6 +956,26 @@ export function ProductionView({
         )}
       </div>
         </>
+      )}
+
+      {editingOrder && (
+        <EditWorkOrderModal
+          workOrder={editingOrder}
+          technicians={technicians}
+          showFinancials={showFinancials}
+          pending={modalPending}
+          onClose={() => setEditingOrder(null)}
+          onSave={handleSaveOrderEdit}
+        />
+      )}
+
+      {deletingOrder && (
+        <DeleteWorkOrderModal
+          workOrder={deletingOrder}
+          pending={modalPending}
+          onClose={() => setDeletingOrder(null)}
+          onConfirm={handleConfirmDeleteOrder}
+        />
       )}
     </div>
   );
