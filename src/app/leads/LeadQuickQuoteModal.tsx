@@ -145,6 +145,7 @@ export function LeadQuickQuoteModal({
   const [savingQuote, setSavingQuote] = useState(false);
   const [savedQuoteSummary, setSavedQuoteSummary] = useState<LeadQuoteSummary | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [copiedFileKey, setCopiedFileKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const preset = QUICK_QUOTE_SERVICE_PRESETS[serviceKey];
@@ -545,6 +546,16 @@ export function LeadQuickQuoteModal({
       setTimeout(() => setCopiedMessage(false), 2500);
     } catch {
       setActionError("Não foi possível copiar automaticamente para a área de transferência.");
+    }
+  }
+
+  async function handleCopyFileName(key: string, fileBase: string) {
+    try {
+      await navigator.clipboard.writeText(fileBase);
+      setCopiedFileKey(key);
+      setTimeout(() => setCopiedFileKey(null), 2000);
+    } catch {
+      setActionError("Não foi possível copiar o nome automaticamente.");
     }
   }
 
@@ -1189,9 +1200,19 @@ export function LeadQuickQuoteModal({
           )}
           {mode === "single" ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-[#8a9092] font-mono">
-                {singleFileBase}.pdf
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-[#8a9092] font-mono select-all">
+                  {singleFileBase}.pdf
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyFileName("single", singleFileBase)}
+                  className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#15191a] px-2 py-0.5 text-[10px] text-[#d3a548] hover:border-[#d3a548]/60"
+                >
+                  {copiedFileKey === "single" ? <Check className="h-3 w-3 text-[#9ed3a0]" /> : <Copy className="h-3 w-3" />}
+                  <span>{copiedFileKey === "single" ? "Copiado" : "Copiar nome"}</span>
+                </button>
+              </div>
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -1211,9 +1232,19 @@ export function LeadQuickQuoteModal({
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#141819] px-3 py-2">
-                <span className="text-[11px] text-[#a9adae] font-mono">
-                  {essencialFileBase}.pdf
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-[#a9adae] font-mono select-all">
+                    {essencialFileBase}.pdf
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyFileName("essencial", essencialFileBase)}
+                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#0e1011] px-2 py-0.5 text-[10px] text-[#d3a548] hover:border-[#d3a548]/60"
+                  >
+                    {copiedFileKey === "essencial" ? <Check className="h-3 w-3 text-[#9ed3a0]" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedFileKey === "essencial" ? "Copiado" : "Copiar nome"}</span>
+                  </button>
+                </div>
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -1235,9 +1266,19 @@ export function LeadQuickQuoteModal({
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#141819] px-3 py-2">
-                <span className="text-[11px] text-[#a9adae] font-mono">
-                  {upperFileBase}.pdf
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-[#a9adae] font-mono select-all">
+                    {upperFileBase}.pdf
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyFileName("upper", upperFileBase)}
+                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#0e1011] px-2 py-0.5 text-[10px] text-[#d3a548] hover:border-[#d3a548]/60"
+                  >
+                    {copiedFileKey === "upper" ? <Check className="h-3 w-3 text-[#9ed3a0]" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedFileKey === "upper" ? "Copiado" : "Copiar nome"}</span>
+                  </button>
+                </div>
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"

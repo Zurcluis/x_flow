@@ -927,9 +927,12 @@ export function buildOfficialQuoteHtml(input: OfficialQuoteRenderInput): string 
 <body>
   <div class="screen-toolbar">
     <div class="toolbar-left">
-      <strong>X-Motion</strong> · ${escapeQuoteHtml(baseName)}.pdf
+      <strong>X-Motion</strong> · <span id="quote-filename" style="user-select:all;">${escapeQuoteHtml(baseName)}</span>.pdf
     </div>
     <div class="toolbar-actions">
+      <button type="button" class="toolbar-btn toolbar-btn-outline" id="copy-name-btn">
+        Copiar nome
+      </button>
       <button type="button" class="toolbar-btn toolbar-btn-outline" id="toggle-edit-btn" aria-pressed="false">
         Editar texto no ecrã
       </button>
@@ -1032,7 +1035,28 @@ export function buildOfficialQuoteHtml(input: OfficialQuoteRenderInput): string 
   <script>
     const editBtn = document.getElementById("toggle-edit-btn");
     const printBtn = document.getElementById("print-btn");
+    const copyNameBtn = document.getElementById("copy-name-btn");
+    const filenameEl = document.getElementById("quote-filename");
     const editables = document.querySelectorAll('[data-editable="true"]');
+    if (copyNameBtn && filenameEl) {
+      copyNameBtn.addEventListener("click", async () => {
+        const text = (filenameEl.textContent || "").trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          copyNameBtn.textContent = "Nome copiado!";
+          setTimeout(() => { copyNameBtn.textContent = "Copiar nome"; }, 2000);
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(filenameEl);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+      });
+    }
     if (editBtn) {
       editBtn.addEventListener("click", () => {
         const active = document.body.classList.toggle("edit-mode");
