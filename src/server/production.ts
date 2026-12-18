@@ -160,11 +160,17 @@ export async function listProductionCalendarLinks(
 export async function listWorkOrders(organizationId: string): Promise<WorkOrder[]> {
   const { rows } = await getDb().query<Row>(
     `SELECT w.*, v.plate_display, v.make || ' ' || v.model AS vehicle_model,
-            c.name AS customer_name, p.name AS technician_name
+            c.name AS customer_name, p.name AS technician_name,
+            qo.total_with_vat AS quote_total_with_vat,
+            qo.taxable_base AS quote_taxable_base,
+            qo.estimated_margin_amount AS quote_estimated_margin,
+            CASE WHEN q.deposit_status = 'paid' THEN COALESCE(q.deposit_amount, 0) ELSE 0 END AS quote_deposit_paid
      FROM work_orders w
      JOIN vehicles v ON v.id = w.vehicle_id
      JOIN customers c ON c.id = w.customer_id
      LEFT JOIN profiles p ON p.id = w.primary_technician_id
+     LEFT JOIN quotes q ON q.id = w.quote_id AND q.organization_id = w.organization_id
+     LEFT JOIN quote_options qo ON qo.id = q.selected_option_id
      WHERE w.organization_id = $1
      ORDER BY
        CASE w.status WHEN 'in_progress' THEN 0 WHEN 'waiting_parts' THEN 1
@@ -176,6 +182,23 @@ export async function listWorkOrders(organizationId: string): Promise<WorkOrder[
 }
 
 function mapWorkOrder(r: Row): WorkOrder {
+  const totalWithVat =
+    r.quote_total_with_vat !== null && r.quote_total_with_vat !== undefined
+      ? num(r.quote_total_with_vat)
+      : undefined;
+  const taxableBase =
+    r.quote_taxable_base !== null && r.quote_taxable_base !== undefined
+      ? num(r.quote_taxable_base)
+      : undefined;
+  const marginAmount =
+    r.quote_estimated_margin !== null && r.quote_estimated_margin !== undefined
+      ? num(r.quote_estimated_margin)
+      : undefined;
+  const depositPaid =
+    r.quote_deposit_paid !== null && r.quote_deposit_paid !== undefined
+      ? num(r.quote_deposit_paid)
+      : undefined;
+
   return {
     id: String(r.id),
     organizationId: String(r.organization_id),
@@ -194,6 +217,10 @@ function mapWorkOrder(r: Row): WorkOrder {
     actualHoursSpent: num(r.actual_hours_spent),
     startedAt: r.started_at ? iso(r.started_at) : "",
     completedAt: r.completed_at ? iso(r.completed_at) : undefined,
+    estimatedTotalWithVat: totalWithVat,
+    estimatedTaxableBase: taxableBase,
+    estimatedMarginAmount: marginAmount,
+    depositPaidAmount: depositPaid,
   };
 }
 

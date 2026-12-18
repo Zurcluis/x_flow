@@ -22,6 +22,14 @@ import {
 } from "lucide-react";
 import { MaterialCard } from "@/components/xflow/stock/MaterialCard";
 import { StockAlertBanner } from "@/components/xflow/stock/StockAlertBanner";
+import {
+  SupplierOrderHub,
+  type SupplierBatchSubmitPayload,
+} from "@/components/xflow/stock/SupplierOrderHub";
+import {
+  buildMultiItemSupplierMessage,
+  resolveSupplierForMaterial,
+} from "@/domains/materials/suppliers";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -138,7 +146,11 @@ export function StockView({
   );
   const [editingMaterialId, setEditingMaterialId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null);
+  const [hubPreselect, setHubPreselect] = useState<{
+    supplierName: string;
+    material?: Material;
+    nonce: number;
+  } | null>(null);
   const [rollTargetMaterialId, setRollTargetMaterialId] = useState<string>(
     initialMaterials[0]?.id ?? ""
   );
@@ -284,7 +296,16 @@ export function StockView({
   };
 
   const openOrderModal = (material?: Material) => {
-    const target = material ?? materials[0];
+    if (material) {
+      setActiveTab("orders");
+      setHubPreselect({
+        supplierName: resolveSupplierForMaterial(material),
+        material,
+        nonce: Date.now(),
+      });
+      return;
+    }
+    const target = materials[0];
     const defaultMeters = 15;
     const estCost = target ? Math.round(target.costPerMeter * defaultMeters * 100) / 100 : 0;
     setOrderForm({
@@ -416,6 +437,7 @@ export function StockView({
     }
   };
 
+
   const handleRegisterCut = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pending) return;
@@ -475,6 +497,7 @@ export function StockView({
     }
   };
 
+
   const handleCreateRemnant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pending) return;
@@ -508,6 +531,7 @@ export function StockView({
     }
   };
 
+
   const handleUseRemnant = async (remnantId: string) => {
     if (pending) return;
     setPending(true);
@@ -534,6 +558,7 @@ export function StockView({
     }
   };
 
+
   const handleDeleteMaterial = async (materialId: string) => {
     if (pending) return;
     setPending(true);
@@ -556,6 +581,7 @@ export function StockView({
     }
   };
 
+
   const handleCancelOrder = async (order: PurchaseOrder) => {
     if (pending) return;
     setPending(true);
@@ -574,7 +600,6 @@ export function StockView({
           po.id === order.id ? { ...po, status: "cancelled" } : po
         )
       );
-      setCancelConfirmId(null);
       setFeedback({
         tone: "success",
         message: `Encomenda ${order.orderNumber} cancelada.`,
@@ -584,6 +609,7 @@ export function StockView({
       setPending(false);
     }
   };
+
 
   const triggerExternalOrderChannel = async (
     order: PurchaseOrder,
@@ -709,6 +735,95 @@ export function StockView({
       });
       setReceiveModalOrder(null);
       setReceiveBatchNumber("");
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleSubmitSupplierBatch = async (payload: SupplierBatchSubmitPayload) => {
+    if (pending) return;
+    setPending(true);
+    setFeedback(null);
+
+    try {
+      const createdOrders: PurchaseOrder[] = [];
+      for (const line of payload.lines) {
+        const result = await createPurchaseOrderAction({
+          materialId: line.materialId,
+          materialName: line.materialName,
+          supplierName: payload.supplierName,
+          supplierPhone: payload.supplierPhone,
+          supplierEmail: payload.supplierEmail,
+          quantityRolls: line.quantityRolls,
+          metersPerRoll: line.metersPerRoll,
+          estimatedCost: line.estimatedCost,
+          notes: payload.notes,
+        });
+        if (!result.ok || !result.order) {
+          setFeedback({
+            tone: "error",
+            message:
+              result.error || `Erro ao criar encomenda para ${line.materialName}.`,
+          });
+          if (createdOrders.length > 0) {
+            setPurchaseOrders((prev) => [...createdOrders.reverse(), ...prev]);
+          }
+          return;
+        }
+        createdOrders.push(result.order);
+      }
+
+      if (payload.channel !== "draft" && createdOrders.length > 0) {
+        const msg = buildMultiItemSupplierMessage(
+          payload.supplierName,
+          createdOrders.map((o) => ({
+            orderNumber: o.orderNumber,
+            materialName: o.materialName,
+            quantityRolls: o.quantityRolls,
+            metersPerRoll: o.metersPerRoll,
+          })),
+          payload.notes
+        );
+
+        if (payload.channel === "whatsapp") {
+          const cleanPhone = (payload.supplierPhone || "").replace(/[^0-9]/g, "");
+          const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+            msg.whatsappText
+          )}`;
+          if (typeof window !== "undefined") {
+            window.open(waUrl, "_blank", "noopener,noreferrer");
+          }
+        } else {
+          const mailtoUrl = `mailto:${encodeURIComponent(
+            payload.supplierEmail || ""
+          )}?subject=${encodeURIComponent(msg.emailSubject)}&body=${encodeURIComponent(
+            msg.emailBody
+          )}`;
+          if (typeof window !== "undefined") {
+            window.open(mailtoUrl, "_self");
+          }
+        }
+
+        await Promise.all(
+          createdOrders.map((o) =>
+            markPurchaseOrderSentAction(o.id, payload.channel as "whatsapp" | "email")
+          )
+        );
+        for (const o of createdOrders) {
+          o.status = "sent";
+          o.sentVia = payload.channel;
+        }
+      }
+
+      setPurchaseOrders((prev) => [...createdOrders.reverse(), ...prev]);
+      setFeedback({
+        tone: "success",
+        message:
+          createdOrders.length === 1
+            ? `Encomenda ${createdOrders[0].orderNumber} criada para ${payload.supplierName}.`
+            : `${createdOrders.length} encomendas criadas para ${payload.supplierName}.`,
+      });
       router.refresh();
     } finally {
       setPending(false);
@@ -1109,195 +1224,20 @@ export function StockView({
 
       {/* TAB 3: ENCOMENDAS A FORNECEDORES */}
       {activeTab === "orders" && (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-[#101314] border border-white/[0.08]">
-            <div className="flex flex-col">
-              <span className="text-sm font-bold text-[#f1ede5]">
-                Encomendas a Fornecedores (WhatsApp / Email & Receção de Lotes)
-              </span>
-              <span className="text-xs text-[#a9adae]">
-                Envia pedidos de rolos diretamente por WhatsApp ou Email e dá entrada
-                automática em stock na receção.
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => openOrderModal()}
-            >
-              <ShoppingCart className="h-4 w-4" />
-              <span>Encomendar ao Fornecedor</span>
-            </Button>
-          </div>
-
-          {purchaseOrders.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              {purchaseOrders.map((order) => {
-                const isReceived = order.status === "received";
-                const isSent = order.status === "sent";
-                const isCancelled = order.status === "cancelled";
-                return (
-                  <div
-                    key={order.id}
-                    className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-lg bg-[#101314] border border-white/[0.08]"
-                  >
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-mono font-bold text-sm text-[#f7d46d]">
-                          {order.orderNumber}
-                        </span>
-                        <span className="font-bold text-sm text-[#f1ede5]">
-                          {order.materialName}
-                        </span>
-                        <Badge
-                          variant={
-                            isReceived
-                              ? "success"
-                              : isSent
-                                ? "in_progress"
-                                : isCancelled
-                                  ? "danger"
-                                  : "outline"
-                          }
-                        >
-                          {isReceived
-                            ? "Recebida em Stock"
-                            : isSent
-                              ? `Enviada (${order.sentVia === "whatsapp" ? "WhatsApp" : "Email"})`
-                              : isCancelled
-                                ? "Cancelada"
-                                : "Rascunho"}
-                        </Badge>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#a9adae]">
-                        <span>
-                          Fornecedor:{" "}
-                          <strong className="text-[#f1ede5]">
-                            {order.supplierName}
-                          </strong>
-                        </span>
-                        <span>·</span>
-                        <span>
-                          Quantidade:{" "}
-                          <strong className="text-[#f1ede5]">
-                            {order.quantityRolls} rolo(s) × {order.metersPerRoll} m (
-                            {order.totalMeters} m)
-                          </strong>
-                        </span>
-                        {order.estimatedCost !== undefined && (
-                          <>
-                            <span>·</span>
-                            <span>
-                              Custo est.:{" "}
-                              <strong className="text-[#f7d46d]">
-                                {formatCurrency(order.estimatedCost)}
-                              </strong>
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      {order.notes && (
-                        <span className="text-xs text-[#8a9092]">{order.notes}</span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => triggerExternalOrderChannel(order, "whatsapp")}
-                      >
-                        <MessageSquare className="h-3.5 w-3.5 text-[#68a46b]" />
-                        <span>Enviar WhatsApp</span>
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => triggerExternalOrderChannel(order, "email")}
-                      >
-                        <Mail className="h-3.5 w-3.5 text-[#d3a548]" />
-                        <span>Enviar Email</span>
-                      </Button>
-
-                      {!isReceived && order.status !== "cancelled" && (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => {
-                            setReceiveModalOrder(order);
-                            setReceiveBatchNumber(`LOTE-${order.orderNumber}`);
-                          }}
-                        >
-                          <PackageCheck className="h-3.5 w-3.5" />
-                          <span>Receber Rolo em Stock</span>
-                        </Button>
-                      )}
-
-                      {canManage &&
-                        (order.status === "draft" || order.status === "sent") &&
-                        (cancelConfirmId === order.id ? (
-                          <>
-                            <span className="text-[11px] text-[#f8a19b]">
-                              Cancelar encomenda?
-                            </span>
-                            <Button
-                              type="button"
-                              variant="danger"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => handleCancelOrder(order)}
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              <span>Confirmar</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => setCancelConfirmId(null)}
-                            >
-                              Voltar
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="danger"
-                            size="sm"
-                            onClick={() => setCancelConfirmId(order.id)}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            <span>Cancelar</span>
-                          </Button>
-                        ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-14 px-4 rounded-lg bg-[#101314] border border-white/[0.06] text-center">
-              <ShoppingCart className="h-9 w-9 text-[#8a9092] mb-2" />
-              <h3 className="text-sm font-bold text-[#f1ede5]">
-                Nenhuma encomenda a fornecedor registada
-              </h3>
-              <p className="text-xs text-[#a9adae] mt-1 max-w-md">
-                Clica em &ldquo;Encomendar ao Fornecedor&rdquo; em qualquer película para
-                preparar e enviar o pedido por WhatsApp ou Email.
-              </p>
-            </div>
-          )}
-        </div>
+        <SupplierOrderHub
+          materials={materials}
+          purchaseOrders={purchaseOrders}
+          canManage={canManage}
+          pending={pending}
+          externalPreselect={hubPreselect}
+          onSubmitBatch={handleSubmitSupplierBatch}
+          onSendChannel={triggerExternalOrderChannel}
+          onReceiveOrder={(order) => {
+            setReceiveModalOrder(order);
+            setReceiveBatchNumber(`LOTE-${order.orderNumber}`);
+          }}
+          onCancelOrder={handleCancelOrder}
+        />
       )}
 
       {/* MODAL 1: NOVO MATERIAL / ENTRADA DE ROLO */}

@@ -17,6 +17,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  TrendingUp,
 } from "lucide-react";
 import { updateWorkOrderStatusAction } from "@/app/actions/production";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { WorkOrder } from "@/domains/checkins/types";
 import type { ProductionCalendarItem } from "@/server/production";
+import { formatCurrency } from "@/lib/formatting";
 
 const KANBAN_COLUMNS: Array<{
   status: WorkOrder["status"];
@@ -55,11 +57,13 @@ function statusLabel(status: WorkOrder["status"]): string {
 interface ProductionViewProps {
   initialWorkOrders: WorkOrder[];
   calendarAppointments?: ProductionCalendarItem[];
+  showFinancials?: boolean;
 }
 
 export function ProductionView({
   initialWorkOrders,
   calendarAppointments = [],
+  showFinancials = false,
 }: ProductionViewProps) {
   const router = useRouter();
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>(initialWorkOrders);
@@ -141,23 +145,31 @@ export function ProductionView({
     workOrders.reduce((acc, wo) => acc + wo.progressPercentage, 0) / (workOrders.length || 1)
   );
   const totalHours = workOrders.reduce((acc, wo) => acc + wo.actualHoursSpent, 0);
+  const activeWorkOrders = workOrders.filter((wo) => wo.status !== "completed");
+  const forecastTotalWithVat = activeWorkOrders.reduce(
+    (acc, wo) => acc + (wo.estimatedTotalWithVat ?? 0),
+    0
+  );
+  const forecastMargin = activeWorkOrders.reduce(
+    (acc, wo) => acc + (wo.estimatedMarginAmount ?? 0),
+    0
+  );
+  const forecastPendingToReceive = activeWorkOrders.reduce(
+    (acc, wo) =>
+      acc + Math.max(0, (wo.estimatedTotalWithVat ?? 0) - (wo.depositPaidAmount ?? 0)),
+    0
+  );
 
   const searchedOrders = workOrders.filter((wo) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
-    const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
-  for (const appt of calendarAppointments) {
-    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
-      calendarByVehicleId.set(appt.vehicleId, appt);
-    }
-  }
-
-  return (
+    return (
       wo.workOrderNumber.toLowerCase().includes(q) ||
       wo.vehiclePlate.toLowerCase().includes(q) ||
       wo.vehicleModel.toLowerCase().includes(q) ||
       wo.customerName.toLowerCase().includes(q) ||
-      wo.primaryTechnicianName.toLowerCase().includes(q)
+      wo.primaryTechnicianName.toLowerCase().includes(q) ||
+      wo.serviceTitle.toLowerCase().includes(q)
     );
   });
 
@@ -239,7 +251,11 @@ export function ProductionView({
       </div>
 
       {/* KPI Top Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+          showFinancials ? "lg:grid-cols-5" : "lg:grid-cols-4"
+        }`}
+      >
         <div className="flex flex-col gap-1.5 p-4 rounded-lg bg-[#101314] border border-white/[0.08]">
           <div className="flex items-center justify-between text-xs text-[#a9adae]">
             <span>Trabalhos em Curso</span>
@@ -293,6 +309,27 @@ export function ProductionView({
             Total registado em produção
           </span>
         </div>
+
+        {showFinancials && (
+          <div className="flex flex-col gap-1.5 p-4 rounded-lg bg-[#121914] border border-[#68a46b]/30">
+            <div className="flex items-center justify-between text-xs text-[#8cc78f]">
+              <span>Previsão a Ganhar</span>
+              <TrendingUp className="h-4 w-4 text-[#68a46b]" />
+            </div>
+            <span className="text-2xl font-black text-[#9ed3a0] tabular-nums">
+              {formatCurrency(forecastTotalWithVat)}
+            </span>
+            <span className="text-[12px] text-[#a9adae]">
+              {forecastMargin > 0
+                ? `Margem est.: ${formatCurrency(forecastMargin)}`
+                : `${activeWorkOrders.length} obra(s) em curso`}
+              {forecastPendingToReceive > 0 &&
+              forecastPendingToReceive < forecastTotalWithVat
+                ? ` · Por receber: ${formatCurrency(forecastPendingToReceive)}`
+                : ""}
+            </span>
+          </div>
+        )}
       </div>
 
       {feedback && (
@@ -415,26 +452,32 @@ export function ProductionView({
           {KANBAN_COLUMNS.map((col) => {
             const columnOrders = searchedOrders.filter((wo) => wo.status === col.status);
             const isDropTarget = dropColumn === col.status;
-            const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
-  for (const appt of calendarAppointments) {
-    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
-      calendarByVehicleId.set(appt.vehicleId, appt);
-    }
-  }
+            const columnRevenue = showFinancials
+              ? columnOrders.reduce(
+                  (acc, wo) => acc + (wo.estimatedTotalWithVat ?? 0),
+                  0
+                )
+              : 0;
 
-  return (
+            return (
               <div
                 key={col.status}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setDropColumn(col.status);
+                  e.dataTransfer.dropEffect = "move";
+                  if (dropColumn !== col.status) setDropColumn(col.status);
                 }}
-                onDragLeave={() => setDropColumn(null)}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDropColumn(null);
+                  }
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (draggedId) void handleMoveCard(draggedId, col.status);
+                  const targetId = draggedId || e.dataTransfer.getData("text/plain");
                   setDraggedId(null);
                   setDropColumn(null);
+                  if (targetId) void handleMoveCard(targetId, col.status);
                 }}
                 className={`flex flex-col gap-2 p-2.5 rounded-lg border min-h-[320px] transition-colors ${
                   isDropTarget
@@ -442,38 +485,45 @@ export function ProductionView({
                     : "bg-[#0d0f10] border-white/[0.06]"
                 }`}
               >
-                <div className="flex items-center justify-between px-1 pt-1">
-                  <span className={`text-xs font-bold uppercase tracking-wider ${col.accent}`}>
-                    {col.label}
-                  </span>
-                  <span className="text-[11px] font-mono text-[#8a9092]">
-                    {columnOrders.length}
-                  </span>
+                <div className="flex flex-col gap-0.5 px-1 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold uppercase tracking-wider ${col.accent}`}>
+                      {col.label}
+                    </span>
+                    <span className="text-[11px] font-mono text-[#8a9092]">
+                      {columnOrders.length}
+                    </span>
+                  </div>
+                  {showFinancials && columnRevenue > 0 && (
+                    <span className="text-[11px] font-mono font-semibold text-[#8cc78f]">
+                      {formatCurrency(columnRevenue)}
+                    </span>
+                  )}
                 </div>
 
                 {columnOrders.map((wo) => {
                   const isWaiting = wo.status === "waiting_parts";
                   const isPending = pendingId === wo.id;
-                  const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
-  for (const appt of calendarAppointments) {
-    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
-      calendarByVehicleId.set(appt.vehicleId, appt);
-    }
-  }
 
-  return (
+                  return (
                     <div
                       key={wo.id}
                       draggable={!isPending}
                       onDragStart={(e) => {
-                        setDraggedId(wo.id);
+                        e.dataTransfer.setData("text/plain", wo.id);
                         e.dataTransfer.effectAllowed = "move";
+                        setDraggedId(wo.id);
                       }}
-                      onDragEnd={() => setDraggedId(null)}
-                      className={`cursor-grab active:cursor-grabbing p-3 rounded-md bg-[#101314] border transition-all ${
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDropColumn(null);
+                      }}
+                      className={`cursor-grab active:cursor-grabbing p-3 rounded-md bg-[#101314] border transition-all select-none ${
                         isPending
                           ? "opacity-60 pointer-events-none border-[#d3a548]/60"
-                          : "border-white/[0.08] hover:border-[#d3a548]/40"
+                          : draggedId === wo.id
+                            ? "opacity-45 border-[#d3a548]"
+                            : "border-white/[0.08] hover:border-[#d3a548]/40"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -490,9 +540,22 @@ export function ProductionView({
                       <span className="text-[11px] text-[#8a9092] block truncate">
                         {wo.serviceTitle}
                       </span>
+                      {showFinancials && wo.estimatedTotalWithVat !== undefined && (
+                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded bg-[#68a46b]/10 border border-[#68a46b]/20 px-2 py-1 text-[11px]">
+                          <span className="font-mono font-bold text-[#9ed3a0]">
+                            {formatCurrency(wo.estimatedTotalWithVat)}
+                          </span>
+                          {wo.estimatedMarginAmount !== undefined && (
+                            <span className="text-[10px] text-[#8a9092] font-mono">
+                              Margem {formatCurrency(wo.estimatedMarginAmount)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {calendarByVehicleId.get(wo.vehicleId) && (
                         <Link
                           href="/calendar"
+                          draggable={false}
                           className="mt-1.5 inline-flex items-center gap-1 rounded bg-[#6e93b5]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#9ec0df] hover:bg-[#6e93b5]/25"
                         >
                           <Calendar className="h-2.5 w-2.5" />
@@ -530,6 +593,7 @@ export function ProductionView({
                       <div className="flex items-center justify-between gap-2 mt-2">
                         <Link
                           href={`/production/${wo.id}`}
+                          draggable={false}
                           className="text-[11px] font-semibold text-[#d3a548] hover:underline"
                         >
                           Painel da Obra →
@@ -619,14 +683,7 @@ export function ProductionView({
           const isWaiting = wo.status === "waiting_parts";
           const isPending = pendingId === wo.id;
 
-          const calendarByVehicleId = new Map<string, ProductionCalendarItem>();
-  for (const appt of calendarAppointments) {
-    if (appt.vehicleId && !calendarByVehicleId.has(appt.vehicleId)) {
-      calendarByVehicleId.set(appt.vehicleId, appt);
-    }
-  }
-
-  return (
+          return (
             <Card
               key={wo.id}
               className={`flex flex-col justify-between p-5 bg-[#101314] border transition-all duration-150 ${
@@ -665,6 +722,18 @@ export function ProductionView({
                 <div className="flex flex-col gap-0.5 mt-3 text-xs">
                   <span className="font-semibold text-[#f1ede5]">{wo.serviceTitle}</span>
                   <span className="text-[#a9adae]">Cliente: {wo.customerName}</span>
+                  {showFinancials && wo.estimatedTotalWithVat !== undefined && (
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+                      <span className="font-mono font-bold text-[#9ed3a0]">
+                        Previsão: {formatCurrency(wo.estimatedTotalWithVat)}
+                      </span>
+                      {wo.estimatedMarginAmount !== undefined && (
+                        <span className="font-mono text-[#a9adae]">
+                          · Margem est.: {formatCurrency(wo.estimatedMarginAmount)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Progress Bar & Hours */}
@@ -702,12 +771,16 @@ export function ProductionView({
 
               {/* Footer Actions */}
               <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-white/[0.06] text-xs">
-                <Link
-                  href={`/checkins/${wo.checkinId}`}
-                  className="font-semibold text-[#a9adae] hover:text-[#d3a548] transition-colors"
-                >
-                  Ver Check-in
-                </Link>
+                {wo.checkinId ? (
+                  <Link
+                    href={`/checkins/${wo.checkinId}`}
+                    className="font-semibold text-[#a9adae] hover:text-[#d3a548] transition-colors"
+                  >
+                    Ver Check-in
+                  </Link>
+                ) : (
+                  <span className="text-[#5a6062]">Sem check-in</span>
+                )}
 
                 <div className="flex items-center gap-2">
                   <Link href={`/production/${wo.id}`}>

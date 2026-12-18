@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X-Motion — Cartão de Visita (Frente e Verso)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-page: #080909;
+      --surface-toolbar: #121413;
+      --border-toolbar: rgba(255, 255, 255, 0.1);
+      --text-ui: #f2f1ec;
+      --muted-ui: #9ea3a1;
+      --gold: #c5aa79;
+      --bronze: #8d7448;
+
+      /* Card theme (default: Estúdio Escuro) */
+      --card-bg: #0d0f0e;
+      --card-bg-alt: #131614;
+      --card-ink: #f2f1ec;
+      --card-muted: #a6aba8;
+      --card-accent: #c5aa79;
+      --card-line: rgba(197, 170, 121, 0.28);
+      --card-subtle: rgba(255, 255, 255, 0.08);
+    }
+
+    body[data-theme="light"] {
+      --card-bg: #f2f1ec;
+      --card-bg-alt: #e8e5dc;
+      --card-ink: #111311;
+      --card-muted: #525653;
+      --card-accent: #8d7448;
+      --card-line: rgba(141, 116, 72, 0.35);
+      --card-subtle: rgba(17, 19, 17, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #171a18 0%, var(--bg-page) 60%);
+      color: var(--text-ui);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 28px 20px 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    /* Toolbar (screen only) */
+    .toolbar {
+      width: 100%;
+      max-width: 920px;
+      background: var(--surface-toolbar);
+      border: 1px solid var(--border-toolbar);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .toolbar-title {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toolbar-title span {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .toolbar-title h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted-ui);
+    }
+
+    .field input {
+      background: #090b0a;
+      border: 1px solid var(--border-toolbar);
+      color: var(--text-ui);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 8px 10px;
+      width: 175px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--gold);
+    }
+
+    .btn-group {
+      display: flex;
+      border: 1px solid var(--border-toolbar);
+    }
+
+    .btn {
+      background: #090b0a;
+      color: var(--muted-ui);
+      border: none;
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .btn:hover {
+      color: var(--text-ui);
+    }
+
+    .btn.active {
+      background: #1d1a14;
+      color: var(--gold);
+    }
+
+    .btn-primary {
+      background: var(--gold);
+      color: #0d0f0e;
+      border: 1px solid var(--gold);
+      padding: 8px 16px;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      background: #d6bc8c;
+      color: #0d0f0e;
+    }
+
+    /* Stage */
+    .stage {
+      width: 100%;
+      max-width: 920px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 32px;
+      justify-items: center;
+      align-items: start;
+    }
+
+    .card-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slot-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted-ui);
+    }
+
+    /* Bleed wrapper & Crop marks */
+    .bleed-wrap {
+      position: relative;
+      padding: 0;
+      transition: padding 0.15s ease;
+    }
+
+    body[data-crops="true"] .bleed-wrap {
+      padding: 6mm;
+    }
+
+    .crop-marks {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    body[data-crops="true"] .crop-marks {
+      display: block;
+    }
+
+    .crop-marks span {
+      position: absolute;
+      background: rgba(242, 241, 236, 0.55);
+    }
+
+    /* Top-left */
+    .cm-tl-h { top: 6mm; left: 0; width: 4mm; height: 0.25mm; }
+    .cm-tl-v { top: 0; left: 6mm; width: 0.25mm; height: 4mm; }
+    /* Top-right */
+    .cm-tr-h { top: 6mm; right: 0; width: 4mm; height: 0.25mm; }
+    .cm-tr-v { top: 0; right: 6mm; width: 0.25mm; height: 4mm; }
+    /* Bottom-left */
+    .cm-bl-h { bottom: 6mm; left: 0; width: 4mm; height: 0.25mm; }
+    .cm-bl-v { bottom: 0; left: 6mm; width: 0.25mm; height: 4mm; }
+    /* Bottom-right */
+    .cm-br-h { bottom: 6mm; right: 0; width: 4mm; height: 0.25mm; }
+    .cm-br-v { bottom: 0; right: 6mm; width: 0.25mm; height: 4mm; }
+
+    /* Physical 85mm x 55mm Business Card (scaled cleanly on screen) */
+    .card {
+      width: 85mm;
+      height: 55mm;
+      background: var(--card-bg);
+      color: var(--card-ink);
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--card-subtle);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Screen zoom for comfortable viewing */
+    @media screen and (min-width: 640px) {
+      .card {
+        transform: scale(1.18);
+        transform-origin: top center;
+        margin-bottom: 10mm;
+      }
+    }
+
+    /* Subtle architectural X-Motion geometric lines */
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(135deg, transparent 48%, var(--card-line) 48.3%, transparent 48.6%),
+        linear-gradient(45deg, transparent 74%, var(--card-subtle) 74.3%, transparent 74.6%);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    .card-accent-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 1.4mm;
+      background: linear-gradient(90deg, var(--card-accent), transparent 72%);
+    }
+
+    /* ================= FRONT (FRENTE) ================= */
+    .card-front {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6.5mm 7mm 5.5mm;
+      text-align: center;
+    }
+
+    .front-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 5.5pt;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--card-muted);
+      z-index: 1;
+    }
+
+    .front-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3mm;
+      z-index: 1;
+    }
+
+    .front-logo {
+      width: 39mm;
+      height: auto;
+      display: block;
+    }
+
+    .front-tagline {
+      font-size: 6.5pt;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--card-accent);
+    }
+
+    .front-bottom {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5mm;
+      font-size: 5.8pt;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--card-muted);
+      z-index: 1;
+    }
+
+    .front-bottom .dot {
+      width: 1mm;
+      height: 1mm;
+      background: var(--card-accent);
+    }
+
+    /* ================= BACK (VERSO) ================= */
+    .card-back {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 5.5mm 6.5mm;
+    }
+
+    .back-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4mm;
+      padding-bottom: 3mm;
+      border-bottom: 0.25mm solid var(--card-line);
+      z-index: 1;
+    }
+
+    .back-identity {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7mm;
+    }
+
+    .back-name {
+      font-size: 10pt;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--card-ink);
+      line-height: 1.15;
+    }
+
+    .back-role {
+      font-size: 6.2pt;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--card-accent);
+    }
+
+    .back-wordmark {
+      width: 20mm;
+      height: auto;
+      margin-top: 0.5mm;
+      flex-shrink: 0;
+    }
+
+    .back-body {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4mm;
+      align-items: end;
+      z-index: 1;
+    }
+
+    .contact-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 1.55mm;
+    }
+
+    .contact-item {
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      font-size: 6.6pt;
+      line-height: 1.25;
+    }
+
+    .contact-key {
+      font-size: 5.4pt;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--card-accent);
+      width: 11mm;
+      flex-shrink: 0;
+    }
+
+    .contact-val {
+      color: var(--card-ink);
+      font-weight: 500;
+    }
+
+    .contact-val.mono {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.3pt;
+    }
+
+    .back-services {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+      gap: 1mm;
+      padding: 2.2mm 2.6mm;
+      background: var(--card-bg-alt);
+      border-left: 0.45mm solid var(--card-accent);
+    }
+
+    .back-services-title {
+      font-size: 5.2pt;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--card-accent);
+    }
+
+    .back-services-list {
+      font-size: 5.9pt;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--card-ink);
+    }
+
+    .back-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 2.2mm;
+      border-top: 0.2mm solid var(--card-subtle);
+      font-size: 5.5pt;
+      color: var(--card-muted);
+      z-index: 1;
+    }
+
+    .back-footer strong {
+      color: var(--card-ink);
+      font-weight: 600;
+    }
+
+    .note {
+      max-width: 920px;
+      font-size: 12px;
+      color: var(--muted-ui);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* ================= PRINT ================= */
+    @page {
+      size: A4 portrait;
+      margin: 14mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        gap: 10mm;
+      }
+
+      .toolbar,
+      .note,
+      .slot-label {
+        display: none !important;
+      }
+
+      .stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12mm;
+      }
+
+      .card {
+        transform: none !important;
+        margin-bottom: 0 !important;
+        box-shadow: none;
+        border: 0.15mm solid rgba(0, 0, 0, 0.15);
+      }
+
+      .crop-marks span {
+        background: #000000;
+      }
+    }
+  </style>
+</head>
+<body data-theme="dark" data-crops="true">
+  <header class="toolbar">
+    <div class="toolbar-title">
+      <span>Identidade X-Motion · 85 × 55 mm</span>
+      <h1>Cartão de Visita — Frente e Verso</h1>
+    </div>
+
+    <div class="toolbar-controls">
+      <div class="field">
+        <label for="input-name">Nome / Equipa</label>
+        <input id="input-name" type="text" value="X-Motion" maxlength="32" />
+      </div>
+
+      <div class="field">
+        <label for="input-role">Especialidade / Cargo</label>
+        <input
+          id="input-role"
+          type="text"
+          value="Proteção & Personalização Automóvel"
+          maxlength="44"
+        />
+      </div>
+
+      <div class="btn-group" role="group" aria-label="Tema do cartão">
+        <button type="button" class="btn active" id="btn-dark">Estúdio Escuro</button>
+        <button type="button" class="btn" id="btn-light">Editorial Claro</button>
+      </div>
+
+      <button type="button" class="btn active" id="btn-crops">Marcas de Corte</button>
+      <button type="button" class="btn btn-primary" onclick="window.print()">
+        Imprimir / PDF
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- FRENTE -->
+    <section class="card-slot" aria-label="Frente do cartão">
+      <span class="slot-label">Frente · 85 × 55 mm</span>
+      <div class="bleed-wrap">
+        <div class="crop-marks" aria-hidden="true">
+          <span class="cm-tl-h"></span><span class="cm-tl-v"></span>
+          <span class="cm-tr-h"></span><span class="cm-tr-v"></span>
+          <span class="cm-bl-h"></span><span class="cm-bl-v"></span>
+          <span class="cm-br-h"></span><span class="cm-br-v"></span>
+        </div>
+
+        <article class="card card-front">
+          <div class="card-accent-bar"></div>
+
+          <div class="front-top">
+            <span>Est. Barcelos</span>
+            <span>@x_motion.wrap</span>
+          </div>
+
+          <div class="front-center">
+            <img
+              src="site/public/logo/logo-completo.png"
+              alt="X-Motion"
+              class="front-logo"
+            />
+            <p class="front-tagline">PPF · Color PPF · Car Wrap</p>
+          </div>
+
+          <div class="front-bottom">
+            <span>Proteção</span>
+            <span class="dot"></span>
+            <span>Acabamento Técnico</span>
+            <span class="dot"></span>
+            <span>Portugal</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- VERSO -->
+    <section class="card-slot" aria-label="Verso do cartão">
+      <span class="slot-label">Verso · 85 × 55 mm</span>
+      <div class="bleed-wrap">
+        <div class="crop-marks" aria-hidden="true">
+          <span class="cm-tl-h"></span><span class="cm-tl-v"></span>
+          <span class="cm-tr-h"></span><span class="cm-tr-v"></span>
+          <span class="cm-bl-h"></span><span class="cm-bl-v"></span>
+          <span class="cm-br-h"></span><span class="cm-br-v"></span>
+        </div>
+
+        <article class="card card-back">
+          <div class="card-accent-bar"></div>
+
+          <div class="back-header">
+            <div class="back-identity">
+              <h2 class="back-name" id="preview-name">X-Motion</h2>
+              <p class="back-role" id="preview-role">
+                Proteção &amp; Personalização Automóvel
+              </p>
+            </div>
+            <img
+              src="site/public/logo/logo.png"
+              alt="xmotion"
+              class="back-wordmark"
+            />
+          </div>
+
+          <div class="back-body">
+            <ul class="contact-list">
+              <li class="contact-item">
+                <span class="contact-key">Tel</span>
+                <span class="contact-val mono">+351 934 644 142</span>
+              </li>
+              <li class="contact-item">
+                <span class="contact-key">Email</span>
+                <span class="contact-val">xmotionwrap@gmail.com</span>
+              </li>
+              <li class="contact-item">
+                <span class="contact-key">Insta</span>
+                <span class="contact-val">@x_motion.wrap</span>
+              </li>
+              <li class="contact-item">
+                <span class="contact-key">Site</span>
+                <span class="contact-val">x-flow-b8rt.vercel.app</span>
+              </li>
+              <li class="contact-item">
+                <span class="contact-key">Local</span>
+                <span class="contact-val">
+                  R. Odete Hermenegildo 1286, Pav. 4 D · Barcelos
+                </span>
+              </li>
+            </ul>
+
+            <aside class="back-services">
+              <span class="back-services-title">Especialidades</span>
+              <span class="back-services-list">
+                PPF Transparente<br />
+                Color PPF<br />
+                Car Wrap<br />
+                Chrome Delete
+              </span>
+            </aside>
+          </div>
+
+          <div class="back-footer">
+            <span>Seg–Sex <strong>08:00–17:00</strong> · Sáb <strong>09:00–13:00</strong></span>
+            <span><strong>4750-841</strong> Barcelos</span>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <p class="note">
+    Formato europeu padrão (85 × 55 mm) com marcas de corte opcionais. Podes editar o nome/cargo acima, alternar entre
+    <strong>Estúdio Escuro</strong> e <strong>Editorial Claro</strong> e usar <strong>Imprimir / PDF</strong> para exportar em tamanho real.
+  </p>
+
+  <script>
+    const body = document.body;
+    const btnDark = document.getElementById("btn-dark");
+    const btnLight = document.getElementById("btn-light");
+    const btnCrops = document.getElementById("btn-crops");
+    const inputName = document.getElementById("input-name");
+    const inputRole = document.getElementById("input-role");
+    const previewName = document.getElementById("preview-name");
+    const previewRole = document.getElementById("preview-role");
+
+    btnDark.addEventListener("click", () => {
+      body.dataset.theme = "dark";
+      btnDark.classList.add("active");
+      btnLight.classList.remove("active");
+    });
+
+    btnLight.addEventListener("click", () => {
+      body.dataset.theme = "light";
+      btnLight.classList.add("active");
+      btnDark.classList.remove("active");
+    });
+
+    btnCrops.addEventListener("click", () => {
+      const next = body.dataset.crops !== "true";
+      body.dataset.crops = String(next);
+      btnCrops.classList.toggle("active", next);
+    });
+
+    inputName.addEventListener("input", (e) => {
+      previewName.textContent = e.target.value.trim() || "X-Motion";
+    });
+
+    inputRole.addEventListener("input", (e) => {
+      previewRole.textContent =
+        e.target.value.trim() || "Proteção & Personalização Automóvel";
+    });
+  </script>
+</body>
+</html>

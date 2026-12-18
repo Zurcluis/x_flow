@@ -99,4 +99,8 @@ export interface WorkOrder {
   actualHoursSpent: number;
   startedAt: string;
   completedAt?: string;
+  estimatedTotalWithVat?: number;
+  estimatedTaxableBase?: number;
+  estimatedMarginAmount?: number;
+  depositPaidAmount?: number;
 }
