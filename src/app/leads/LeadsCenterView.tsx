@@ -250,6 +250,7 @@ export function LeadsCenterView({
   const [recentQuotes, setRecentQuotes] = useState<LeadQuoteSummary[]>(initialRecentQuotes);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(initialSelectedLeadId);
   const selectedLeadIdRef = useRef<string | null>(initialSelectedLeadId);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
   const autoSyncTriggeredRef = useRef(false);
   const [activities, setActivities] = useState<LeadActivityItem[]>(initialActivities);
   const [loadingActivities, setLoadingActivities] = useState(false);
@@ -416,6 +417,7 @@ export function LeadsCenterView({
   async function selectLead(lead: LeadItem) {
     selectedLeadIdRef.current = lead.id;
     setSelectedLeadId(lead.id);
+    detailPanelRef.current?.scrollTo({ top: 0 });
     setNotesDraft(lead.notes ?? "");
     setLostReasonDraft(lead.lostReason ?? "");
     const nextTemplate = resolveDefaultWhatsAppTemplate(lead.status);
@@ -986,7 +988,7 @@ export function LeadsCenterView({
       {/* Master / Detail */}
       <div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-4 items-start">
         {/* Lista de Leads */}
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2.5 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto lg:pr-1.5">
           {filteredLeads.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-white/[0.08] bg-[#101314] p-8 text-center">
               <Target className="h-8 w-8 text-[#d3a548]" aria-hidden="true" />
@@ -1099,7 +1101,10 @@ export function LeadsCenterView({
 
         {/* Painel de Detalhe */}
         {selectedLead ? (
-          <div className="flex flex-col gap-5 rounded-lg border border-white/[0.08] bg-[#101314] p-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+          <div
+            ref={detailPanelRef}
+            className="flex flex-col gap-5 rounded-lg border border-white/[0.08] bg-[#101314] p-5 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto"
+          >
             {/* Cabeçalho da Lead */}
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-white/[0.06]">
               <div className="space-y-1.5">
